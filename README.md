@@ -2,20 +2,23 @@
 
 [![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions)
 
-**Static security scanner, token-cost estimator, conflict detector and per-technology catalog for AI agent skills (`SKILL.md`).**
+**Security scanner, AI injection reviewer, token-cost estimator and per-technology catalog for AI agent skills (`SKILL.md`).**
+
+> **New in 0.3.0:** a [skill catalog](#skill-catalog-compare-skills-for-any-technology) of 5,881 public skills you can compare for any technology, and an optional [AI reviewer](#ai-review-optional) for disguised prompt injection. See the [changelog](CHANGELOG.md).
 
 Agent skills are folders of instructions and scripts that an AI agent (Claude, Codex, OpenClaw and others) loads and follows. Installing one is like installing software: it can read files, run commands and talk to the network. Recent studies found that roughly a quarter of public skills contain at least one vulnerability pattern, and hundreds of confirmed malicious skills have been published to public registries (see [References](#references)).
 
-SkillGuard answers three questions before you install a skill:
+SkillGuard answers five questions before you install a skill:
 
 | Question | Command |
 |---|---|
 | Is it safe? | `skillguard scan <skill>` |
+| Is it hiding a disguised instruction? | `skillguard scan <skill> --llm` |
 | Will it make my sessions more expensive? | `skillguard footprint <skills>` |
 | Will it fight with skills I already have? | `skillguard conflicts <skills>` |
 | Which skills exist for my technology, and which should I pick? | `skillguard catalog show <technology>` |
 
-Zero dependencies, fully offline, Python 3.10+.
+The core needs no dependencies and runs fully offline on Python 3.10+. Only the optional `--llm` review talks to a model.
 
 ## Quick start
 
@@ -26,6 +29,12 @@ skillguard scan ~/.claude/skills --format sarif > skillguard.sarif
 skillguard footprint ~/.claude/skills
 skillguard conflicts ~/.claude/skills
 skillguard rules
+
+skillguard catalog show godot                        # every Godot skill, compared
+skillguard catalog show figma --format html -o figma.html
+
+pip install "skillguard-scanner[llm]"                 # optional AI reviewer
+skillguard scan ./my-skill --llm
 ```
 
 Example output:
@@ -115,6 +124,8 @@ How it stays safe:
 The offline scanner has no dependencies and never sends data anywhere. Only `--llm` sends skill content to Anthropic (through the API or through Claude Code).
 
 ## Skill catalog: compare skills for any technology
+
+![Godot skills compared in the SkillGuard catalog](docs/images/catalog-godot.png)
 
 SkillGuard ships an offline catalog of **5,881 unique public skills** from 29 repositories (official, vendor and community), measured and security-scanned. Pick any technology or field and get every matching skill side by side.
 
