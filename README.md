@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions)
 
-**Static security scanner, token-cost estimator and conflict detector for AI agent skills (`SKILL.md`).**
+**Static security scanner, token-cost estimator, conflict detector and per-technology catalog for AI agent skills (`SKILL.md`).**
 
 Agent skills are folders of instructions and scripts that an AI agent (Claude, Codex, OpenClaw and others) loads and follows. Installing one is like installing software: it can read files, run commands and talk to the network. Recent studies found that roughly a quarter of public skills contain at least one vulnerability pattern, and hundreds of confirmed malicious skills have been published to public registries (see [References](#references)).
 
@@ -13,6 +13,7 @@ SkillGuard answers three questions before you install a skill:
 | Is it safe? | `skillguard scan <skill>` |
 | Will it make my sessions more expensive? | `skillguard footprint <skills>` |
 | Will it fight with skills I already have? | `skillguard conflicts <skills>` |
+| Which skills exist for my technology, and which should I pick? | `skillguard catalog show <technology>` |
 
 Zero dependencies, fully offline, Python 3.10+.
 
@@ -90,6 +91,33 @@ Run `skillguard rules` for the full list.
 * Inline suppression: add `skillguard: ignore SG-PE-001` on the line, with a reason.
 
 **Calibration run** against the 19 official skills in `anthropics/skills` (Dec 2026): 17 pass, 1 review (a legitimate `shell=True`), 1 block (`claude-api`, a 28k-token reference that documents credentials and attacks in depth). Before calibration, 9 of 19 were blocked. The remaining findings are the starting point for the next precision pass.
+
+## Skill catalog: compare skills for any technology
+
+SkillGuard ships an offline catalog of **5,881 unique public skills** from 29 repositories (official, vendor and community), measured and security-scanned. Pick any technology or field and get every matching skill side by side.
+
+```bash
+skillguard catalog show godot
+skillguard catalog show figma --format html -o figma.html
+skillguard catalog show "write a pitch deck"
+skillguard catalog site -o site/        # static site: one comparison page per technology
+```
+
+```
+SkillGuard catalog  |  Microsoft Excel
+82 skill(s) found, showing 15
+
+ #  skill                        publisher quality  security listing  trigger   refs scr
+ 1  xlsx                         official       90    ✓ pass     239     2413   2840  12
+ 2  xlsx-formula-cache-verificat community      86    ✓ pass      45     1117    834   0
+ 3  xlsx-generator               community      84    ✓ pass     100     2520      0   3
+...
+Recommended starter set (best quality, no blocked skills, no competing pairs):
+  - xlsx  (anthropics/skills)
+  ...
+```
+
+Each comparison shows a recommended starter set of up to three skills that do not compete with each other, a side-by-side table (quality score, security verdict, token cost per tier, scripts, license, freshness), collections, a conflict map, and evidence-based pros and cons for every skill. 238 technologies across 16 domains are recognized by name or alias (`k8s`, `next.js`, `gdscript`); anything else falls back to ranked free-text search. Method, scoring weights and limitations: [docs/catalog.md](docs/catalog.md).
 
 ## Token footprint
 

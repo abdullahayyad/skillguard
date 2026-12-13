@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* `skillguard catalog`: per-technology skill catalog. `show` compares every skill for a technology, domain or free-text query (recommended starter set, side-by-side table, collections, conflict map, pros and cons, token budget) as text, JSON or a self-contained HTML page. `compare`, `technologies`, `stats`, `site` (static website) and `index` (rebuild from cloned repositories).
+* Bundled catalog: 6,063 skills from 29 repositories, 5,881 unique after mirror folding, 238-technology vocabulary across 16 domains.
+* `registry/sources.json` and `registry/fetch_sources.py` to reproduce the catalog.
+
 ## 0.2.0 (2026-12-13)
 
 * Published on PyPI as `skillguard-scanner` (the name `skillguard` is blocked as too similar to an existing project). The command is still `skillguard`.
