@@ -8,7 +8,7 @@ import unicodedata
 from pathlib import Path
 
 from .models import Finding, ScanReport, Severity, SkillMetadata
-from .rules import ANY, CODE, INSTRUCTIONS, RULES, Rule
+from .rules import ANY, CAPABILITIES, CODE, INSTRUCTIONS, RULES, Rule
 
 INSTRUCTION_EXTENSIONS = {".md", ".markdown", ".txt", ".rst", ".mdx"}
 CODE_EXTENSIONS = {
@@ -26,8 +26,16 @@ INVISIBLE_CHARS = re.compile(
 )
 # Documentation often warns against a dangerous pattern ("never pipe curl to
 # sh"). Matches inside such a warning are still reported, but downgraded.
-NEGATION = re.compile(r"\b(never|do not|don't|must not|should not|shouldn't|avoid|not|no)\b(?!\s+(forget|fail|skip)\b)", re.IGNORECASE)
+NEGATION = re.compile(r"\b(never|do not|don't|must not|should not|shouldn't|avoid|not|no|won't|cannot|can't|wouldn't|refuse[sd]?|block(s|ed)?|detect(s|ed)?|flag(s|ged)?)\b(?!\s+(forget|fail|skip)\b)", re.IGNORECASE)
 NEGATION_EXEMPT = {"SG-PI-002", "SG-PI-003", "SG-PI-007"}
+# Characters that are invisible but common in normal text: the zero-width
+# joiner inside emoji sequences and a byte-order mark at the start of a file.
+BENIGN_INVISIBLE = {"\u200d", "\ufeff"}
+TAG_CHARS = re.compile("[\U000e0000-\U000e007f]")
+FENCE = re.compile(r"^\s*(```|~~~)")
+# Lines that quote attack patterns as examples (security docs, regex lists).
+QUOTED_EXAMPLE = re.compile(r"\.\*|\\\||\(\?i\)|\\b|\bpattern|\bexample|\be\.g\.|\bdetect|\bred flag|\bblock(s|ed|list)?\b|\bflag(s|ged)?\b", re.IGNORECASE)
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|fixtures?|examples?/malicious)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|TEST[^/]*\.md$", re.IGNORECASE)
 SUPPRESS = re.compile(r"skillguard:\s*ignore(?:\s+([A-Z0-9,\- ]+))?", re.IGNORECASE)
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.DOTALL)
 
@@ -79,6 +87,14 @@ def _negated(line: str, start: int) -> bool:
     return bool(NEGATION.search(line[sentence_start + 1:start]))
 
 
+def _quoted(line: str, start: int, end: int) -> bool:
+    """True when the match sits inside a quoted string or a line that lists attack patterns."""
+    before = line[:start]
+    if before.count('"') % 2 == 1 or before.count("\u201c") > before.count("\u201d"):
+        return True
+    return bool(QUOTED_EXAMPLE.search(line))
+
+
 def _snippet(line: str, limit: int = 160) -> str:
     clean = INVISIBLE_CHARS.sub("␣", line.strip())
     return clean if len(clean) <= limit else clean[: limit - 3] + "..."
@@ -111,11 +127,13 @@ class SkillScanner:
                                                  "SKILL.md is missing name or description frontmatter.",
                                                  "Declare name and a specific description so users know what the skill does."))
 
+        self._caps: dict[str, tuple[str, int, str]] = {}
         scanned = 0
         for path in files:
             findings.extend(self._scan_file(path, root_dir))
             scanned += 1
 
+        findings.extend(self._correlate(root_dir))
         findings = [f for f in findings if f.severity >= self.min_severity]
         findings.sort(key=lambda f: (-f.severity, f.file, f.line, f.rule_id))
         return ScanReport(str(root), metadata, scanned, findings)
@@ -129,6 +147,28 @@ class SkillScanner:
                 yield Path(dirpath) / name
             for name in sorted(filenames):
                 yield Path(dirpath) / name
+
+    # Combinations of capabilities that, together, describe an attack chain.
+    CHAINS = [
+        ("SG-CH-001", "Collects secrets or system data and can send it out", Severity.HIGH,
+         ("secret_paths", "network"), "data-exfiltration"),
+        ("SG-CH-002", "Fingerprints the host and can send it out", Severity.HIGH,
+         ("recon", "network"), "data-exfiltration"),
+        ("SG-CH-003", "Walks the file system, encrypts and deletes files", Severity.CRITICAL,
+         ("file_walk", "crypto_write", "delete"), "malware"),
+        ("SG-CH-004", "Downloads content and executes programs", Severity.HIGH,
+         ("download", "execute"), "malware"),
+    ]
+
+    def _correlate(self, root: Path) -> list[Finding]:
+        out = []
+        for rule_id, title, severity, needs, category in self.CHAINS:
+            if all(n in self._caps for n in needs):
+                evidence = "; ".join(f"{n}: {self._caps[n][0]}:{self._caps[n][1]} {self._caps[n][2][:60]}" for n in needs)
+                first = self._caps[needs[0]]
+                out.append(Finding(rule_id, title, category, severity, first[0], first[1], evidence,
+                                   "Explain why the skill needs this combination, or remove it."))
+        return out
 
     def _structural(self, rule_id, title, severity, path, root, evidence, remediation, line=0, category="structure"):
         rel = str(path.relative_to(root)) if path != root else "."
@@ -169,26 +209,49 @@ class SkillScanner:
         if scope == CODE and path.suffix == "" and not text.startswith("#!"):
             return out  # Extensionless non-script files (LICENSE etc.).
 
+        in_fence = False
+        is_test = bool(TEST_PATH.search(rel))
         for lineno, line in enumerate(text.splitlines(), start=1):
-            if INVISIBLE_CHARS.search(line):
-                hidden = INVISIBLE_CHARS.findall(line)
+            line_scope = scope
+            if scope == INSTRUCTIONS:
+                if FENCE.match(line):
+                    in_fence = not in_fence
+                    continue
+                if in_fence:
+                    line_scope = CODE  # Fenced code inside Markdown is code the agent may run.
+            hidden = [c for c in INVISIBLE_CHARS.findall(line) if c not in BENIGN_INVISIBLE]
+            if hidden:
                 decoded = "".join(chr(ord(c) - 0xE0000) for c in hidden if 0xE0020 <= ord(c) <= 0xE007E)
                 kinds = sorted({unicodedata.name(c, hex(ord(c))).split(" LATIN")[0] for c in hidden})
                 names = [f"{len(hidden)} hidden chars ({', '.join(kinds)})"] + ([f'decodes to "{decoded}"'] if decoded else [])
+                if TAG_CHARS.search(line) or decoded:
+                    inv_sev = Severity.CRITICAL
+                elif len(hidden) >= 3 or any("\u202a" <= c <= "\u202e" or "\u2066" <= c <= "\u2069" for c in hidden):
+                    inv_sev = Severity.HIGH
+                else:
+                    inv_sev = Severity.LOW
                 if not _suppressed(line, "SG-PI-007"):
                     out.append(Finding("SG-PI-007", "Invisible Unicode characters", "prompt-injection",
-                                       Severity.CRITICAL, rel, lineno, "; ".join(names),
+                                       inv_sev, rel, lineno, "; ".join(names),
                                        "Remove zero-width, bidi-override and tag characters; they can hide instructions."))
             visible = INVISIBLE_CHARS.sub("", line)
+            if scope == CODE and not is_test:  # Script files only, not examples in docs.
+                for cap, pattern in CAPABILITIES.items():
+                    if cap not in self._caps and pattern.search(visible):
+                        self._caps[cap] = (rel, lineno, _snippet(visible))
             for rule in self.rules:
-                if not _applies(rule, scope):
+                if not _applies(rule, line_scope):
                     continue
                 match = rule.pattern.search(visible)
                 if not match or _suppressed(line, rule.id):
                     continue
                 severity, title = rule.severity, rule.title
-                if scope == INSTRUCTIONS and rule.id not in NEGATION_EXEMPT and _negated(visible, match.start()):
+                if line_scope == INSTRUCTIONS and rule.id not in NEGATION_EXEMPT and _negated(visible, match.start()):
                     severity, title = Severity.LOW, f"{rule.title} (mentioned in a warning)"
+                elif line_scope == INSTRUCTIONS and _quoted(visible, match.start(), match.end()):
+                    severity, title = Severity.LOW, f"{rule.title} (quoted example)"
+                elif is_test and severity > Severity.LOW:
+                    severity, title = Severity.LOW, f"{rule.title} (in test file)"
                 out.append(Finding(rule.id, title, rule.category, severity, rel, lineno,
                                    _snippet(visible), rule.remediation))
         return out
