@@ -148,9 +148,10 @@ def _e(text) -> str:
     return html.escape(str(text), quote=True)
 
 
-def _page(title: str, body: str) -> str:
+def _page(title: str, body: str, description: str = "") -> str:
+    meta = f'<meta name="description" content="{_e(description)}">' if description else ""
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
-            f'content="width=device-width,initial-scale=1"><title>{_e(title)}</title><style>{CSS}</style></head>'
+            f'content="width=device-width,initial-scale=1"><title>{_e(title)}</title>{meta}<style>{CSS}</style></head>'
             f'<body><div class="viz-root"><div class="wrap">{body}</div><div class="tip"></div></div>'
             f'<script>{JS}</script></body></html>')
 
@@ -298,7 +299,9 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
             f'{len(catalog.sources)} repositories, built {_e(catalog.generated)}</div>'
             f'{tiles}{empty}{rec_html}{table if cmp.assessments else ""}{coll_html}{_matrix(cmp)}'
             f'{details if cmp.assessments else ""}{_method_note()}')
-    return _page(f"{title} skills compared · SkillGuard", body)
+    return _page(f"{title} skills compared · SkillGuard", body,
+                 f"{cmp.total_matches} agent skills for {title} compared side by side: security verdict, token cost, "
+                 f"conflicts, pros and cons, and a recommended starter set.")
 
 
 def _method_note() -> str:
@@ -351,5 +354,6 @@ def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit
             f'<div class="card tile"><div class="v">{blocked:,}</div><div class="l">blocked by the security scan</div></div></div>'
             f'<div class="controls" style="margin-top:28px"><input type="search" id="q" placeholder="Search a technology: '
             f'godot, figma, excel, k8s…" autofocus></div>{"".join(sections)}{_method_note()}')
-    (out / "index.html").write_text(_page("SkillGuard skill catalog", body), encoding="utf-8")
+    (out / "index.html").write_text(_page("SkillGuard skill catalog", body,
+                                          "Find and compare agent skills for any technology."), encoding="utf-8")
     return pages + 1
