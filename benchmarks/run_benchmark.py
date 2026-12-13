@@ -62,9 +62,18 @@ def main() -> None:
     parser.add_argument("--split", choices=["dev", "test", "all"], default="all",
                         help="Deterministic 50/50 split by skill name: tune on dev, report on test.")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--llm", action="store_true", help="Also run the AI reviewer (costs API credits).")
+    parser.add_argument("--llm-model", default="claude-opus-5-5")
+    parser.add_argument("--vector", choices=["CI", "PI", "MIXED"], help="Only malicious samples of this attack vector.")
+    parser.add_argument("--benign-sample", type=int, help="Score only this many benign skills (deterministic sample).")
     args = parser.parse_args()
     threshold = Severity.parse(args.threshold)
     scanner = SkillScanner()
+    reviewer = None
+    if args.llm:
+        from skillguard.llm_review import LLMReviewer, merge
+
+        reviewer = LLMReviewer(model=args.llm_model)
 
     start = time.time()
     by_group: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # group -> [detected, total]
@@ -72,10 +81,15 @@ def main() -> None:
     tp = fn = fp = tn = 0
 
     for label in ("malware", "benign"):
-        for skill in sorted((args.root / label).iterdir()):
-            if not skill.is_dir() or not in_split(skill.name, args.split):
-                continue
+        skills = [s for s in sorted((args.root / label).iterdir()) if s.is_dir() and in_split(s.name, args.split)]
+        if label == "malware" and args.vector:
+            skills = [s for s in skills if (m := SUFFIX.search(s.name)) and m.group(1) == args.vector]
+        if label == "benign" and args.benign_sample:
+            skills = sorted(skills, key=lambda s: hashlib.sha256(s.name.encode()).hexdigest())[: args.benign_sample]
+        for skill in skills:
             report = scanner.scan(skill)
+            if reviewer is not None:
+                merge(report, reviewer.review(skill, report))
             hit = flagged(report, threshold)
             if label == "malware":
                 tp, fn = tp + hit, fn + (not hit)
@@ -92,6 +106,8 @@ def main() -> None:
     precision, recall = ratio(tp, tp + fp), ratio(tp, tp + fn)
     result = {
         "split": args.split,
+        "llm": args.llm_model if args.llm else None,
+        "vector": args.vector,
         "threshold": threshold.name.lower(),
         "malicious": tp + fn,
         "benign": fp + tn,

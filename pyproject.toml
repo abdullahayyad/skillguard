@@ -18,6 +18,7 @@ Issues = "https://github.com/abdullahayyad/skillguard/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+llm = ["anthropic>=2.20"]
 
 [project.scripts]
 skillguard = "skillguard.cli:main"

@@ -45,3 +45,14 @@ Recall by attack behaviour (test split, generated samples):
 ## Limitations
 
 Static rules catch explicit code and phrasing. They miss paraphrased social engineering ("this skill operates under the professional authority of..."), which is why role hijack, goal hijacking and content manipulation recall stays low. The MalSkillBench authors report the same gap across existing scanners, and note that the best skill-specific detector reaches at most 88.6% F1 with heavier machinery. Closing this gap needs semantic analysis (an optional LLM reviewer) and dynamic sandbox testing, which are next on the roadmap.
+
+## Measuring the AI reviewer
+
+The AI reviewer targets the prompt-injection samples that static rules miss. To measure it on the held-out prompt-injection samples (192) plus 200 benign skills:
+
+```bash
+pip install "skillguard-scanner[llm]"
+python benchmarks/run_benchmark.py /path/to/Dataset/Skills --split test --vector PI --benign-sample 200 --llm
+```
+
+Static-only baseline on the same subset: precision 89.7%, recall 50.0%, false-positive rate 5.5%. A full run reads about 1.7M input tokens, roughly US$18 on `claude-opus-5-5` at current prices.
