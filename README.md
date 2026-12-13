@@ -58,7 +58,14 @@ Evaluated on a held-out split of [MalSkillBench](https://arxiv.org/abs/2606.0713
 | v0.1.0 | 67.8% | 38.0% | 48.7% | 15.4% |
 | **v0.2.0** | **87.1%** | **49.9%** | **63.4%** | **6.3%** |
 
-Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%). Paraphrased prompt-injection attacks are the main gap; see [Limitations](#limitations).
+Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%). Paraphrased prompt injection is the main gap for static rules, and the [optional AI reviewer](#ai-review-optional) closes most of it. On the held-out prompt-injection samples (192) plus 200 benign skills:
+
+| Mode | Precision | Recall | F1 | False-positive rate |
+|---|---|---|---|---|
+| Static only | 89.7% | 50.0% | 64.2% | 5.5% |
+| **Static + AI review** (`claude-opus-5-5`, medium effort) | **92.6%** | **91.7%** | **92.2%** | 7.0% |
+
+Role hijack recall rose from 4/28 to 20/28, safety bypass from 4/19 to 18/19, goal hijacking from 3/14 to 13/14, system prompt leak from 9/23 to 23/23 and content manipulation from 0/16 to 10/16.
 
 ## What it detects
 
