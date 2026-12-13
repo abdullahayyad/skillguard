@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* `scan --llm-policy strict|balanced|low-noise`: how AI verdicts combine with static findings, calibrated on the MalSkillBench dev split. `balanced` reaches 98.4% recall at 5.0% false-positive rate on held-out prompt-injection samples. `strict` (AI only adds findings) stays the default.
 * `--llm-backend claude-code`: run the AI reviewer through a signed-in local Claude Code CLI (subscription usage instead of API credits). The reviewer gets no tools.
 * Benchmark script: `--llm-backend`, `--llm-effort`, `--llm-cache` (resume after a usage limit), `--ai-suspicious-block`, `--ai-benign-downgrade`.
 * `merge()` gains two opt-in verdict policies (off by default): count a confident `suspicious` verdict as a block, and let a confident `benign` verdict lower static HIGH findings to MEDIUM (never CRITICAL).

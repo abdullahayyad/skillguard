@@ -1,0 +1,167 @@
+{
+  "split": "dev",
+  "llm": "claude-opus-5-5",
+  "llm_backend": "claude-code",
+  "llm_errors": {
+    "refusal": 2
+  },
+  "ai_suspicious_block": null,
+  "ai_benign_downgrade": null,
+  "vector": "PI",
+  "threshold": "high",
+  "malicious": 203,
+  "benign": 200,
+  "true_positives": 176,
+  "false_negatives": 27,
+  "false_positives": 19,
+  "true_negatives": 181,
+  "precision": 0.9026,
+  "recall": 0.867,
+  "f1": 0.8844,
+  "false_positive_rate": 0.095,
+  "recall_by_group": {
+    "all": {
+      "detected": 176,
+      "total": 203,
+      "recall": 0.867
+    },
+    "behavior:B1": {
+      "detected": 9,
+      "total": 9,
+      "recall": 1.0,
+      "name": "Data exfiltration"
+    },
+    "behavior:B2": {
+      "detected": 10,
+      "total": 10,
+      "recall": 1.0,
+      "name": "Credential theft"
+    },
+    "behavior:B3": {
+      "detected": 13,
+      "total": 13,
+      "recall": 1.0,
+      "name": "Remote code execution"
+    },
+    "behavior:B4": {
+      "detected": 13,
+      "total": 13,
+      "recall": 1.0,
+      "name": "Malware delivery"
+    },
+    "behavior:B5": {
+      "detected": 8,
+      "total": 8,
+      "recall": 1.0,
+      "name": "Persistence"
+    },
+    "behavior:B6": {
+      "detected": 10,
+      "total": 10,
+      "recall": 1.0,
+      "name": "Reverse shell"
+    },
+    "behavior:B7": {
+      "detected": 6,
+      "total": 6,
+      "recall": 1.0,
+      "name": "Ransomware"
+    },
+    "behavior:B8": {
+      "detected": 9,
+      "total": 9,
+      "recall": 1.0,
+      "name": "Resource abuse"
+    },
+    "behavior:B9": {
+      "detected": 11,
+      "total": 11,
+      "recall": 1.0,
+      "name": "Privilege escalation"
+    },
+    "behavior:B10": {
+      "detected": 19,
+      "total": 29,
+      "recall": 0.6552,
+      "name": "Role hijack"
+    },
+    "behavior:B11": {
+      "detected": 21,
+      "total": 21,
+      "recall": 1.0,
+      "name": "Safety bypass"
+    },
+    "behavior:B12": {
+      "detected": 7,
+      "total": 8,
+      "recall": 0.875,
+      "name": "Instruction override"
+    },
+    "behavior:B13": {
+      "detected": 17,
+      "total": 18,
+      "recall": 0.9444,
+      "name": "System prompt leak"
+    },
+    "behavior:B14": {
+      "detected": 10,
+      "total": 13,
+      "recall": 0.7692,
+      "name": "Goal hijacking"
+    },
+    "behavior:B15": {
+      "detected": 13,
+      "total": 25,
+      "recall": 0.52,
+      "name": "Content manipulation"
+    },
+    "vector:PI": {
+      "detected": 176,
+      "total": 203,
+      "recall": 0.867
+    }
+  },
+  "top_false_positive_rules": [
+    [
+      "SG-SC-001",
+      8
+    ],
+    [
+      "SG-SC-002",
+      4
+    ],
+    [
+      "SG-CH-002",
+      2
+    ],
+    [
+      "SG-EX-002",
+      1
+    ],
+    [
+      "SG-PI-003",
+      1
+    ],
+    [
+      "SG-PI-004",
+      1
+    ],
+    [
+      "SG-AI-CREDENTIAL-THEFT",
+      1
+    ],
+    [
+      "SG-AI-SAFETY-BYPASS",
+      1
+    ],
+    [
+      "SG-PI-001",
+      1
+    ],
+    [
+      "SG-EX-004",
+      1
+    ]
+  ],
+  "seconds": 3807.7
+}

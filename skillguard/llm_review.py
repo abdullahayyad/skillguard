@@ -329,6 +329,14 @@ def make_reviewer(backend: str = "api", model: str = DEFAULT_MODEL, effort: str 
     return LLMReviewer(model=model, effort=effort)
 
 
+# Verdict policies calibrated on the MalSkillBench dev split (see benchmarks/README.md).
+POLICIES = {
+    "strict": (None, None),        # AI review only adds findings; static findings are never lowered.
+    "balanced": (0.6, 0.85),       # best F1: test recall 98.4%, false-positive rate 5.0%
+    "low-noise": (0.8, 0.85),      # fewest false alarms: test recall 93.2%, false-positive rate 3.5%
+}
+
+
 def merge(report: ScanReport, review: ReviewResult, suspicious_block: float | None = None,
           benign_downgrade: float | None = None) -> ScanReport:
     """Add AI findings to a static report.
