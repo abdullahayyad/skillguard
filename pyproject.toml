@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skillguard-scanner"
-version = "0.2.0"
-description = "Static security scanner, token-cost estimator and conflict detector for AI agent skills (SKILL.md)."
+version = "0.3.0"
+description = "Security scanner, AI injection reviewer, token-cost estimator and per-technology catalog for AI agent skills (SKILL.md)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = []
-keywords = ["ai-security", "agent-skills", "prompt-injection", "claude", "sarif"]
+keywords = ["ai-security", "agent-skills", "prompt-injection", "claude", "sarif", "skill-catalog", "llm"]
 
 [project.urls]
 Homepage = "https://github.com/abdullahayyad/skillguard"
