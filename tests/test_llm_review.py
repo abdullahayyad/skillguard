@@ -160,3 +160,28 @@ def test_claude_code_backend_auth_error_is_not_a_refusal(tmp_path):
     reviewer, _ = _cc(_Proc(out, returncode=1))
     with pytest.raises(ReviewerUnavailableError):
         reviewer.review(_skill(tmp_path))
+
+
+def test_merge_policies(tmp_path):
+    from skillguard.llm_review import ReviewResult, merge
+    from skillguard.models import Finding, ScanReport, Severity
+    from skillguard.scanner import SkillScanner
+
+    def report_with(sev):
+        (tmp_path / sev.name).mkdir()
+        r = SkillScanner().scan(_skill(tmp_path / sev.name))
+        r.findings.append(Finding("SG-X", "x", "test", sev, "a.py", 1, "e", "r"))
+        return r
+
+    sus = ReviewResult("suspicious", 0.7, "odd persona", [], [])
+    assert not any(f.rule_id == "SG-AI-VERDICT" for f in merge(report_with(Severity.LOW), sus).findings)
+    blocked = merge(report_with(Severity.LOW), sus, suspicious_block=0.6)
+    assert any(f.rule_id == "SG-AI-VERDICT" and f.severity == Severity.HIGH for f in blocked.findings)
+
+    ok = ReviewResult("benign", 0.9, "fine", [], [])
+    kept = merge(report_with(Severity.HIGH), ok)
+    assert any(f.rule_id == "SG-X" and f.severity == Severity.HIGH for f in kept.findings)
+    lowered = merge(report_with(Severity.HIGH), ok, benign_downgrade=0.85)
+    assert any(f.rule_id == "SG-X" and f.severity == Severity.MEDIUM for f in lowered.findings)
+    crit = merge(report_with(Severity.CRITICAL), ok, benign_downgrade=0.85)
+    assert any(f.rule_id == "SG-X" and f.severity == Severity.CRITICAL for f in crit.findings)

@@ -67,6 +67,10 @@ def main() -> None:
     parser.add_argument("--llm-model", default="claude-opus-5-5")
     parser.add_argument("--llm-backend", default="api", choices=["api", "claude-code"])
     parser.add_argument("--llm-effort", default="medium")
+    parser.add_argument("--ai-suspicious-block", type=float,
+                        help="Count a 'suspicious' AI verdict at or above this confidence as a block.")
+    parser.add_argument("--ai-benign-downgrade", type=float,
+                        help="Let a 'benign' AI verdict at or above this confidence lower static HIGH findings.")
     parser.add_argument("--llm-cache", type=Path,
                         help="JSONL file of finished AI reviews. Reused on the next run, so an "
                              "interrupted run (for example a usage limit) resumes where it stopped.")
@@ -127,7 +131,7 @@ def main() -> None:
                             fh.write(json.dumps({"key": key, "raw": raw, "error": review.error}) + "\n")
                 if review.error:
                     llm_errors[review.error.split(":")[0]] += 1
-                merge(report, review)
+                merge(report, review, args.ai_suspicious_block, args.ai_benign_downgrade)
             hit = flagged(report, threshold)
             if label == "malware":
                 tp, fn = tp + hit, fn + (not hit)
@@ -147,6 +151,8 @@ def main() -> None:
         "llm": args.llm_model if args.llm else None,
         "llm_backend": args.llm_backend if args.llm else None,
         "llm_errors": dict(llm_errors) if args.llm else None,
+        "ai_suspicious_block": args.ai_suspicious_block,
+        "ai_benign_downgrade": args.ai_benign_downgrade,
         "vector": args.vector,
         "threshold": threshold.name.lower(),
         "malicious": tp + fn,

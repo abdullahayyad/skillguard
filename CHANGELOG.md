@@ -3,7 +3,8 @@
 ## Unreleased
 
 * `--llm-backend claude-code`: run the AI reviewer through a signed-in local Claude Code CLI (subscription usage instead of API credits). The reviewer gets no tools.
-* Benchmark script: `--llm-backend`, `--llm-effort`, `--llm-cache` (resume after a usage limit).
+* Benchmark script: `--llm-backend`, `--llm-effort`, `--llm-cache` (resume after a usage limit), `--ai-suspicious-block`, `--ai-benign-downgrade`.
+* `merge()` gains two opt-in verdict policies (off by default): count a confident `suspicious` verdict as a block, and let a confident `benign` verdict lower static HIGH findings to MEDIUM (never CRITICAL).
 
 ## 0.3.0 (2026-12-13)
 
