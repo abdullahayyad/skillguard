@@ -1,13 +1,17 @@
 # Changelog
 
+## Unreleased
+
+* `--llm-backend claude-code`: run the AI reviewer through a signed-in local Claude Code CLI (subscription usage instead of API credits). The reviewer gets no tools.
+* Benchmark script: `--llm-backend`, `--llm-effort`, `--llm-cache` (resume after a usage limit).
+
 ## 0.3.0 (2026-12-13)
 
 * `skillguard catalog`: per-technology skill catalog. `show` compares every skill for a technology, domain or free-text query (recommended starter set, side-by-side table, collections, conflict map, pros and cons, token budget) as text, JSON or a self-contained HTML page. `compare`, `technologies`, `stats`, `site` (static website) and `index` (rebuild from cloned repositories).
 * Bundled catalog: 6,063 skills from 29 repositories, 5,881 unique after mirror folding, 238-technology vocabulary across 16 domains.
 * `registry/sources.json` and `registry/fetch_sources.py` to reproduce the catalog.
 * Optional AI reviewer (`skillguard scan --llm`, extra `[llm]`) for disguised prompt injection: role hijack, goal hijack, content manipulation, reviewer manipulation. It can only add findings, never clear static ones.
-* `--llm-backend claude-code`: run the AI reviewer through a signed-in local Claude Code CLI (subscription usage instead of API credits). The reviewer gets no tools.
-* Benchmark script: `--llm`, `--llm-backend`, `--llm-cache` (resume after a usage limit), `--vector`, `--benign-sample`.
+* Benchmark script: `--llm`, `--vector`, `--benign-sample`.
 * Fix: URLs containing `.example` were treated as quoted examples.
 
 ## 0.2.0 (2026-12-13)
