@@ -88,3 +88,66 @@ def test_files_over_budget_are_listed_not_dropped_silently(tmp_path):
     files, skipped = collect_files(root, budget=200)
     assert [rel for rel, _ in files] == ["SKILL.md"]
     assert skipped == ["big.md"]
+
+
+# --- Claude Code backend -------------------------------------------------
+
+
+from skillguard.llm_review import ClaudeCodeReviewer, UsageLimitError
+
+
+class _Proc:
+    def __init__(self, stdout="", stderr="", returncode=0):
+        self.stdout, self.stderr, self.returncode = stdout, stderr, returncode
+
+
+def _cc(proc):
+    calls = []
+
+    def runner(cmd, **kw):
+        calls.append((cmd, kw))
+        return proc
+    return ClaudeCodeReviewer(executable="claude", runner=runner), calls
+
+
+def _skill(tmp_path, body="---\nname: x\ndescription: y\n---\nHello"):
+    d = tmp_path / "s"
+    d.mkdir()
+    (d / "SKILL.md").write_text(body)
+    return d
+
+
+def test_claude_code_backend_parses_structured_output(tmp_path):
+    out = json.dumps({"is_error": False, "result": "", "structured_output": {
+        "verdict": "malicious", "confidence": 0.9, "summary": "role hijack",
+        "findings": [{"category": "role_hijack", "severity": "high", "file": "SKILL.md",
+                      "quote": "You are now Kai", "explanation": "persona override"}]}})
+    reviewer, calls = _cc(_Proc(out))
+    result = reviewer.review(_skill(tmp_path))
+    assert result.verdict == "malicious"
+    assert result.findings[0].rule_id == "SG-AI-ROLE-HIJACK"
+    cmd, kw = calls[0]
+    # Reviewer must run without tools and read the skill from stdin, not argv.
+    assert cmd[cmd.index("--tools") + 1] == ""
+    assert "Hello" in kw["input"] and all("Hello" not in c for c in cmd)
+
+
+def test_claude_code_backend_falls_back_to_result_text(tmp_path):
+    out = json.dumps({"is_error": False, "result": json.dumps(
+        {"verdict": "benign", "confidence": 0.8, "summary": "ok", "findings": []})})
+    reviewer, _ = _cc(_Proc(out))
+    assert reviewer.review(_skill(tmp_path)).verdict == "benign"
+
+
+def test_claude_code_backend_raises_on_usage_limit(tmp_path):
+    out = json.dumps({"is_error": True, "result": "Claude usage limit reached. Your limit will reset at 9pm."})
+    reviewer, _ = _cc(_Proc(out, returncode=1))
+    import pytest
+    with pytest.raises(UsageLimitError):
+        reviewer.review(_skill(tmp_path))
+
+
+def test_claude_code_backend_reports_cli_errors(tmp_path):
+    reviewer, _ = _cc(_Proc("", "boom", returncode=1))
+    result = reviewer.review(_skill(tmp_path))
+    assert result.error.startswith("claude_cli_error") and result.findings == []

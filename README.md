@@ -101,6 +101,7 @@ pip install "skillguard-scanner[llm]"
 ant auth login                # or set ANTHROPIC_API_KEY
 skillguard scan ./my-skill --llm
 skillguard scan ~/.claude/skills --llm --llm-skip-blocked   # only review skills the static scan did not block
+skillguard scan ./my-skill --llm --llm-backend claude-code   # use a signed-in Claude Code CLI instead of API credits
 ```
 
 How it stays safe:
@@ -109,8 +110,9 @@ How it stays safe:
 * The reviewer can only add findings. It can never clear or lower a static finding.
 * Files that do not fit the review budget are listed in the output, never dropped silently.
 * Default model `claude-opus-5-5` at `medium` effort, with server-side refusal fallbacks enabled. Change with `--llm-model` and `--llm-effort`.
+* Two backends: `api` (default, Anthropic API credits) and `claude-code`, which pipes each review through a local signed-in `claude -p` and counts against that Claude subscription's usage limits. The `claude-code` reviewer runs with no tools, no MCP servers and no saved session, in an empty temporary directory.
 
-The offline scanner has no dependencies and never sends data anywhere. Only `--llm` sends skill content to the Anthropic API.
+The offline scanner has no dependencies and never sends data anywhere. Only `--llm` sends skill content to Anthropic (through the API or through Claude Code).
 
 ## Skill catalog: compare skills for any technology
 
