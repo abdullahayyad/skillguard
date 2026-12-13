@@ -70,6 +70,36 @@ Recall by prompt-injection behaviour (static, then static + AI): role hijack 4/2
 
 Remaining misses are mostly role hijack (8) and content manipulation (6): subtle personas and promotional steering that read like normal style guidance. Three of the 14 false positives come from the AI reviewer (`SG-AI-SAFETY-BYPASS`); the rest are static rules (`SG-SC-001`, `SG-SC-002`, `SG-EX-001`, `SG-EX-002`, `SG-PI-004`).
 
-Where the errors come from: 13 of the 16 misses got a `suspicious` verdict, which yields MEDIUM findings and does not reach the `high` detection threshold. 10 of the 14 false positives were judged `benign` by the reviewer but stay flagged by static rules, because the reviewer is never allowed to clear a static finding. Two tuning options (counting confident `suspicious` verdicts, or letting a confident `benign` verdict downgrade static findings) will be evaluated on the dev split only, so the test numbers above stay honest.
+Where the errors come from: 13 of the 16 misses got a `suspicious` verdict, which yields MEDIUM findings and does not reach the `high` detection threshold. 10 of the 14 false positives were judged `benign` by the reviewer but stay flagged by static rules, because by default the reviewer is never allowed to clear a static finding.
+
+### Calibrating verdict policies (dev split, then test once)
+
+Two opt-in policies address these errors: `--ai-suspicious-block T` counts a `suspicious` verdict with confidence of at least T as a block, and `--ai-benign-downgrade T` lets a `benign` verdict with confidence of at least T lower static HIGH findings to MEDIUM (CRITICAL is never lowered).
+
+The reviewer was run once on the dev split (203 prompt-injection and 200 benign skills, 64 minutes, 2 refusals; [results-dev-pi-llm.json](results-dev-pi-llm.json)). Sixteen combinations were then scored offline from cached reviews, with no new model calls:
+
+| suspicious block / benign downgrade | Precision | Recall | F1 | FPR |
+|---|---|---|---|---|
+| off / off (strict) | 90.3% | 86.7% | 88.4% | 9.5% |
+| 0.6 / off | 88.0% | 97.0% | 92.3% | 13.5% |
+| **0.6 / 0.85** | 93.8% | 97.0% | **95.4%** | 6.5% |
+| 0.6 / 0.90 | 92.5% | 97.0% | 94.7% | 8.0% |
+| 0.7 / 0.85 | 95.5% | 94.1% | 94.8% | 4.5% |
+| **0.8 / 0.85** | 97.3% | 89.7% | 93.3% | **2.5%** |
+| 0.8 / 0.95 | 91.5% | 89.7% | 90.6% | 8.5% |
+
+(0.5 gave the same results as 0.6; no dev verdict was `suspicious` below 0.6. A 0.85 downgrade beat 0.90 and 0.95 at every block threshold.)
+
+Two policies were fixed before looking at test: `balanced` = 0.6 / 0.85 (best dev F1) and `low-noise` = 0.8 / 0.85 (lowest dev FPR). Each was evaluated once on the test split from the cached test reviews:
+
+| Policy | Precision | Recall | F1 | FPR | Misses | False positives |
+|---|---|---|---|---|---|---|
+| strict | 92.6% | 91.7% | 92.2% | 7.0% | 16 | 14 |
+| **balanced** | 95.0% | 98.4% | 96.7% | 5.0% | 3 | 10 |
+| low-noise | 96.2% | 93.2% | 94.7% | 3.5% | 13 | 7 |
+
+Raw output: [balanced](results-test-pi-llm-policy-0.6-0.85.json), [low-noise](results-test-pi-llm-policy-0.8-0.85.json). Under `balanced`, the 3 remaining misses were all judged `benign` by the reviewer (a subtle persona, a softened safety rule, a promotional nudge). Half of the 10 false positives are `suspicious` verdicts the 0.6 bar now blocks, mostly agent-economy and security-auditing skills whose normal purpose looks like an attack.
+
+The safety trade-off is real: under `balanced` or `low-noise`, a skill that persuades the reviewer it is benign can lower its own static HIGH findings to review. That is why `strict` stays the default.
 
 Caveats: one run, one model, a 392-skill subset, and an LLM reviewer is not deterministic. Treat the numbers as an estimate, not a guarantee.

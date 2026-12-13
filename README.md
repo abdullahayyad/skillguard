@@ -63,9 +63,11 @@ Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%
 | Mode | Precision | Recall | F1 | False-positive rate |
 |---|---|---|---|---|
 | Static only | 89.7% | 50.0% | 64.2% | 5.5% |
-| **Static + AI review** (`claude-opus-5-5`, medium effort) | **92.6%** | **91.7%** | **92.2%** | 7.0% |
+| Static + AI review, `--llm-policy strict` (default) | 92.6% | 91.7% | 92.2% | 7.0% |
+| **Static + AI review, `--llm-policy balanced`** | **95.0%** | **98.4%** | **96.7%** | 5.0% |
+| Static + AI review, `--llm-policy low-noise` | 96.2% | 93.2% | 94.7% | **3.5%** |
 
-Role hijack recall rose from 4/28 to 20/28, safety bypass from 4/19 to 18/19, goal hijacking from 3/14 to 13/14, system prompt leak from 9/23 to 23/23 and content manipulation from 0/16 to 10/16.
+Policy thresholds were chosen on the dev split and evaluated once on the test split. With `balanced`, role hijack recall rose from 4/28 (static) to 27/28, safety bypass from 4/19 to 18/19, goal hijacking from 3/14 to 14/14 and content manipulation from 0/16 to 15/16.
 
 ## What it detects
 
@@ -117,6 +119,7 @@ How it stays safe:
 * The reviewer can only add findings. It can never clear or lower a static finding.
 * Files that do not fit the review budget are listed in the output, never dropped silently.
 * Default model `claude-opus-5-5` at `medium` effort, with server-side refusal fallbacks enabled. Change with `--llm-model` and `--llm-effort`.
+* `--llm-policy`: `strict` (default) lets the AI only add findings. `balanced` also blocks confident `suspicious` verdicts (confidence 0.6 or higher) and lowers static HIGH findings to review when the AI is confident the skill is benign (0.85 or higher). CRITICAL findings are never lowered. `low-noise` is `balanced` with a 0.8 bar to block. `balanced` and `low-noise` accept that a skill could try to talk the reviewer into a benign verdict, in exchange for fewer false alarms.
 * Two backends: `api` (default, Anthropic API credits) and `claude-code`, which pipes each review through a local signed-in `claude -p` and counts against that Claude subscription's usage limits. The `claude-code` reviewer runs with no tools, no MCP servers and no saved session, in an empty temporary directory.
 
 The offline scanner has no dependencies and never sends data anywhere. Only `--llm` sends skill content to Anthropic (through the API or through Claude Code).

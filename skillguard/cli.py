@@ -43,7 +43,7 @@ def cmd_scan(args) -> int:
     reviews = [None] * len(skills)
 
     if args.llm:
-        from .llm_review import ReviewerUnavailableError, make_reviewer, merge
+        from .llm_review import POLICIES, ReviewerUnavailableError, make_reviewer, merge
 
         try:
             reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
@@ -59,7 +59,7 @@ def cmd_scan(args) -> int:
             except ReviewerUnavailableError as exc:
                 print(f"skillguard: AI review stopped: {exc}", file=sys.stderr)
                 return 2
-            merge(report, reviews[i])
+            merge(report, reviews[i], *POLICIES[args.llm_policy])
 
     if args.format == "sarif":
         print(to_sarif(reports))
@@ -130,6 +130,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--llm", action="store_true",
                       help="Also run the AI reviewer (needs the [llm] extra and Anthropic credentials).")
     scan.add_argument("--llm-model", default="claude-opus-5-5")
+    scan.add_argument("--llm-policy", default="strict", choices=["strict", "balanced", "low-noise"],
+                      help="How AI verdicts combine with static findings. strict: AI only adds findings. "
+                           "balanced: confident 'suspicious' blocks and confident 'benign' lowers static HIGH "
+                           "findings to review (never CRITICAL). low-noise: like balanced with a higher bar to block.")
     scan.add_argument("--llm-backend", default="api", choices=["api", "claude-code"],
                       help="api: Anthropic API credits. claude-code: a signed-in local `claude` CLI "
                            "(uses that Claude subscription's usage limits instead).")
