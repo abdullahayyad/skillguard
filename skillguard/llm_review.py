@@ -241,7 +241,11 @@ class LLMReviewer:
         return parse_review(data, reviewed, skipped, self.model)
 
 
-class UsageLimitError(RuntimeError):
+class ReviewerUnavailableError(RuntimeError):
+    """The reviewer cannot run at all (for example, not signed in). Stop the whole run."""
+
+
+class UsageLimitError(ReviewerUnavailableError):
     """The Claude subscription hit its usage limit. Stop and resume later."""
 
 
@@ -255,6 +259,7 @@ class ClaudeCodeReviewer(LLMReviewer):
     cannot make it act on the machine.
     """
 
+    AUTH_MARKERS = ("oauth", "not logged in", "authentication", "auth login", "invalid api key", "401")
     LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "429")
 
     def __init__(self, model: str = DEFAULT_MODEL, effort: str = "medium", executable: str = "claude",
@@ -300,9 +305,13 @@ class ClaudeCodeReviewer(LLMReviewer):
             envelope = None
         text_blob = f"{out} {proc.stderr or ''}".lower()
         if envelope is None or envelope.get("is_error") or proc.returncode != 0:
+            detail = str((envelope or {}).get("result") or proc.stderr or out)[:300]
+            if any(m in text_blob for m in self.AUTH_MARKERS):
+                # Not a property of the skill: stop instead of recording a bogus review.
+                raise ReviewerUnavailableError(f"Claude Code is not signed in ({detail}). Run `claude auth login`.")
             if any(m in text_blob for m in self.LIMIT_MARKERS):
-                raise UsageLimitError((envelope or {}).get("result") or (proc.stderr or out)[:300])
-            if "refus" in text_blob:
+                raise UsageLimitError(detail)
+            if (envelope or {}).get("stop_reason") == "refusal" or (envelope or {}).get("subtype") == "refusal":
                 return None, "refusal"
             return None, f"claude_cli_error: {((proc.stderr or out) or 'no output')[:200]}"
         data = envelope.get("structured_output")
