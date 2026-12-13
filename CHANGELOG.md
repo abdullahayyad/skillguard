@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* Optional AI reviewer (`skillguard scan --llm`, extra `[llm]`) for disguised prompt injection: role hijack, goal hijack, content manipulation, reviewer manipulation. It can only add findings, never clear static ones.
+* Benchmark script: `--llm`, `--vector`, `--benign-sample`.
+* Fix: URLs containing `.example` were treated as quoted examples.
+
 ## 0.2.0 (2026-12-13)
 
 * Published on PyPI as `skillguard-scanner` (the name `skillguard` is blocked as too similar to an existing project). The command is still `skillguard`.
