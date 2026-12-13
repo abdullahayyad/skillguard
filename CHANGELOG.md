@@ -6,7 +6,8 @@
 * Bundled catalog: 6,063 skills from 29 repositories, 5,881 unique after mirror folding, 238-technology vocabulary across 16 domains.
 * `registry/sources.json` and `registry/fetch_sources.py` to reproduce the catalog.
 * Optional AI reviewer (`skillguard scan --llm`, extra `[llm]`) for disguised prompt injection: role hijack, goal hijack, content manipulation, reviewer manipulation. It can only add findings, never clear static ones.
-* Benchmark script: `--llm`, `--vector`, `--benign-sample`.
+* `--llm-backend claude-code`: run the AI reviewer through a signed-in local Claude Code CLI (subscription usage instead of API credits). The reviewer gets no tools.
+* Benchmark script: `--llm`, `--llm-backend`, `--llm-cache` (resume after a usage limit), `--vector`, `--benign-sample`.
 * Fix: URLs containing `.example` were treated as quoted examples.
 
 ## 0.2.0 (2026-12-13)

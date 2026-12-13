@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -64,6 +65,11 @@ def main() -> None:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--llm", action="store_true", help="Also run the AI reviewer (costs API credits).")
     parser.add_argument("--llm-model", default="claude-opus-5-5")
+    parser.add_argument("--llm-backend", default="api", choices=["api", "claude-code"])
+    parser.add_argument("--llm-effort", default="medium")
+    parser.add_argument("--llm-cache", type=Path,
+                        help="JSONL file of finished AI reviews. Reused on the next run, so an "
+                             "interrupted run (for example a usage limit) resumes where it stopped.")
     parser.add_argument("--vector", choices=["CI", "PI", "MIXED"], help="Only malicious samples of this attack vector.")
     parser.add_argument("--benign-sample", type=int, help="Score only this many benign skills (deterministic sample).")
     args = parser.parse_args()
@@ -71,9 +77,16 @@ def main() -> None:
     scanner = SkillScanner()
     reviewer = None
     if args.llm:
-        from skillguard.llm_review import LLMReviewer, merge
+        from skillguard.llm_review import UsageLimitError, make_reviewer, merge, parse_review
 
-        reviewer = LLMReviewer(model=args.llm_model)
+        reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
+    cache: dict[str, dict] = {}
+    if args.llm_cache and args.llm_cache.exists():
+        for line in args.llm_cache.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                cache[row["key"]] = row
+    llm_errors: Counter = Counter()
 
     start = time.time()
     by_group: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # group -> [detected, total]
@@ -89,7 +102,29 @@ def main() -> None:
         for skill in skills:
             report = scanner.scan(skill)
             if reviewer is not None:
-                merge(report, reviewer.review(skill, report))
+                key = f"{label}/{skill.name}"
+                if key in cache and cache[key].get("raw") is not None:
+                    review = parse_review(cache[key]["raw"], [], [], args.llm_model)
+                else:
+                    try:
+                        review = reviewer.review(skill, report)
+                    except UsageLimitError as exc:
+                        print(f"Usage limit reached after {len(cache)} cached reviews: {exc}\n"
+                              "Run the same command again later; finished reviews are kept in --llm-cache.",
+                              file=sys.stderr)
+                        sys.exit(3)
+                    if args.llm_cache:
+                        raw = None if review.error else {
+                            "verdict": review.verdict, "confidence": review.confidence, "summary": review.summary,
+                            "findings": [{"category": f.rule_id.removeprefix("SG-AI-").lower().replace("-", "_"),
+                                          "severity": f.severity.name.lower(), "file": f.file,
+                                          "quote": f.evidence, "explanation": ""}
+                                         for f in review.findings if f.rule_id != "SG-AI-VERDICT"]}
+                        with args.llm_cache.open("a", encoding="utf-8") as fh:
+                            fh.write(json.dumps({"key": key, "raw": raw, "error": review.error}) + "\n")
+                if review.error:
+                    llm_errors[review.error.split(":")[0]] += 1
+                merge(report, review)
             hit = flagged(report, threshold)
             if label == "malware":
                 tp, fn = tp + hit, fn + (not hit)
@@ -107,6 +142,8 @@ def main() -> None:
     result = {
         "split": args.split,
         "llm": args.llm_model if args.llm else None,
+        "llm_backend": args.llm_backend if args.llm else None,
+        "llm_errors": dict(llm_errors) if args.llm else None,
         "vector": args.vector,
         "threshold": threshold.name.lower(),
         "malicious": tp + fn,

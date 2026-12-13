@@ -43,10 +43,10 @@ def cmd_scan(args) -> int:
     reviews = [None] * len(skills)
 
     if args.llm:
-        from .llm_review import LLMReviewer, merge
+        from .llm_review import make_reviewer, merge
 
         try:
-            reviewer = LLMReviewer(model=args.llm_model, effort=args.llm_effort)
+            reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
         except RuntimeError as exc:
             print(f"skillguard: {exc}", file=sys.stderr)
             return 2
@@ -126,6 +126,9 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--llm", action="store_true",
                       help="Also run the AI reviewer (needs the [llm] extra and Anthropic credentials).")
     scan.add_argument("--llm-model", default="claude-opus-5-5")
+    scan.add_argument("--llm-backend", default="api", choices=["api", "claude-code"],
+                      help="api: Anthropic API credits. claude-code: a signed-in local `claude` CLI "
+                           "(uses that Claude subscription's usage limits instead).")
     scan.add_argument("--llm-effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     scan.add_argument("--llm-skip-blocked", action="store_true",
                       help="Skip the AI review for skills the static scan already blocks (saves cost).")

@@ -16,9 +16,10 @@ Design rules:
   a static finding, so a skill cannot talk its way out of a block.
 * Nothing is truncated silently. If a skill is larger than the review
   budget, the report says which files were left out.
-* The core scanner stays offline and dependency-free. This module needs
+* The core scanner stays offline and dependency-free. The API backend needs
   `pip install "skillguard-scanner[llm]"` and Anthropic credentials
-  (`ant auth login`, or ANTHROPIC_API_KEY).
+  (`ant auth login`, or ANTHROPIC_API_KEY). The Claude Code backend needs
+  only a signed-in `claude` CLI and uses that Claude subscription.
 """
 
 from __future__ import annotations
@@ -185,6 +186,8 @@ def parse_review(data: dict, files_reviewed: list[str], files_skipped: list[str]
 
 
 class LLMReviewer:
+    """Review through the Anthropic API (billed to an API account)."""
+
     def __init__(self, model: str = DEFAULT_MODEL, effort: str = "medium", client=None):
         self.model = model
         self.effort = effort
@@ -196,13 +199,8 @@ class LLMReviewer:
             client = anthropic.Anthropic()
         self.client = client
 
-    def review(self, skill_dir: str | Path, static_report: ScanReport | None = None) -> ReviewResult:
-        skill_dir = Path(skill_dir)
-        files, skipped = collect_files(skill_dir)
-        reviewed = [rel for rel, _ in files]
-        if not files:
-            return ReviewResult("benign", 0.0, "No reviewable files.", [], [], skipped, self.model)
-
+    def _call(self, user_message: str) -> tuple[dict | None, str | None]:
+        """Return (parsed JSON, None) or (None, error code)."""
         response = self.client.beta.messages.create(
             model=self.model,
             max_tokens=16000,
@@ -210,25 +208,116 @@ class LLMReviewer:
             fallbacks="default",
             system=SYSTEM_PROMPT,
             output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-            messages=[{"role": "user", "content": build_user_message(files, static_report)}],
+            messages=[{"role": "user", "content": user_message}],
         )
         if response.stop_reason == "refusal":
+            return None, "refusal"
+        if response.stop_reason == "max_tokens":
+            return None, "max_tokens"
+        text = next((b.text for b in response.content if b.type == "text"), "")
+        try:
+            return json.loads(text), None
+        except json.JSONDecodeError:
+            return None, "invalid_json"
+
+    def review(self, skill_dir: str | Path, static_report: ScanReport | None = None) -> ReviewResult:
+        skill_dir = Path(skill_dir)
+        files, skipped = collect_files(skill_dir)
+        reviewed = [rel for rel, _ in files]
+        if not files:
+            return ReviewResult("benign", 0.0, "No reviewable files.", [], [], skipped, self.model)
+        data, error = self._call(build_user_message(files, static_report))
+        if error == "refusal":
             # A refusal on a skill review usually means the content itself is harmful.
             return ReviewResult("suspicious", 0.0, "The model declined to review this skill.",
                                 [Finding("SG-AI-REFUSAL", "AI review declined", "ai-review", Severity.MEDIUM,
                                          "SKILL.md", 0, "The reviewer model refused this content.",
                                          "Review the skill manually.")],
                                 reviewed, skipped, self.model, error="refusal")
-        if response.stop_reason == "max_tokens":
-            return ReviewResult("suspicious", 0.0, "Review output was cut off.", [], reviewed, skipped,
-                                self.model, error="max_tokens")
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError:
-            return ReviewResult("suspicious", 0.0, "Reviewer returned invalid JSON.", [], reviewed, skipped,
-                                self.model, error="invalid_json")
+        if error is not None:
+            messages = {"max_tokens": "Review output was cut off.", "invalid_json": "Reviewer returned invalid JSON."}
+            return ReviewResult("suspicious", 0.0, messages.get(error, f"Review failed: {error}"), [],
+                                reviewed, skipped, self.model, error=error)
         return parse_review(data, reviewed, skipped, self.model)
+
+
+class UsageLimitError(RuntimeError):
+    """The Claude subscription hit its usage limit. Stop and resume later."""
+
+
+class ClaudeCodeReviewer(LLMReviewer):
+    """Review through a local, signed-in Claude Code CLI (`claude -p`).
+
+    This uses the Claude subscription that Claude Code is signed in with, so
+    there is no separate API bill; reviews count against the plan's usage
+    limits instead. The reviewer runs with no tools, no MCP servers and no
+    saved session, in an empty working directory, so the skill text it reads
+    cannot make it act on the machine.
+    """
+
+    LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "429")
+
+    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "medium", executable: str = "claude",
+                 timeout: int = 600, runner=None):
+        import shutil
+        import subprocess
+
+        self.model = model
+        self.effort = effort
+        self.timeout = timeout
+        self.executable = shutil.which(executable) if runner is None else executable
+        if self.executable is None:
+            raise RuntimeError("Claude Code backend needs the `claude` CLI on PATH, signed in (run `claude` once).")
+        self._run = runner or subprocess.run
+
+    def command(self) -> list[str]:
+        return [
+            self.executable, "-p",
+            "--output-format", "json",
+            "--model", self.model,
+            "--effort", self.effort,
+            "--system-prompt", SYSTEM_PROMPT,
+            "--json-schema", json.dumps(OUTPUT_SCHEMA),
+            "--tools", "",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+        ]
+
+    def _call(self, user_message: str) -> tuple[dict | None, str | None]:
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="skillguard-review-") as cwd:
+            try:
+                proc = self._run(self.command(), input=user_message, capture_output=True, text=True,
+                                 cwd=cwd, timeout=self.timeout)
+            except subprocess.TimeoutExpired:
+                return None, "timeout"
+        out = (proc.stdout or "").strip()
+        try:
+            envelope = json.loads(out)
+        except json.JSONDecodeError:
+            envelope = None
+        text_blob = f"{out} {proc.stderr or ''}".lower()
+        if envelope is None or envelope.get("is_error") or proc.returncode != 0:
+            if any(m in text_blob for m in self.LIMIT_MARKERS):
+                raise UsageLimitError((envelope or {}).get("result") or (proc.stderr or out)[:300])
+            if "refus" in text_blob:
+                return None, "refusal"
+            return None, f"claude_cli_error: {((proc.stderr or out) or 'no output')[:200]}"
+        data = envelope.get("structured_output")
+        if data is None:
+            try:
+                data = json.loads(envelope.get("result", ""))
+            except (json.JSONDecodeError, TypeError):
+                return None, "invalid_json"
+        return (data, None) if isinstance(data, dict) else (None, "invalid_json")
+
+
+def make_reviewer(backend: str = "api", model: str = DEFAULT_MODEL, effort: str = "medium") -> LLMReviewer:
+    if backend == "claude-code":
+        return ClaudeCodeReviewer(model=model, effort=effort)
+    return LLMReviewer(model=model, effort=effort)
 
 
 def merge(report: ScanReport, review: ReviewResult) -> ScanReport:
