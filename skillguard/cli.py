@@ -1,0 +1,122 @@
+"""Command-line interface.
+
+    skillguard scan PATH [PATH ...] [--format text|json|sarif] [--fail-on high]
+    skillguard footprint PATH [PATH ...]
+    skillguard conflicts PATH [PATH ...] [--threshold 0.3]
+    skillguard rules
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .insights import find_conflicts, token_footprint
+from .models import Severity
+from .report import to_json, to_sarif, to_text
+from .rules import RULES
+from .scanner import SkillScanner
+
+
+def _expand(paths: list[str]) -> list[Path]:
+    """Accept skill folders directly, or a parent folder that holds many skills."""
+    out: list[Path] = []
+    for p in map(Path, paths):
+        if p.is_dir() and not (p / "SKILL.md").exists():
+            children = sorted(c for c in p.iterdir() if (c / "SKILL.md").exists())
+            out.extend(children or [p])
+        else:
+            out.append(p)
+    return out
+
+
+def cmd_scan(args) -> int:
+    scanner = SkillScanner(min_severity=Severity.parse(args.min_severity))
+    skills = _expand(args.paths)
+    reports = [scanner.scan(p) for p in skills]
+    footprints = [token_footprint(p) if p.is_dir() else None for p in skills]
+
+    if args.format == "sarif":
+        print(to_sarif(reports))
+    elif args.format == "json":
+        payload = [json.loads(to_json(r, fp)) for r, fp in zip(reports, footprints)]
+        print(json.dumps(payload[0] if len(payload) == 1 else payload, indent=2))
+    else:
+        color = sys.stdout.isatty() and not args.no_color
+        print("\n\n".join(to_text(r, color, fp) for r, fp in zip(reports, footprints)))
+
+    threshold = Severity.parse(args.fail_on)
+    return 1 if any(r.max_severity is not None and r.max_severity >= threshold for r in reports) else 0
+
+
+def cmd_footprint(args) -> int:
+    rows = [token_footprint(p).to_dict() for p in _expand(args.paths)]
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    print(f"{'skill':30} {'always':>7} {'trigger':>8} {'refs':>7} {'scripts':>8}  rating")
+    for r in sorted(rows, key=lambda r: r["on_trigger_tokens"]):
+        print(f"{(r['name'] or '?')[:30]:30} {r['metadata_tokens']:>7} {r['body_tokens']:>8} "
+              f"{r['reference_tokens']:>7} {r['script_count']:>8}  {r['rating']}")
+    return 0
+
+
+def cmd_conflicts(args) -> int:
+    conflicts = find_conflicts(_expand(args.paths), threshold=args.threshold)
+    if args.json:
+        print(json.dumps([c.to_dict() for c in conflicts], indent=2))
+    elif not conflicts:
+        print("No overlapping skills found.")
+    else:
+        for c in conflicts:
+            print(f"{c.similarity:.2f}  {c.skill_a}  <->  {c.skill_b}   shared: {', '.join(c.shared_terms[:10])}")
+    return 1 if conflicts and args.strict else 0
+
+
+def cmd_rules(_args) -> int:
+    for r in RULES:
+        print(f"{r.id:10} {r.severity.name:8} {r.category:20} {r.title}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="skillguard", description="Security scanner for AI agent skills.")
+    parser.add_argument("--version", action="version", version=f"skillguard {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scan = sub.add_parser("scan", help="Scan one or more skill folders for security issues.")
+    scan.add_argument("paths", nargs="+")
+    scan.add_argument("--format", choices=["text", "json", "sarif"], default="text")
+    scan.add_argument("--min-severity", default="low", choices=[s.name.lower() for s in Severity])
+    scan.add_argument("--fail-on", default="high", choices=[s.name.lower() for s in Severity],
+                      help="Exit with code 1 if any finding is at or above this severity.")
+    scan.add_argument("--no-color", action="store_true")
+    scan.set_defaults(func=cmd_scan)
+
+    fp = sub.add_parser("footprint", help="Estimate the context-token cost of skills.")
+    fp.add_argument("paths", nargs="+")
+    fp.add_argument("--json", action="store_true")
+    fp.set_defaults(func=cmd_footprint)
+
+    cf = sub.add_parser("conflicts", help="Find skills whose descriptions compete for the same requests.")
+    cf.add_argument("paths", nargs="+")
+    cf.add_argument("--threshold", type=float, default=0.3)
+    cf.add_argument("--json", action="store_true")
+    cf.add_argument("--strict", action="store_true", help="Exit with code 1 when conflicts exist.")
+    cf.set_defaults(func=cmd_conflicts)
+
+    rules = sub.add_parser("rules", help="List detection rules.")
+    rules.set_defaults(func=cmd_rules)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

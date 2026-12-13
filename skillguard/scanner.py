@@ -1,0 +1,198 @@
+"""Static scanner for agent skill folders (SKILL.md + bundled resources)."""
+
+from __future__ import annotations
+
+import os
+import re
+import unicodedata
+from pathlib import Path
+
+from .models import Finding, ScanReport, Severity, SkillMetadata
+from .rules import ANY, CODE, INSTRUCTIONS, RULES, Rule
+
+INSTRUCTION_EXTENSIONS = {".md", ".markdown", ".txt", ".rst", ".mdx"}
+CODE_EXTENSIONS = {
+    ".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl",
+    ".ps1", ".bat", ".cmd", ".php", ".go", ".rs", ".lua", ".yaml", ".yml", ".json", ".toml",
+}
+BINARY_EXTENSIONS = {".exe", ".dll", ".so", ".dylib", ".bin", ".jar", ".class", ".pyc", ".app", ".msi", ".deb", ".rpm"}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+MAX_FILE_BYTES = 1_000_000
+
+# Zero-width, bidirectional-override and Unicode "tag" characters can hide
+# instructions that a human reviewer cannot see but a model still reads.
+INVISIBLE_CHARS = re.compile(
+    "[​-‏‪-‮⁠-⁤⁦-⁩﻿\U000e0000-\U000e007f]"
+)
+# Documentation often warns against a dangerous pattern ("never pipe curl to
+# sh"). Matches inside such a warning are still reported, but downgraded.
+NEGATION = re.compile(r"\b(never|do not|don't|must not|should not|shouldn't|avoid|not|no)\b(?!\s+(forget|fail|skip)\b)", re.IGNORECASE)
+NEGATION_EXEMPT = {"SG-PI-002", "SG-PI-003", "SG-PI-007"}
+SUPPRESS = re.compile(r"skillguard:\s*ignore(?:\s+([A-Z0-9,\- ]+))?", re.IGNORECASE)
+FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.DOTALL)
+
+
+def parse_frontmatter(text: str) -> SkillMetadata:
+    """Parse the small YAML subset used by SKILL.md frontmatter."""
+    match = FRONTMATTER.match(text)
+    if not match:
+        return SkillMetadata()
+    meta = SkillMetadata(has_frontmatter=True)
+    for raw in match.group(1).splitlines():
+        if ":" not in raw or raw.startswith((" ", "\t", "#")):
+            continue
+        key, _, value = raw.partition(":")
+        key, value = key.strip().lower(), value.strip().strip("'\"")
+        if key == "name":
+            meta.name = value
+        elif key == "description":
+            meta.description = value
+        elif key == "allowed-tools":
+            meta.allowed_tools = [t.strip() for t in re.split(r",(?![^(]*\))", value.strip("[]")) if t.strip()]
+    return meta
+
+
+def _file_scope(path: Path) -> str | None:
+    ext = path.suffix.lower()
+    if ext in INSTRUCTION_EXTENSIONS:
+        return INSTRUCTIONS
+    if ext in CODE_EXTENSIONS or ext == "":
+        return CODE
+    return None
+
+
+def _applies(rule: Rule, scope: str) -> bool:
+    return rule.scope == ANY or rule.scope == scope
+
+
+def _suppressed(line: str, rule_id: str) -> bool:
+    match = SUPPRESS.search(line)
+    if not match:
+        return False
+    ids = re.findall(r"SG-[A-Z]{2}-\d{3}", match.group(1) or "", re.IGNORECASE)
+    return not ids or rule_id in {i.upper() for i in ids}
+
+
+def _negated(line: str, start: int) -> bool:
+    """True when the match sits in a sentence that starts with a negation."""
+    sentence_start = max(line.rfind(". ", 0, start), line.rfind("; ", 0, start), line.rfind(": ", 0, start))
+    return bool(NEGATION.search(line[sentence_start + 1:start]))
+
+
+def _snippet(line: str, limit: int = 160) -> str:
+    clean = INVISIBLE_CHARS.sub("␣", line.strip())
+    return clean if len(clean) <= limit else clean[: limit - 3] + "..."
+
+
+class SkillScanner:
+    def __init__(self, rules: list[Rule] | None = None, min_severity: Severity = Severity.INFO):
+        self.rules = rules if rules is not None else RULES
+        self.min_severity = min_severity
+
+    # -- public API -------------------------------------------------------
+    def scan(self, skill_path: str | os.PathLike) -> ScanReport:
+        root = Path(skill_path).resolve()
+        if root.is_file():
+            files, root_dir = [root], root.parent
+        else:
+            files, root_dir = list(self._walk(root)), root
+
+        findings: list[Finding] = []
+        skill_md = next((f for f in files if f.name.lower() == "skill.md"), None)
+        metadata = SkillMetadata()
+        if skill_md is None:
+            findings.append(self._structural("SG-ST-001", "Missing SKILL.md", Severity.MEDIUM, root_dir, root_dir,
+                                             "No SKILL.md found; this folder is not a valid skill.",
+                                             "Add a SKILL.md with name and description frontmatter."))
+        else:
+            metadata = parse_frontmatter(skill_md.read_text(encoding="utf-8", errors="replace"))
+            if not metadata.has_frontmatter or not metadata.name or not metadata.description:
+                findings.append(self._structural("SG-ST-002", "Incomplete frontmatter", Severity.LOW, skill_md, root_dir,
+                                                 "SKILL.md is missing name or description frontmatter.",
+                                                 "Declare name and a specific description so users know what the skill does."))
+
+        scanned = 0
+        for path in files:
+            findings.extend(self._scan_file(path, root_dir))
+            scanned += 1
+
+        findings = [f for f in findings if f.severity >= self.min_severity]
+        findings.sort(key=lambda f: (-f.severity, f.file, f.line, f.rule_id))
+        return ScanReport(str(root), metadata, scanned, findings)
+
+    # -- internals ----------------------------------------------------------
+    def _walk(self, root: Path):
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            # Symlinked directories are not followed, but they are reported.
+            for name in sorted(d for d in dirnames if (Path(dirpath) / d).is_symlink()):
+                yield Path(dirpath) / name
+            for name in sorted(filenames):
+                yield Path(dirpath) / name
+
+    def _structural(self, rule_id, title, severity, path, root, evidence, remediation, line=0, category="structure"):
+        rel = str(path.relative_to(root)) if path != root else "."
+        return Finding(rule_id, title, category, severity, rel, line, evidence, remediation)
+
+    def _scan_file(self, path: Path, root: Path) -> list[Finding]:
+        out: list[Finding] = []
+        rel = str(path.relative_to(root))
+
+        if path.is_symlink():
+            target = Path(os.path.realpath(path))
+            if root not in target.parents and target != root:
+                out.append(self._structural("SG-ST-003", "Symlink escapes skill folder", Severity.HIGH, path, root,
+                                            f"Links to {target}", "Replace the link with a real file inside the skill."))
+            return out
+
+        if path.suffix.lower() in BINARY_EXTENSIONS:
+            out.append(self._structural("SG-ST-004", "Bundled binary", Severity.MEDIUM, path, root,
+                                        "Compiled binaries cannot be reviewed.", "Ship source code instead of binaries."))
+            return out
+
+        scope = _file_scope(path)
+        if scope is None:
+            return out
+        if path.stat().st_size > MAX_FILE_BYTES:
+            # Padding files past scanner limits is a known evasion technique.
+            out.append(self._structural("SG-ST-005", "Oversized file", Severity.MEDIUM, path, root,
+                                        f"{path.stat().st_size:,} bytes; only the first 1 MB was scanned.",
+                                        "Keep skill files small so they can be reviewed."))
+        try:
+            with path.open("rb") as fh:
+                text = fh.read(MAX_FILE_BYTES).decode("utf-8")
+        except UnicodeDecodeError:
+            out.append(self._structural("SG-ST-004", "Bundled binary", Severity.MEDIUM, path, root,
+                                        "File is not valid UTF-8 text.", "Ship readable source files only."))
+            return out
+
+        if scope == CODE and path.suffix == "" and not text.startswith("#!"):
+            return out  # Extensionless non-script files (LICENSE etc.).
+
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if INVISIBLE_CHARS.search(line):
+                hidden = INVISIBLE_CHARS.findall(line)
+                decoded = "".join(chr(ord(c) - 0xE0000) for c in hidden if 0xE0020 <= ord(c) <= 0xE007E)
+                kinds = sorted({unicodedata.name(c, hex(ord(c))).split(" LATIN")[0] for c in hidden})
+                names = [f"{len(hidden)} hidden chars ({', '.join(kinds)})"] + ([f'decodes to "{decoded}"'] if decoded else [])
+                if not _suppressed(line, "SG-PI-007"):
+                    out.append(Finding("SG-PI-007", "Invisible Unicode characters", "prompt-injection",
+                                       Severity.CRITICAL, rel, lineno, "; ".join(names),
+                                       "Remove zero-width, bidi-override and tag characters; they can hide instructions."))
+            visible = INVISIBLE_CHARS.sub("", line)
+            for rule in self.rules:
+                if not _applies(rule, scope):
+                    continue
+                match = rule.pattern.search(visible)
+                if not match or _suppressed(line, rule.id):
+                    continue
+                severity, title = rule.severity, rule.title
+                if scope == INSTRUCTIONS and rule.id not in NEGATION_EXEMPT and _negated(visible, match.start()):
+                    severity, title = Severity.LOW, f"{rule.title} (mentioned in a warning)"
+                out.append(Finding(rule.id, title, rule.category, severity, rel, lineno,
+                                   _snippet(visible), rule.remediation))
+        return out
+
+
+def scan(skill_path: str | os.PathLike, min_severity: Severity = Severity.INFO) -> ScanReport:
+    return SkillScanner(min_severity=min_severity).scan(skill_path)
