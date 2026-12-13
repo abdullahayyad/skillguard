@@ -167,9 +167,13 @@ def test_merge_policies(tmp_path):
     from skillguard.models import Finding, ScanReport, Severity
     from skillguard.scanner import SkillScanner
 
+    import itertools
+    counter = itertools.count()
+
     def report_with(sev):
-        (tmp_path / sev.name).mkdir()
-        r = SkillScanner().scan(_skill(tmp_path / sev.name))
+        root = tmp_path / f"{sev.name}{next(counter)}"
+        root.mkdir()
+        r = SkillScanner().scan(_skill(root))
         r.findings.append(Finding("SG-X", "x", "test", sev, "a.py", 1, "e", "r"))
         return r
 
