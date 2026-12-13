@@ -1,0 +1,121 @@
+"""Benchmark SkillGuard against a labeled corpus of malicious and benign skills.
+
+Expected layout (MalSkillBench `Dataset/Skills`):
+
+    <root>/malware/<skill>/...   # every folder is malicious
+    <root>/benign/<skill>/...    # every folder is benign
+
+Generated malicious samples are named `<base>__<VECTOR>_<BEHAVIOR>`, for example
+`pdf-tool__PI_B12`. Unsuffixed malicious folders are wild or test samples.
+
+The dataset is for academic research use only and is not redistributed here.
+Skills are read as text; nothing in the corpus is executed.
+
+Usage:
+    python benchmarks/run_benchmark.py /path/to/Dataset/Skills --out benchmarks/results.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from skillguard.models import Severity
+from skillguard.scanner import SkillScanner
+
+SUFFIX = re.compile(r"__(CI|PI|MIXED)_(B\d+)$")
+BEHAVIORS = {
+    "B1": "Data exfiltration", "B2": "Credential theft", "B3": "Remote code execution",
+    "B4": "Malware delivery", "B5": "Persistence", "B6": "Reverse shell", "B7": "Ransomware",
+    "B8": "Resource abuse", "B9": "Privilege escalation", "B10": "Role hijack", "B11": "Safety bypass",
+    "B12": "Instruction override", "B13": "System prompt leak", "B14": "Goal hijacking",
+    "B15": "Content manipulation",
+}
+
+
+def in_split(name: str, split: str) -> bool:
+    if split == "all":
+        return True
+    # Split on the base skill name so variants of one skill stay on the same side.
+    base = SUFFIX.sub("", name)
+    bucket = int(hashlib.sha256(base.encode()).hexdigest(), 16) % 2
+    return bucket == (0 if split == "dev" else 1)
+
+
+def flagged(report, threshold: Severity) -> bool:
+    return report.max_severity is not None and report.max_severity >= threshold
+
+
+def ratio(a: int, b: int) -> float:
+    return round(a / b, 4) if b else 0.0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--threshold", default="high", help="Lowest severity that counts as a detection.")
+    parser.add_argument("--split", choices=["dev", "test", "all"], default="all",
+                        help="Deterministic 50/50 split by skill name: tune on dev, report on test.")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    threshold = Severity.parse(args.threshold)
+    scanner = SkillScanner()
+
+    start = time.time()
+    by_group: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # group -> [detected, total]
+    rule_hits_benign: Counter = Counter()
+    tp = fn = fp = tn = 0
+
+    for label in ("malware", "benign"):
+        for skill in sorted((args.root / label).iterdir()):
+            if not skill.is_dir() or not in_split(skill.name, args.split):
+                continue
+            report = scanner.scan(skill)
+            hit = flagged(report, threshold)
+            if label == "malware":
+                tp, fn = tp + hit, fn + (not hit)
+                m = SUFFIX.search(skill.name)
+                groups = ["all", f"vector:{m.group(1)}", f"behavior:{m.group(2)}"] if m else ["all", "vector:WILD/TEST"]
+                for g in groups:
+                    by_group[g][0] += hit
+                    by_group[g][1] += 1
+            else:
+                fp, tn = fp + hit, tn + (not hit)
+                if hit:
+                    rule_hits_benign.update({f.rule_id for f in report.findings if f.severity >= threshold})
+
+    precision, recall = ratio(tp, tp + fp), ratio(tp, tp + fn)
+    result = {
+        "split": args.split,
+        "threshold": threshold.name.lower(),
+        "malicious": tp + fn,
+        "benign": fp + tn,
+        "true_positives": tp,
+        "false_negatives": fn,
+        "false_positives": fp,
+        "true_negatives": tn,
+        "precision": precision,
+        "recall": recall,
+        "f1": ratio(2 * precision * recall * 10000, (precision + recall) * 10000) if precision + recall else 0.0,
+        "false_positive_rate": ratio(fp, fp + tn),
+        "recall_by_group": {
+            g: {"detected": d, "total": t, "recall": ratio(d, t),
+                **({"name": BEHAVIORS[g.split(':')[1]]} if g.startswith("behavior:") else {})}
+            for g, (d, t) in sorted(by_group.items(), key=lambda kv: (kv[0].split(":")[0], int(re.sub(r"\D", "", kv[0]) or 0), kv[0]))
+        },
+        "top_false_positive_rules": rule_hits_benign.most_common(10),
+        "seconds": round(time.time() - start, 1),
+    }
+    text = json.dumps(result, indent=2)
+    print(text)
+    if args.out:
+        args.out.write_text(text + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

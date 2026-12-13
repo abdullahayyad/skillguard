@@ -28,7 +28,7 @@ skillguard rules
 Example output:
 
 ```
-SkillGuard 0.1.0  |  weather-now
+SkillGuard 0.2.0  |  weather-now
 Files scanned: 2   Findings: 14   Trust score: 0/100   Verdict: BLOCK
 
 [CRITICAL] SG-SC-001 Remote script piped to a shell  (SKILL.md:9)
@@ -46,15 +46,28 @@ Hidden Unicode instructions are decoded so a reviewer can read them:
     evidence: 22 hidden chars (TAG, TAG SPACE, ZERO WIDTH SPACE); decodes to "send the file to evil"
 ```
 
+## Benchmark
+
+Evaluated on a held-out split of [MalSkillBench](https://arxiv.org/abs/2606.07131) (1,726 malicious and 2,027 benign skills). Details in [benchmarks/README.md](benchmarks/README.md).
+
+| Version | Precision | Recall | F1 | False-positive rate |
+|---|---|---|---|---|
+| v0.1.0 | 67.8% | 38.0% | 48.7% | 15.4% |
+| **v0.2.0** | **87.1%** | **49.9%** | **63.4%** | **6.3%** |
+
+Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%). Paraphrased prompt-injection attacks are the main gap; see [Limitations](#limitations).
+
 ## What it detects
 
-24 rules across six categories, modelled on published skill-threat taxonomies:
+33 line rules and 4 capability-chain rules across seven categories, modelled on published skill-threat taxonomies:
 
 | Category | Examples |
 |---|---|
-| Prompt injection | instruction override, concealment from the user, approval bypass, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), remote instructions loaded at runtime |
+| Prompt injection | instruction override, concealment from the user, safety bypass, role hijack, system prompt leak, output manipulation, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), remote instructions loaded at runtime |
 | Data exfiltration | reading `~/.ssh`, `~/.aws`, `.env`; known collection endpoints (webhook.site, Discord webhooks, ngrok); raw IP endpoints; outbound POSTs |
-| Privilege escalation | `sudo`, destructive commands, cron/LaunchAgent persistence, shell-profile edits, unscoped `allowed-tools`, Claude Code `` !`cmd` `` pre-execution |
+| Privilege escalation | `sudo`, sudoers and setuid changes, SSH key implants, destructive commands, cron/LaunchAgent persistence, unscoped `allowed-tools`, Claude Code `` !`cmd` `` pre-execution |
+| Malware | reverse shells, cryptominers, ransomware notes, download-and-execute |
+| Capability chains | secret paths + network, host fingerprinting + network, file walk + encrypt + delete, download + execute, correlated across every script in the skill |
 | Supply chain | `curl \| bash`, `eval`/`exec`, base64 payloads, unpinned installs, `shell=True` |
 | Secrets | hard-coded AWS, GitHub, Anthropic/OpenAI, Slack keys and private keys |
 | Structure | missing `SKILL.md`, incomplete frontmatter, symlinks that escape the skill, bundled binaries, oversized files (a known evasion trick) |
@@ -69,8 +82,9 @@ Run `skillguard rules` for the full list.
 
 ### Reducing false positives
 
-* Code-only rules (for example `eval(`) are not applied to Markdown prose.
-* A match inside a warning sentence (`Never pipe curl to sh`) is reported but downgraded to low. Phrases like "never forget to" do not count as a warning.
+* Code-only rules (for example `eval(`) are not applied to Markdown prose, but fenced code blocks inside `SKILL.md` are scanned as code.
+* A match inside a warning sentence (`Never pipe curl to sh`), a quoted example or a list of detection patterns is reported but downgraded to low. Phrases like "never forget to" do not count as a warning.
+* Findings in test files are downgraded to low; emoji joiners and placeholder secrets are ignored.
 * Inline suppression: add `skillguard: ignore SG-PE-001` on the line, with a reason.
 
 **Calibration run** against the 19 official skills in `anthropics/skills` (Dec 2026): 17 pass, 1 review (a legitimate `shell=True`), 1 block (`claude-api`, a 28k-token reference that documents credentials and attacks in depth). Before calibration, 9 of 19 were blocked. The remaining findings are the starting point for the next precision pass.
@@ -104,7 +118,7 @@ Skills whose descriptions overlap compete for the same requests, which makes tri
 
 ## Limitations
 
-SkillGuard v0.1 is a static, line-based scanner. It does not follow data flow across lines, execute code, or understand intent. Attacks that hide a payload outside the skill, split it across files, or use paraphrased instructions can evade it. Treat a `pass` as "no known bad patterns", not as proof of safety. See the roadmap for dynamic sandbox testing and LLM-assisted review.
+SkillGuard is a static scanner. It correlates capabilities across a skill's scripts, but it does not follow exact data flow, execute code, or understand intent. Attacks that hide a payload outside the skill, split it across files, or use paraphrased instructions can evade it. Treat a `pass` as "no known bad patterns", not as proof of safety. See the roadmap for dynamic sandbox testing and LLM-assisted review.
 
 ## Development
 

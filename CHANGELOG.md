@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.2.0 (2026-12-13)
+
+* Benchmarked on MalSkillBench (held-out test split): precision 67.8% to 87.1%, recall 38.0% to 49.9%, false-positive rate 15.4% to 6.3%.
+* Fenced code blocks inside Markdown are scanned as code.
+* Capability-chain rules (SG-CH-001 to SG-CH-004) correlate signals across a skill's scripts.
+* New rules: reverse shell, cryptominer, ransomware, download-and-execute, privilege-escalation techniques, SSH key implant, system prompt leak, output manipulation, chat webhooks and tunnels.
+* Fewer false positives: quoted examples, pattern lists, warnings and test files are downgraded; emoji joiners and placeholder secrets are ignored.
+* `benchmarks/run_benchmark.py` with a deterministic dev/test split.
+
+## 0.1.0 (2026-12-13)
+
+* First release: `scan`, `footprint`, `conflicts`, `rules`; text, JSON and SARIF output; GitHub Actions workflow.
