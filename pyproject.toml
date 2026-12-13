@@ -24,4 +24,7 @@ llm = ["anthropic>=2.20"]
 skillguard = "skillguard.cli:main"
 
 [tool.setuptools]
-packages = ["skillguard"]
+packages = ["skillguard", "skillguard.catalog"]
+
+[tool.setuptools.package-data]
+"skillguard.catalog" = ["data/*.json.gz"]
