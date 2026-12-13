@@ -1,5 +1,7 @@
 # SkillGuard
 
+[![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions)
+
 **Static security scanner, token-cost estimator and conflict detector for AI agent skills (`SKILL.md`).**
 
 Agent skills are folders of instructions and scripts that an AI agent (Claude, Codex, OpenClaw and others) loads and follows. Installing one is like installing software: it can read files, run commands and talk to the network. Recent studies found that roughly a quarter of public skills contain at least one vulnerability pattern, and hundreds of confirmed malicious skills have been published to public registries (see [References](#references)).
