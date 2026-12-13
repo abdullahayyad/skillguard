@@ -2,6 +2,8 @@
 
 ## 0.2.0 (2026-12-13)
 
+* Published on PyPI as `skillguard-scanner` (the name `skillguard` is blocked as too similar to an existing project). The command is still `skillguard`.
+
 * Benchmarked on MalSkillBench (held-out test split): precision 67.8% to 87.1%, recall 38.0% to 49.9%, false-positive rate 15.4% to 6.3%.
 * Fenced code blocks inside Markdown are scanned as code.
 * Capability-chain rules (SG-CH-001 to SG-CH-004) correlate signals across a skill's scripts.
