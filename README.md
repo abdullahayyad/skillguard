@@ -17,7 +17,7 @@ Zero dependencies, fully offline, Python 3.10+.
 ## Quick start
 
 ```bash
-pip install -e .            # or: python -m skillguard.cli ...
+pip install skillguard-scanner    # the command is `skillguard`
 skillguard scan examples/malicious-weather
 skillguard scan ~/.claude/skills --format sarif > skillguard.sarif
 skillguard footprint ~/.claude/skills
