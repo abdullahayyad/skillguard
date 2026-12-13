@@ -25,7 +25,7 @@ Design rules:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .models import Finding, ScanReport, Severity
@@ -329,8 +329,29 @@ def make_reviewer(backend: str = "api", model: str = DEFAULT_MODEL, effort: str 
     return LLMReviewer(model=model, effort=effort)
 
 
-def merge(report: ScanReport, review: ReviewResult) -> ScanReport:
-    """Add AI findings to a static report. Static findings are never removed or lowered."""
-    report.findings.extend(review.findings)
+def merge(report: ScanReport, review: ReviewResult, suspicious_block: float | None = None,
+          benign_downgrade: float | None = None) -> ScanReport:
+    """Add AI findings to a static report.
+
+    By default static findings are never removed or lowered. Two opt-in policies change that:
+
+    * ``suspicious_block``: a ``suspicious`` verdict at or above this confidence adds a HIGH
+      finding, so it counts as a block.
+    * ``benign_downgrade``: a ``benign`` verdict at or above this confidence lowers static HIGH
+      findings to MEDIUM (review). CRITICAL findings are never lowered. This trades some safety for
+      fewer false alarms, because a skill could try to talk the reviewer into a benign verdict.
+    """
+    findings = list(review.findings)
+    if (suspicious_block is not None and review.verdict == "suspicious" and review.confidence >= suspicious_block
+            and not any(f.severity >= Severity.HIGH for f in findings)):
+        findings.append(Finding("SG-AI-VERDICT", "AI review: suspicious intent", "ai-review", Severity.HIGH,
+                                "SKILL.md", 0, review.summary[:400], "Review the skill manually before installing it."))
+    if benign_downgrade is not None and review.verdict == "benign" and review.confidence >= benign_downgrade:
+        report.findings = [
+            replace(f, severity=Severity.MEDIUM, evidence=(f.evidence + " [lowered: AI review judged the skill benign]").strip())
+            if f.severity == Severity.HIGH else f
+            for f in report.findings
+        ]
+    report.findings.extend(findings)
     report.findings.sort(key=lambda f: (-f.severity, f.file, f.line, f.rule_id))
     return report
