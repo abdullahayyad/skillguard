@@ -151,3 +151,12 @@ def test_claude_code_backend_reports_cli_errors(tmp_path):
     reviewer, _ = _cc(_Proc("", "boom", returncode=1))
     result = reviewer.review(_skill(tmp_path))
     assert result.error.startswith("claude_cli_error") and result.findings == []
+
+
+def test_claude_code_backend_auth_error_is_not_a_refusal(tmp_path):
+    import pytest
+    from skillguard.llm_review import ReviewerUnavailableError
+    out = json.dumps({"is_error": True, "result": "OAuth session expired and could not be refreshed. Please run /login (request refused)"})
+    reviewer, _ = _cc(_Proc(out, returncode=1))
+    with pytest.raises(ReviewerUnavailableError):
+        reviewer.review(_skill(tmp_path))

@@ -43,7 +43,7 @@ def cmd_scan(args) -> int:
     reviews = [None] * len(skills)
 
     if args.llm:
-        from .llm_review import make_reviewer, merge
+        from .llm_review import ReviewerUnavailableError, make_reviewer, merge
 
         try:
             reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
@@ -54,7 +54,11 @@ def cmd_scan(args) -> int:
             already_blocked = report.max_severity is not None and report.max_severity >= Severity.HIGH
             if not path.is_dir() or (args.llm_skip_blocked and already_blocked):
                 continue
-            reviews[i] = reviewer.review(path, report)
+            try:
+                reviews[i] = reviewer.review(path, report)
+            except ReviewerUnavailableError as exc:
+                print(f"skillguard: AI review stopped: {exc}", file=sys.stderr)
+                return 2
             merge(report, reviews[i])
 
     if args.format == "sarif":

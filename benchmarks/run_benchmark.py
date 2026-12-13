@@ -77,7 +77,7 @@ def main() -> None:
     scanner = SkillScanner()
     reviewer = None
     if args.llm:
-        from skillguard.llm_review import UsageLimitError, make_reviewer, merge, parse_review
+        from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError, make_reviewer, merge, parse_review
 
         reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
     cache: dict[str, dict] = {}
@@ -113,6 +113,9 @@ def main() -> None:
                               "Run the same command again later; finished reviews are kept in --llm-cache.",
                               file=sys.stderr)
                         sys.exit(3)
+                    except ReviewerUnavailableError as exc:
+                        print(f"AI reviewer unavailable: {exc}", file=sys.stderr)
+                        sys.exit(2)
                     if args.llm_cache:
                         raw = None if review.error else {
                             "verdict": review.verdict, "confidence": review.confidence, "summary": review.summary,
