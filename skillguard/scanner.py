@@ -34,7 +34,7 @@ BENIGN_INVISIBLE = {"\u200d", "\ufeff"}
 TAG_CHARS = re.compile("[\U000e0000-\U000e007f]")
 FENCE = re.compile(r"^\s*(```|~~~)")
 # Lines that quote attack patterns as examples (security docs, regex lists).
-QUOTED_EXAMPLE = re.compile(r"\.\*|\\\||\(\?i\)|\\b|\bpattern|\bexample|\be\.g\.|\bdetect|\bred flag|\bblock(s|ed|list)?\b|\bflag(s|ged)?\b", re.IGNORECASE)
+QUOTED_EXAMPLE = re.compile(r"\.\*|\\\||\(\?i\)|\\b|\bpattern|(?<![./\w])examples?\b(?![./])|\be\.g\.|\bdetect|\bred flag|\bblock(s|ed|list)?\b|\bflag(s|ged)?\b", re.IGNORECASE)
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|fixtures?|examples?/malicious)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|TEST[^/]*\.md$", re.IGNORECASE)
 SUPPRESS = re.compile(r"skillguard:\s*ignore(?:\s+([A-Z0-9,\- ]+))?", re.IGNORECASE)
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.DOTALL)
