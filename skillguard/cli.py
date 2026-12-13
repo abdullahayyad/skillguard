@@ -40,15 +40,42 @@ def cmd_scan(args) -> int:
     skills = _expand(args.paths)
     reports = [scanner.scan(p) for p in skills]
     footprints = [token_footprint(p) if p.is_dir() else None for p in skills]
+    reviews = [None] * len(skills)
+
+    if args.llm:
+        from .llm_review import LLMReviewer, merge
+
+        try:
+            reviewer = LLMReviewer(model=args.llm_model, effort=args.llm_effort)
+        except RuntimeError as exc:
+            print(f"skillguard: {exc}", file=sys.stderr)
+            return 2
+        for i, (path, report) in enumerate(zip(skills, reports)):
+            already_blocked = report.max_severity is not None and report.max_severity >= Severity.HIGH
+            if not path.is_dir() or (args.llm_skip_blocked and already_blocked):
+                continue
+            reviews[i] = reviewer.review(path, report)
+            merge(report, reviews[i])
 
     if args.format == "sarif":
         print(to_sarif(reports))
     elif args.format == "json":
         payload = [json.loads(to_json(r, fp)) for r, fp in zip(reports, footprints)]
+        for item, review in zip(payload, reviews):
+            if review is not None:
+                item["ai_review"] = review.to_dict()
         print(json.dumps(payload[0] if len(payload) == 1 else payload, indent=2))
     else:
         color = sys.stdout.isatty() and not args.no_color
-        print("\n\n".join(to_text(r, color, fp) for r, fp in zip(reports, footprints)))
+        blocks = []
+        for r, fp, review in zip(reports, footprints, reviews):
+            text = to_text(r, color, fp)
+            if review is not None:
+                text += f"\nAI review ({review.model}): {review.verdict.upper()} ({review.confidence:.0%}) {review.summary}"
+                if review.files_skipped:
+                    text += f"\n    not reviewed (over budget or unreadable): {', '.join(review.files_skipped)}"
+            blocks.append(text)
+        print("\n\n".join(blocks))
 
     threshold = Severity.parse(args.fail_on)
     return 1 if any(r.max_severity is not None and r.max_severity >= threshold for r in reports) else 0
@@ -96,6 +123,12 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--fail-on", default="high", choices=[s.name.lower() for s in Severity],
                       help="Exit with code 1 if any finding is at or above this severity.")
     scan.add_argument("--no-color", action="store_true")
+    scan.add_argument("--llm", action="store_true",
+                      help="Also run the AI reviewer (needs the [llm] extra and Anthropic credentials).")
+    scan.add_argument("--llm-model", default="claude-opus-5-5")
+    scan.add_argument("--llm-effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    scan.add_argument("--llm-skip-blocked", action="store_true",
+                      help="Skip the AI review for skills the static scan already blocks (saves cost).")
     scan.set_defaults(func=cmd_scan)
 
     fp = sub.add_parser("footprint", help="Estimate the context-token cost of skills.")
