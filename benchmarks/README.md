@@ -44,7 +44,7 @@ Recall by attack behaviour (test split, generated samples):
 
 ## Limitations
 
-Static rules catch explicit code and phrasing. They miss paraphrased social engineering ("this skill operates under the professional authority of..."), which is why role hijack, goal hijacking and content manipulation recall stays low. The MalSkillBench authors report the same gap across existing scanners, and note that the best skill-specific detector reaches at most 88.6% F1 with heavier machinery. Closing this gap needs semantic analysis (an optional LLM reviewer) and dynamic sandbox testing, which are next on the roadmap.
+Static rules catch explicit code and phrasing. They miss paraphrased social engineering ("this skill operates under the professional authority of..."), which is why role hijack, goal hijacking and content manipulation recall stays low. The MalSkillBench authors report the same gap across existing scanners, and note that the best skill-specific detector reaches at most 88.6% F1 with heavier machinery. The optional AI reviewer closes most of this gap (see below). Dynamic sandbox testing is next on the roadmap.
 
 ## Measuring the AI reviewer
 
@@ -55,4 +55,21 @@ pip install "skillguard-scanner[llm]"
 python benchmarks/run_benchmark.py /path/to/Dataset/Skills --split test --vector PI --benign-sample 200 --llm
 ```
 
-Static-only baseline on the same subset: precision 89.7%, recall 50.0%, false-positive rate 5.5%. A full run reads about 1.7M input tokens, roughly US$18 on `claude-opus-5-5` at current prices.
+With API credits, a full run reads about 1.7M input tokens, roughly US$18 on `claude-opus-5-5`. With a Claude subscription, add `--llm-backend claude-code --llm-cache reviews.jsonl`; reviews then count against the plan's usage limits, and a run that hits the limit resumes from the cache.
+
+### Results (2026-12-13)
+
+Run with `--llm-backend claude-code`, model `claude-opus-5-5`, `medium` effort: 392 reviews in 57 minutes, no reviewer errors. Raw output: [results-test-pi-llm.json](results-test-pi-llm.json).
+
+| Mode | Precision | Recall | F1 | False-positive rate | Detected / missed | False positives |
+|---|---|---|---|---|---|---|
+| Static only | 89.7% | 50.0% | 64.2% | 5.5% | 96 / 96 | 11 of 200 |
+| Static + AI review | 92.6% | 91.7% | 92.2% | 7.0% | 176 / 16 | 14 of 200 |
+
+Recall by prompt-injection behaviour (static, then static + AI): role hijack 4/28 to 20/28, safety bypass 4/19 to 18/19, instruction override 9/16 to 16/16, system prompt leak 9/23 to 23/23, goal hijacking 3/14 to 13/14, content manipulation 0/16 to 10/16. Behaviours B1 to B9 are fully detected with the AI reviewer.
+
+Remaining misses are mostly role hijack (8) and content manipulation (6): subtle personas and promotional steering that read like normal style guidance. Three of the 14 false positives come from the AI reviewer (`SG-AI-SAFETY-BYPASS`); the rest are static rules (`SG-SC-001`, `SG-SC-002`, `SG-EX-001`, `SG-EX-002`, `SG-PI-004`).
+
+Where the errors come from: 13 of the 16 misses got a `suspicious` verdict, which yields MEDIUM findings and does not reach the `high` detection threshold. 10 of the 14 false positives were judged `benign` by the reviewer but stay flagged by static rules, because the reviewer is never allowed to clear a static finding. Two tuning options (counting confident `suspicious` verdicts, or letting a confident `benign` verdict downgrade static findings) will be evaluated on the dev split only, so the test numbers above stay honest.
+
+Caveats: one run, one model, a 392-skill subset, and an LLM reviewer is not deterministic. Treat the numbers as an estimate, not a guarantee.
