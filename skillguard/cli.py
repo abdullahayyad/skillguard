@@ -4,6 +4,7 @@
     skillguard footprint PATH [PATH ...]
     skillguard conflicts PATH [PATH ...] [--threshold 0.3]
     skillguard rules
+    skillguard catalog show TECHNOLOGY   (see skillguard/catalog/cli.py)
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from .models import Severity
 from .report import to_json, to_sarif, to_text
 from .rules import RULES
 from .scanner import SkillScanner
+from .catalog.cli import register as register_catalog
 
 
 def _expand(paths: list[str]) -> list[Path]:
@@ -110,6 +112,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     rules = sub.add_parser("rules", help="List detection rules.")
     rules.set_defaults(func=cmd_rules)
+
+    register_catalog(sub)
     return parser
 
 
