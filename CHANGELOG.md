@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-14)
 
 * Measured uplift for six public skills (Claude Opus 5.5, 3 tasks x 3 runs each): `theme-factory` +72, `internal-comms` +62, Sentry `commit` +11 help; Supabase Postgres and Vercel React best practices and `brand-guidelines` show no clear effect, and the two best-practice skills add 25-28k tokens per task. Tasks and pinned commits in `benchmarks/uplift/`, runner `benchmarks/run_uplift.py`.
 * Catalog: new Uplift column (text and HTML), and measured uplift appears in pros and cons.
 * `eval`: task files may live outside the skill folder (input files resolve next to the task file), and input files the agent edits are graded.
+* No scanner rule changes: MalSkillBench test split unchanged (precision 88.9%, recall 49.4%, false-positive rate 5.2%).
 
 ## 0.6.0 (2026-12-14)
 

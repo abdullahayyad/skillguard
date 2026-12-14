@@ -21,6 +21,7 @@ The scanner has zero dependencies and runs fully offline (Python 3.10+). The opt
 
 ## What's new
 
+* **0.7.0:** measured uplift for six popular public skills, now shown in the catalog as an Uplift column and in each skill's pros and cons. Skills that carry rules or data the model cannot know help a lot (`theme-factory` **+72 points**, `internal-comms` **+62**, Sentry `commit` **+11**). Best-practice skills for well-known technologies (Supabase Postgres, Vercel React) showed no clear benefit for Claude Opus 5.5 and added 25-28k tokens per task ([results](#does-the-skill-actually-help-uplift-eval)).
 * **0.6.0:** `skillguard eval` measures whether a skill helps by running its tasks with and without it. On the example skill it added **+62 points** (95% CI +50 to +70): 100% of checks passed with the skill, against 38% without ([details](#does-the-skill-actually-help-uplift-eval)). Also: fewer false alarms. Blocked skills in the 5,881-skill public catalog fell from 271 to 200.
 * **0.5.0:** `skillguard lock` / `skillguard diff` catch skills that change after you approved them (rug pulls): a new script, wider tool permissions, a worse scan verdict. Also: false-alarm fixes from a hand review of public skills.
 * **0.4.0:** AI review verdict policies (`--llm-policy`). With `balanced`, recall on held-out prompt injection is 98.4% at a 5.0% false-positive rate. The AI review can run on a Claude subscription through Claude Code (`--llm-backend claude-code`).
@@ -76,9 +77,10 @@ Evaluated on a held-out split of [MalSkillBench](https://arxiv.org/abs/2606.0713
 | v0.1.0 | 67.8% | 38.0% | 48.7% | 15.4% |
 | v0.2.0 | 87.1% | 49.9% | 63.4% | 6.3% |
 | v0.5.0 | 87.7% | 49.6% | 63.4% | 5.9% |
-| **v0.6.0** | **88.9%** | **49.4%** | **63.5%** | **5.2%** |
+| v0.6.0 | 88.9% | 49.4% | 63.5% | 5.2% |
+| **v0.7.0** | **88.9%** | **49.4%** | **63.5%** | **5.2%** |
 
-Rules are tuned on the dev split only. The test split is scored once per release.
+Rules are tuned on the dev split only. The test split is scored once per release. v0.7.0 changed no scanner rules, so its score matches v0.6.0.
 
 Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%). Paraphrased prompt injection is the main gap for static rules, and the [optional AI reviewer](#ai-review-optional) closes most of it. On the held-out prompt-injection samples (192) plus 200 benign skills:
 
