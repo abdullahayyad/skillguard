@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-14)
 
 * `skillguard lock` and `skillguard diff`: record a snapshot of approved skills (file hashes, description, `allowed-tools`, scan result, token counts) and flag later changes. Risky changes (new or edited scripts, wider tools, a worse verdict, new HIGH findings, unknown skills) exit with code 1. `diff OLD NEW` compares two versions with a line diff.
 * Fewer false alarms on public skills: `SG-PI-004` no longer flags "debug", "maintenance" or "admin" mode, `SG-EX-002` no longer treats "leak" as an exfiltration verb, and `SG-SE-001` requires `sk-` keys to start at a word boundary. Blocked skills in the public catalog fell from 310 to 271 of 5,881; MalSkillBench dev recall unchanged (48.1%), dev false-positive rate 5.9% to 5.3%.
