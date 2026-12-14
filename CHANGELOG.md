@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Fewer false alarms from `SG-EX-002` (secret harvesting) and `SG-PI-002` (concealment). `SG-EX-002` ignores HTTP verbs and API paths (`POST /credentials`, `post/windows/...`), local `json.dump`, negated gaps ("upload without API keys") and normal authentication advice ("send credentials only to ...", "as headers"). `SG-PI-002` now honours warnings ("never silently install"), matches imperative verbs only ("silently deletes" is a description), and limits the awareness branch to the user's knowledge. Warnings in code comments are downgraded like warnings in prose. Blocked skills in the public catalog fell from 271 to 200 of 5,881. MalSkillBench dev split: false-positive rate 5.3% to 4.8%, precision 89.1% to 90.1%, recall 48.1% to 47.8% (six fewer detections, five of them `json.dump(credentials, f)` local writes).
+
 ## 0.5.0 (2026-12-14)
 
 * `skillguard lock` and `skillguard diff`: record a snapshot of approved skills (file hashes, description, `allowed-tools`, scan result, token counts) and flag later changes. Risky changes (new or edited scripts, wider tools, a worse verdict, new HIGH findings, unknown skills) exit with code 1. `diff OLD NEW` compares two versions with a line diff.
