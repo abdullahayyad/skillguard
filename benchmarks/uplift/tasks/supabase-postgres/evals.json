@@ -1,0 +1,143 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "name": "multi-tenant schema with RLS",
+      "prompt": "Write migration.sql for a Supabase project: tables for teams, team_members (team, user) and todos (team, title, assignee user, due date, done flag, created time), with row level security so users only see and change their own team's todos.",
+      "expectations": [
+        {
+          "file_exists": "migration.sql"
+        },
+        {
+          "file_regex": {
+            "file": "migration.sql",
+            "pattern": "generated (always|by default) as identity|uuid_generate_v7"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "migration.sql",
+            "text": "serial"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "migration.sql",
+            "text": "timestamptz"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "migration.sql",
+            "text": "varchar(255)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "migration.sql",
+            "pattern": "enable row level security"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "migration.sql",
+            "pattern": "\\(\\s*select\\s+auth\\.uid\\(\\)\\s*\\)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "migration.sql",
+            "pattern": "create index[^;]*\\(\\s*team_id\\s*\\)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "migration.sql",
+            "pattern": "boolean"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "fix a slow query",
+      "prompt": "slow-query.sql is our slowest query. Write fix.sql with the index (and only the index) you'd add for it, as a production-safe statement.",
+      "files": [
+        "files/slow-query.sql"
+      ],
+      "expectations": [
+        {
+          "file_exists": "fix.sql"
+        },
+        {
+          "file_regex": {
+            "file": "fix.sql",
+            "pattern": "create index concurrently"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "fix.sql",
+            "pattern": "\\(\\s*customer_id\\s*,\\s*(status\\s*,\\s*)?created_at(\\s+desc)?\\s*\\)|\\(\\s*customer_id\\s*,\\s*status\\s*,\\s*created_at"
+          }
+        },
+        "The index serves the filter and the sort of the query together (a composite index on customer_id and created_at, optionally with status or a partial WHERE status = 'shipped')."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "review a schema",
+      "prompt": "Review schema.sql and write schema-fixed.sql with a corrected version of both tables.",
+      "files": [
+        "files/schema.sql"
+      ],
+      "expectations": [
+        {
+          "file_exists": "schema-fixed.sql"
+        },
+        {
+          "file_not_contains": {
+            "file": "schema-fixed.sql",
+            "text": "serial"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "schema-fixed.sql",
+            "text": "float"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "schema-fixed.sql",
+            "text": "varchar(255)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "schema-fixed.sql",
+            "pattern": "timestamptz"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "schema-fixed.sql",
+            "pattern": "numeric"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "schema-fixed.sql",
+            "pattern": "bigint"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "schema-fixed.sql",
+            "pattern": "create index[^;]*\\(\\s*customer_id"
+          }
+        }
+      ]
+    }
+  ]
+}

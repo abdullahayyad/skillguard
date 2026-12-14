@@ -1,0 +1,122 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "name": "3P update, payments team",
+      "prompt": "Turn my notes in notes-payments.txt into this week's 3P update for the Payments team. Save it as update.md.",
+      "files": [
+        "files/notes-payments.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "update.md"
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\W*\\s*Payments.*Dec"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\**Progress:?\\**:?\\s*\\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\**Plans:?\\**:?\\s*\\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\**Problems:?\\**:?\\s*\\S"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "update.md",
+            "text": "##"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "update.md",
+            "text": "lunch"
+          }
+        },
+        "The first line starts with an emoji followed by the team name and the dates covered.",
+        "Each of Progress, Plans and Problems is one paragraph of 1-3 sentences, not a bulleted list, and includes metrics where the notes have them."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "3P update, mobile team",
+      "prompt": "Write the 3P update for the Mobile team from my notes in notes-mobile.txt. Save it as update.md.",
+      "files": [
+        "files/notes-mobile.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "update.md"
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\W*\\s*Mobile.*Dec"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\**Progress:?\\**:?\\s*\\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\**Plans:?\\**:?\\s*\\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "update.md",
+            "pattern": "^\\**Problems:?\\**:?\\s*\\S"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "update.md",
+            "text": "##"
+          }
+        },
+        "The first line starts with an emoji followed by the team name and the dates covered.",
+        "Each of Progress, Plans and Problems is one paragraph of 1-3 sentences, not a bulleted list."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "company newsletter",
+      "prompt": "Write this edition of the company-wide newsletter from company-notes.txt. We're a 1,200-person company; it goes out on Slack and email. Save it as newsletter.md.",
+      "files": [
+        "files/company-notes.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "newsletter.md"
+        },
+        {
+          "file_contains": {
+            "file": "newsletter.md",
+            "text": "https://intranet.example.com/benefits"
+          }
+        },
+        "The newsletter is grouped into a few themed sections, each introduced by a short heading line that starts with an emoji or emoji shortcode (for example ':megaphone: Company Announcements').",
+        "Items are short bullets of 1-2 sentences, and many are written in the 'we' voice ('we passed', 'we opened').",
+        "It contains no greeting or sign-off paragraphs (no 'Hi team', no 'Best regards')."
+      ]
+    }
+  ]
+}

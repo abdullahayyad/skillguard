@@ -58,6 +58,7 @@ class Eval:
     expectations: list = field(default_factory=list)
     files: list[str] = field(default_factory=list)
     name: str = ""
+    sources: list[str] = field(default_factory=list)  # Absolute paths of the input files.
 
 
 def load_evals(skill_dir: Path, evals_path: Path | None = None) -> tuple[str, list[Eval]]:
@@ -78,11 +79,16 @@ def load_evals(skill_dir: Path, evals_path: Path | None = None) -> tuple[str, li
             if isinstance(exp, dict) and not (CHECK_KEYS & exp.keys()):
                 raise ValueError(f"Eval {raw.get('id', i)}: unknown check {exp}. Use one of {sorted(CHECK_KEYS)}.")
         files = [str(f) for f in raw.get("files", [])]
-        for f in files:  # Relative to the skill folder, as in skill-creator.
-            if not (skill_dir / f).is_file():
+        sources = []
+        for f in files:
+            # Relative to the skill folder (skill-creator layout), or to the task file's folder,
+            # so tasks for third-party skills can live outside the skill.
+            found = next((c for c in (skill_dir / f, path.parent / f) if c.is_file()), None)
+            if found is None:
                 raise FileNotFoundError(f"Eval {raw.get('id', i)}: input file {f} not found.")
+            sources.append(str(found.resolve()))
         evals.append(Eval(id=str(raw.get("id", i)), prompt=raw["prompt"], expectations=expectations,
-                          files=files, name=raw.get("name", "")))
+                          files=files, name=raw.get("name", ""), sources=sources))
     if not evals:
         raise ValueError(f"{path} has no evals.")
     return name, evals
@@ -110,12 +116,14 @@ class Run:
         return sum(known) / len(known) if known else None
 
 
-def _collect_files(workdir: Path, inputs: set[str]) -> dict[str, str]:
-    """Text of the files the agent created or changed (skill copy and inputs left out)."""
+def _collect_files(workdir: Path, inputs: dict[str, bytes]) -> dict[str, str]:
+    """Text of the files the agent created or changed (skill copy and unchanged inputs left out)."""
     out: dict[str, str] = {}
     for p in sorted(workdir.rglob("*")):
         rel = p.relative_to(workdir).as_posix()
-        if not p.is_file() or rel.startswith(".claude/") or rel in inputs:
+        if not p.is_file() or rel.startswith(".claude/"):
+            continue
+        if rel in inputs and p.read_bytes() == inputs[rel]:
             continue
         try:
             text = p.read_text(encoding="utf-8")
@@ -193,8 +201,10 @@ class ClaudeCodeAgent:
             if skill_dir:
                 shutil.copytree(skill_dir, work / ".claude" / "skills" / skill_name,
                                 ignore=shutil.ignore_patterns("evals", ".git", "__pycache__"))
-            for f in ev.files:
-                shutil.copy2(inputs_root / f, work / Path(f).name)
+            inputs: dict[str, bytes] = {}
+            for f, src in zip(ev.files, ev.sources or [str(inputs_root / f) for f in ev.files]):
+                shutil.copy2(src, work / Path(f).name)
+                inputs[Path(f).name] = Path(src).read_bytes()
             started = time.monotonic()
             try:
                 proc = self._run(self.command(ev.prompt), capture_output=True, text=True, cwd=work,
@@ -213,7 +223,7 @@ class ClaudeCodeAgent:
                 if any(m in blob for m in self.LIMIT_MARKERS):
                     raise UsageLimitError(detail)
                 parsed["error"] = parsed["error"] or f"claude_cli_error: {detail[:200]}"
-            files = _collect_files(work, {Path(f).name for f in ev.files})
+            files = _collect_files(work, inputs)
         return Run(ev.id, arm, 0, output=parsed["output"], files=files, triggered=parsed["triggered"],
                    input_tokens=parsed["input_tokens"], output_tokens=parsed["output_tokens"],
                    duration_s=round(elapsed, 1), error=parsed["error"])

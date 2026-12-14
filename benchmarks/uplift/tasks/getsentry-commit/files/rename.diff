@@ -1,0 +1,18 @@
+diff --git a/src/sentry/utils/retry.py b/src/sentry/utils/retry.py
+--- a/src/sentry/utils/retry.py
++++ b/src/sentry/utils/retry.py
+@@ -12,7 +12,7 @@ import time
+-def do_retry(fn, tries=3, delay=0.5):
++def retry_with_backoff(fn, tries=3, delay=0.5):
+     """Call fn, retrying on exceptions with exponential backoff."""
+     for attempt in range(tries):
+         try:
+diff --git a/src/sentry/tasks/webhooks.py b/src/sentry/tasks/webhooks.py
+--- a/src/sentry/tasks/webhooks.py
++++ b/src/sentry/tasks/webhooks.py
+@@ -4,7 +4,7 @@
+-from sentry.utils.retry import do_retry
++from sentry.utils.retry import retry_with_backoff
+@@ -40,7 +40,7 @@ def deliver(webhook_id):
+-    do_retry(lambda: _send(webhook))
++    retry_with_backoff(lambda: _send(webhook))

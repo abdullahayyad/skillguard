@@ -1,0 +1,75 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "name": "remove a data waterfall",
+      "prompt": "page.tsx (Next.js App Router) is slow to load. Optimize it for performance and edit page.tsx in place.",
+      "files": [
+        "files/page.tsx"
+      ],
+      "expectations": [
+        {
+          "file_exists": "page.tsx"
+        },
+        {
+          "file_contains": {
+            "file": "page.tsx",
+            "text": "Promise.all"
+          }
+        },
+        "The three independent fetches (user, orders, recommendations) start in parallel instead of one after another."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "fix a dashboard component",
+      "prompt": "Review Dashboard.tsx for performance and correctness problems and fix them in place. Also write REVIEW.md listing what you changed and why.",
+      "files": [
+        "files/Dashboard.tsx"
+      ],
+      "expectations": [
+        {
+          "file_exists": "Dashboard.tsx"
+        },
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "Dashboard.tsx",
+            "pattern": "dynamic\\(|lazy\\("
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "Dashboard.tsx",
+            "text": "{unread &&"
+          }
+        },
+        "REVIEW.md explains that the lucide-react barrel import is costly and the fix imports icons directly or configures optimizePackageImports.",
+        "REVIEW.md explains that `{unread && ...}` renders a literal 0 when there are no unread items."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "fix re-render problems",
+      "prompt": "SearchBox.tsx feels sluggish with large lists. Fix it in place and write REVIEW.md listing what you changed and why.",
+      "files": [
+        "files/SearchBox.tsx"
+      ],
+      "expectations": [
+        {
+          "file_exists": "SearchBox.tsx"
+        },
+        {
+          "file_not_contains": {
+            "file": "SearchBox.tsx",
+            "text": "setFiltered"
+          }
+        },
+        "The Row component is no longer defined inside SearchBox.",
+        "The filtered list is derived during render (optionally with useMemo or useDeferredValue) instead of being copied into state by an effect."
+      ]
+    }
+  ]
+}

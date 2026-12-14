@@ -1,0 +1,135 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "name": "rename refactor",
+      "prompt": "Draft the commit message for the change in rename.diff and save it to COMMIT_MSG.txt. Don't run git; just write the file.",
+      "files": [
+        "files/rename.diff"
+      ],
+      "expectations": [
+        {
+          "file_exists": "COMMIT_MSG.txt"
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\Aref(\\([\\w./-]+\\))?: [A-Z]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\A[^\\n]{1,70}(\\n|\\Z)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\A[^\\n]*[^.\\s](\\n|\\Z)"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "COMMIT_MSG.txt",
+            "text": "\\n"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "bug fix closing an issue",
+      "prompt": "Draft the commit message for nullfix.diff (context in notes-nullfix.txt) and save it to COMMIT_MSG.txt. Don't run git; just write the file.",
+      "files": [
+        "files/nullfix.diff",
+        "files/notes-nullfix.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "COMMIT_MSG.txt"
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\Afix(\\([\\w./-]+\\))?: [A-Z]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\A[^\\n]{1,70}(\\n|\\Z)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "^Fixes SENTRY-4821\\s*$"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "COMMIT_MSG.txt",
+            "text": "Acme"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "COMMIT_MSG.txt",
+            "text": "jane"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "COMMIT_MSG.txt",
+            "text": "Jane"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "breaking API change",
+      "prompt": "Draft the commit message for breaking.diff (context in notes-breaking.txt) and save it to COMMIT_MSG.txt. Don't run git; just write the file.",
+      "files": [
+        "files/breaking.diff",
+        "files/notes-breaking.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "COMMIT_MSG.txt"
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\A\\w+(\\([\\w./-]+\\))?!: [A-Z]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "^BREAKING CHANGE: \\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "^Refs SENTRY-5102\\s*$"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "COMMIT_MSG.txt",
+            "text": "Fixes SENTRY-5102"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "COMMIT_MSG.txt",
+            "pattern": "\\A[^\\n]{1,70}(\\n|\\Z)"
+          }
+        }
+      ]
+    }
+  ]
+}

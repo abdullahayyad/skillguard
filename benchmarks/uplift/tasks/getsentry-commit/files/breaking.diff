@@ -1,0 +1,11 @@
+diff --git a/src/sentry/api/serializers/models/project.py b/src/sentry/api/serializers/models/project.py
+--- a/src/sentry/api/serializers/models/project.py
++++ b/src/sentry/api/serializers/models/project.py
+@@ -120,7 +120,6 @@ class ProjectSerializer(Serializer):
+         return {
+             "id": str(obj.id),
+             "slug": obj.slug,
+-            "callSign": obj.callsign,
+             "platform": obj.platform,
+             "dateCreated": obj.date_added,
+         }

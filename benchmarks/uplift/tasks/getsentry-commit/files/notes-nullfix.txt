@@ -1,0 +1,2 @@
+Context from the support ticket: Jane Doe (jane.doe@acmecorp.com) at Acme Corp reported a 500 error when
+opening the profile of a deleted user. Tracked as issue SENTRY-4821. This change should close it.

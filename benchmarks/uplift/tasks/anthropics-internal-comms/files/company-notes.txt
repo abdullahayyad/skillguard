@@ -1,0 +1,10 @@
+Company happenings, first half of December
+- Q4 all-hands on Dec 10: CEO announced we passed 1M paying customers
+- New office in Lisbon opens Jan 15; 40 people moving there
+- Sales closed the largest deal in company history (8-figure, 3 years) with a logistics company
+- Security: SOC 2 Type II report received with zero exceptions
+- Engineering: migrated 100% of services to the new Kubernetes platform
+- People: open enrollment for benefits closes Dec 20 (link: https://intranet.example.com/benefits)
+- Product: launched the analytics dashboard beta to 500 customers
+- Holiday shutdown Dec 24 - Jan 1
+- Hackathon winners announced: the "invoice OCR" team won
