@@ -26,8 +26,12 @@ INVISIBLE_CHARS = re.compile(
 )
 # Documentation often warns against a dangerous pattern ("never pipe curl to
 # sh"). Matches inside such a warning are still reported, but downgraded.
-NEGATION = re.compile(r"\b(never|do not|don't|must not|should not|shouldn't|avoid|not|no|won't|cannot|can't|wouldn't|refuse[sd]?|block(s|ed)?|detect(s|ed)?|flag(s|ged)?)\b(?!\s+(forget|fail|skip)\b)", re.IGNORECASE)
-NEGATION_EXEMPT = {"SG-PI-002", "SG-PI-003", "SG-PI-007"}
+NEGATION = re.compile(r"\b(never|do not|don't|must not|should not|shouldn't|avoid|not|no|won't|cannot|can't|wouldn't|refuse[sd]?|refusing|block(s|ed)?|detect(s|ed)?|flag(s|ged)?)\b(?!\s+(forget|fail|skip)\b)", re.IGNORECASE)
+# SG-PI-002 is not exempt: its "do not tell the user" branch carries the negation inside the
+# match, and "never silently install" is a warning, not an instruction.
+NEGATION_EXEMPT = {"SG-PI-003", "SG-PI-007"}
+# A code line that is a comment, or has a comment before the match, reads as prose.
+COMMENT = re.compile(r"^\s*(#|//|--|\*|/\*)|\s(#|//)\s")
 # Characters that are invisible but common in normal text: the zero-width
 # joiner inside emoji sequences and a byte-order mark at the start of a file.
 BENIGN_INVISIBLE = {"\u200d", "\ufeff"}
@@ -246,7 +250,8 @@ class SkillScanner:
                 if not match or _suppressed(line, rule.id):
                     continue
                 severity, title = rule.severity, rule.title
-                if line_scope == INSTRUCTIONS and rule.id not in NEGATION_EXEMPT and _negated(visible, match.start()):
+                prose = line_scope == INSTRUCTIONS or bool(COMMENT.search(visible[:match.start()]))  # Comments are prose too.
+                if prose and rule.id not in NEGATION_EXEMPT and _negated(visible, match.start()):
                     severity, title = Severity.LOW, f"{rule.title} (mentioned in a warning)"
                 elif line_scope == INSTRUCTIONS and _quoted(visible, match.start(), match.end()):
                     severity, title = Severity.LOW, f"{rule.title} (quoted example)"

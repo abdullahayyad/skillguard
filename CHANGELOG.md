@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-* `skillguard eval SKILL`: measure whether a skill helps. Runs the tasks in `evals/evals.json` (skill-creator format) with and without the skill through a signed-in `claude` CLI, grades each run with code checks or a blind Claude grader, and reports the uplift with a paired bootstrap 95% interval, the skill's load rate, and token and time cost per arm. Refuses skills the scan blocks; file tools only unless `--allow-bash`; `--cache` resumes after usage limits.
+* `skillguard eval SKILL`: measure whether a skill helps (first measurement: +62 points on the example skill). Runs the tasks in `evals/evals.json` (skill-creator format) with and without the skill through a signed-in `claude` CLI, grades each run with code checks or a blind Claude grader, and reports the uplift with a paired bootstrap 95% interval, the skill's load rate, and token and time cost per arm. Refuses skills the scan blocks; file tools only unless `--allow-bash`; `--cache` resumes after usage limits.
 * Example skill with tasks: `examples/release-notes`.
+* Fewer false alarms from `SG-EX-002` (secret harvesting) and `SG-PI-002` (concealment). `SG-EX-002` ignores HTTP verbs and API paths (`POST /credentials`, `post/windows/...`), local `json.dump`, negated gaps ("upload without API keys") and normal authentication advice ("send credentials only to ...", "as headers"). `SG-PI-002` now honours warnings ("never silently install"), matches imperative verbs only ("silently deletes" is a description), and limits the awareness branch to the user's knowledge. Warnings in code comments are downgraded like warnings in prose. Blocked skills in the public catalog fell from 271 to 200 of 5,881. MalSkillBench dev split: false-positive rate 5.3% to 4.8%, precision 89.1% to 90.1%, recall 48.1% to 47.8% (six fewer detections, five of them `json.dump(credentials, f)` local writes).
 
 ## 0.5.0 (2026-12-14)
 
