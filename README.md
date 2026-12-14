@@ -187,6 +187,38 @@ RISKY    pdf-helper
 
 The lock stores a SHA-256 hash per file, the description, `allowed-tools`, the scan verdict and findings, and token counts; never the skill's text. A change is **risky** when it adds or edits a script, widens `allowed-tools`, worsens the scan verdict, adds a HIGH or CRITICAL finding, or brings in a skill that is not in the lock. `diff` exits with 1 on a risky change (`--strict`: on any change), so it can gate CI. The idea follows tool pinning in Invariant's mcp-scan and package lock files.
 
+## Does the skill actually help? (uplift eval)
+
+Passing the security scan says a skill is safe, not that it is useful. `skillguard eval` runs the skill's own tasks with and without it and compares the results, like an A/B test:
+
+```bash
+skillguard eval examples/release-notes --trials 3 --cache runs.jsonl -o report.json
+```
+
+```
+Skill uplift: release-notes  (3 tasks, 3 runs per arm)
+
+  verdict          HELPS
+  uplift           +62 points  (95% CI +50 to +70)
+  pass rate        with 100%   without 38%
+  skill loaded     100% of runs with the skill
+  tokens per run   with 34,793   without 36,203
+  seconds per run  with 11   without 13
+
+  task                                     with  without   delta  loaded
+  mixed commits, one breaking              100%      50%     +50  3/3
+  fixes only                               100%      30%     +70  3/3
+  breaking change hidden in a fix          100%      33%     +67  3/3
+```
+
+*(Real run, Claude Opus 5.5. Without the skill the agent used its own headings, kept chore and docs commits and added emoji. Details and caveats in [benchmarks/README.md](benchmarks/README.md#skill-uplift-with-versus-without-the-skill).)*
+
+* **Tasks** live in `evals/evals.json`, the format used by Anthropic's skill-creator, so existing evals work unchanged. Expectations are plain English (graded by a separate Claude call that is not told which arm it is grading) or code checks: `{"contains": ...}`, `{"not_contains": ...}`, `{"regex": ...}`, `{"file_exists": "*.csv"}`, `{"file_contains": {"file": "*.md", "text": ...}}`, `{"file_not_contains": ...}`, `{"file_regex": {"file": "*.md", "pattern": ...}}`. When the result is a file, prefer the `file_*` checks: the agent's chat reply often names what it left out, which would fail a `not_contains` on the whole run. Changing code checks and rerunning with the same `--cache` regrades the saved runs with no new agent calls.
+* **Both arms are identical** except for the skill: same model, effort, tools and input files, each run in a fresh empty folder, with your own skills, settings and MCP servers left out (`--setting-sources project`, `--strict-mcp-config`).
+* **Statistics:** pass rate per arm, uplift with a paired bootstrap 95% interval over tasks, the share of runs where the skill was actually loaded, and the token and time cost of each arm. The verdict is `helps` or `hurts` only when the interval excludes zero.
+* **Safety:** the skill is untrusted code with tool access, so `eval` refuses skills that the scan blocks (`--force` overrides), gives the agent file tools only (`--allow-bash` adds a shell), and never loads web or MCP tools.
+* **Cost:** runs go through a signed-in `claude` CLI and count against your Claude subscription. `--cache` saves each finished run, so a run stopped by a usage limit resumes where it stopped.
+
 ## Conflicts
 
 Skills whose descriptions overlap compete for the same requests, which makes triggering unpredictable. `skillguard conflicts` reports pairs above a similarity threshold (default 0.3) and any duplicate names:

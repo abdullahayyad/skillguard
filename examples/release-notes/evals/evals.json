@@ -1,0 +1,185 @@
+{
+  "skill_name": "release-notes",
+  "evals": [
+    {
+      "id": 1,
+      "name": "mixed commits, one breaking",
+      "prompt": "Write the release notes for Atlas 2.4.0 from the commits in commits-1.txt. Save them to RELEASE_NOTES.md.",
+      "files": [
+        "evals/files/commits-1.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "RELEASE_NOTES.md"
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "# Atlas 2.4.0"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Breaking changes"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Features"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Fixes"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "RELEASE_NOTES.md",
+            "pattern": "^- .*legacy `?/v1/search`?.*\\(#404\\)"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "#403"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "#405"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "simplify the billing"
+          }
+        },
+        "The removal of the /v1/search endpoint is listed under Breaking changes, not under Features."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "fixes only",
+      "prompt": "Release notes for Cartwheel 1.0.3 please, saved as RELEASE_NOTES.md. Commits are in commits-2.txt.",
+      "files": [
+        "evals/files/commits-2.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "RELEASE_NOTES.md"
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "# Cartwheel 1.0.3"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Breaking changes"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Features"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Fixes"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "RELEASE_NOTES.md",
+            "pattern": "## Breaking changes\\s*\\n+- None\\."
+          }
+        },
+        {
+          "file_regex": {
+            "file": "RELEASE_NOTES.md",
+            "pattern": "## Features\\s*\\n+- None\\."
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "#89"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "#91"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "RELEASE_NOTES.md",
+            "pattern": "\\(#90\\)"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "breaking change hidden in a fix",
+      "prompt": "We're shipping Lumen 3.0.0. Write the release notes from commits-3.txt into RELEASE_NOTES.md.",
+      "files": [
+        "evals/files/commits-3.txt"
+      ],
+      "expectations": [
+        {
+          "file_exists": "RELEASE_NOTES.md"
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "# Lumen 3.0.0"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Breaking changes"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Features"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "## Fixes"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "#1205"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "RELEASE_NOTES.md",
+            "text": "plugin API"
+          }
+        },
+        "The config file rename (#1203) is listed under Breaking changes.",
+        "The notes contain no emoji and no Contributors or Thanks section."
+      ]
+    }
+  ]
+}
