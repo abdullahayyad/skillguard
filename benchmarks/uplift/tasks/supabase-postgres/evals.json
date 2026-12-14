@@ -11,7 +11,7 @@
         {
           "file_regex": {
             "file": "migration.sql",
-            "pattern": "generated (always|by default) as identity|uuid_generate_v7"
+            "pattern": "as identity|uuid_?generate_v7|uuidv7\\(|uuid_v7"
           }
         },
         {

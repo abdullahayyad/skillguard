@@ -46,7 +46,6 @@
             "text": "{unread &&"
           }
         },
-        "REVIEW.md explains that the lucide-react barrel import is costly and the fix imports icons directly or configures optimizePackageImports.",
         "REVIEW.md explains that `{unread && ...}` renders a literal 0 when there are no unread items."
       ]
     },
