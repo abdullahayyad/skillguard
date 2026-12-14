@@ -1,0 +1,6 @@
+mobile standup notes (Dec 8 - Dec 12)
+android 5.2 released to 100%, crash-free sessions 99.6% (was 99.1%)
+ios 5.2 stuck in app review since Wednesday, second rejection (privacy manifest)
+onboarding redesign A/B: +6% day-1 retention in the test arm, n=40k
+next: ios resubmission, start offline mode spike, hire for open senior iOS role (3 onsites booked)
+problem: only 1 iOS engineer this week due to sick leave

@@ -1,0 +1,139 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "name": "apply Ocean Depths to a report",
+      "prompt": "Apply the Ocean Depths theme from our theme collection to report.html and save the styled page as report-themed.html. Keep the content unchanged.",
+      "files": [
+        "files/report.html"
+      ],
+      "expectations": [
+        {
+          "file_exists": "report-themed.html"
+        },
+        {
+          "file_contains": {
+            "file": "report-themed.html",
+            "text": "#1a2332"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "report-themed.html",
+            "text": "#2d8b8b"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "report-themed.html",
+            "text": "#a8dadc"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "report-themed.html",
+            "text": "#f1faee"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "report-themed.html",
+            "text": "DejaVu Sans"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "report-themed.html",
+            "text": "340 of 360"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Midnight Galaxy slides",
+      "prompt": "Create slides.html, a three-slide HTML deck about our Q3 results (revenue up 14%, churn down to 2.1%, two new enterprise customers), using the Midnight Galaxy theme from our theme collection.",
+      "expectations": [
+        {
+          "file_exists": "slides.html"
+        },
+        {
+          "file_contains": {
+            "file": "slides.html",
+            "text": "#2b1e3e"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "slides.html",
+            "text": "#4a4e8f"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "slides.html",
+            "text": "#a490c2"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "slides.html",
+            "text": "#e6e6fa"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "slides.html",
+            "text": "FreeSans"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "export Botanical Garden tokens",
+      "prompt": "Our designers want the Botanical Garden theme from our theme collection as design tokens. Write theme.json with its colors (name and hex) and its header and body fonts.",
+      "expectations": [
+        {
+          "file_exists": "theme.json"
+        },
+        {
+          "file_contains": {
+            "file": "theme.json",
+            "text": "#4a7c59"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "theme.json",
+            "text": "#f9a620"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "theme.json",
+            "text": "#b7472a"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "theme.json",
+            "text": "#f5f3ed"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "theme.json",
+            "text": "DejaVu Serif"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "theme.json",
+            "text": "DejaVu Sans"
+          }
+        }
+      ]
+    }
+  ]
+}

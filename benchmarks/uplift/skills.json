@@ -1,0 +1,46 @@
+{
+  "skills": [
+    {
+      "task_dir": "anthropics-brand-guidelines",
+      "catalog_id": "anthropics/skills/skills/brand-guidelines",
+      "repo": "anthropics/skills",
+      "path": "skills/brand-guidelines",
+      "commit": "c82f95b"
+    },
+    {
+      "task_dir": "anthropics-theme-factory",
+      "catalog_id": "anthropics/skills/skills/theme-factory",
+      "repo": "anthropics/skills",
+      "path": "skills/theme-factory",
+      "commit": "c82f95b"
+    },
+    {
+      "task_dir": "anthropics-internal-comms",
+      "catalog_id": "anthropics/skills/skills/internal-comms",
+      "repo": "anthropics/skills",
+      "path": "skills/internal-comms",
+      "commit": "c82f95b"
+    },
+    {
+      "task_dir": "getsentry-commit",
+      "catalog_id": "getsentry/skills/skills/commit",
+      "repo": "getsentry/skills",
+      "path": "skills/commit",
+      "commit": "c6bfe45"
+    },
+    {
+      "task_dir": "supabase-postgres",
+      "catalog_id": "supabase/agent-skills/skills/supabase-postgres-best-practices",
+      "repo": "supabase/agent-skills",
+      "path": "skills/supabase-postgres-best-practices",
+      "commit": "c9be0e9"
+    },
+    {
+      "task_dir": "vercel-react",
+      "catalog_id": "vercel-labs/agent-skills/skills/react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/react-best-practices",
+      "commit": "18e8440"
+    }
+  ]
+}

@@ -24,11 +24,12 @@ def to_text(cmp: Comparison, detailed: bool = True) -> str:
         out.append("No skills matched. Try a broader term, or `skillguard catalog technologies`.")
         return "\n".join(out)
     out.append("")
-    out.append(f"{'#':>2}  {'skill':28} {'publisher':9} {'quality':>7} {'security':>9} {'listing':>7} {'trigger':>8} {'refs':>6} {'scr':>3}")
+    out.append(f"{'#':>2}  {'skill':28} {'publisher':9} {'quality':>7} {'security':>9} {'uplift':>6} {'listing':>7} {'trigger':>8} {'refs':>6} {'scr':>3}")
     for i, a in enumerate(cmp.assessments, 1):
         e = a.entry
         sec = f"{VERDICT_ICON[e.security.verdict]} {e.security.verdict}"
-        out.append(f"{i:>2}  {e.name[:28]:28} {e.publisher_type[:9]:9} {a.quality.total:>7} {sec:>9} "
+        up = f"{100 * a.uplift['uplift']:+.0f}" if a.uplift else "-"
+        out.append(f"{i:>2}  {e.name[:28]:28} {e.publisher_type[:9]:9} {a.quality.total:>7} {sec:>9} {up:>6} "
                    f"{e.tokens.metadata:>7} {e.tokens.on_trigger:>8} {e.tokens.references:>6} {e.tokens.scripts:>3}")
     rec = cmp.recommended_entries
     if rec:
@@ -144,6 +145,17 @@ const q=document.getElementById('q');if(q)q.addEventListener('input',()=>{const 
 """
 
 
+def _uplift_cell(u: dict | None) -> str:
+    if not u:
+        return '<td class="num sub" data-tip="Not measured yet">-</td>'
+    low, high = u["uplift_ci95"]
+    tip = (f"{u['verdict']}: with the skill {100 * u['pass_rate_with']:.0f}% of checks passed, without "
+           f"{100 * u['pass_rate_without']:.0f}% ({u['tasks']} tasks x {u['trials']} runs, 95% CI "
+           f"{100 * low:+.0f} to {100 * high:+.0f}, {u['model']}, {u['measured']})")
+    weight = "font-weight:600" if u["verdict"] == "helps" else ""
+    return f'<td class="num" style="{weight}" data-tip="{_e(tip)}">{100 * u["uplift"]:+.0f}</td>'
+
+
 def _e(text) -> str:
     return html.escape(str(text), quote=True)
 
@@ -243,12 +255,12 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
         rows.append(
             f'<tr data-verdict="{e.security.verdict}" data-rank="{i}" data-name="{_e(e.name.lower())}" '
             f'data-q="{a.quality.total}" data-sec="{e.security.score}" data-list="{t.metadata}" '
-            f'data-trig="{t.on_trigger}" data-refs="{t.references}" data-upd="{_e(e.updated)}" data-pub="{e.publisher_type}">'
+            f'data-up="{round(100 * a.uplift["uplift"]) if a.uplift else -999}" data-trig="{t.on_trigger}" data-refs="{t.references}" data-upd="{_e(e.updated)}" data-pub="{e.publisher_type}">'
             f'<td class="num">{i}</td><td><a href="#s-{i}">{_e(e.name)}</a><div class="sub" style="font-size:12px">'
             f'{_e(e.repo)}</div></td><td class="pub-{e.publisher_type}">{e.publisher_type}</td>'
             f'<td class="num" data-tip="{_e(", ".join(f"{k} {v}" for k, v in a.quality.parts.items()))}">'
             f'{a.quality.total}<span class="qbar"><i style="width:{a.quality.total}%"></i></span></td>'
-            f'<td>{_badge(e.security.verdict, e.security.score)}</td>'
+            f'<td>{_badge(e.security.verdict, e.security.score)}</td>{_uplift_cell(a.uplift)}'
             f'<td class="num">{t.metadata:,}</td><td class="num">{t.on_trigger:,}</td><td class="num">{t.references:,}</td>'
             f'<td><div class="stack">{seg(t.metadata, "--s1", "Listing (every turn)")}'
             f'{seg(t.body, "--s2", "Body (on trigger)")}{seg(t.references, "--s3", "References (on demand)")}</div></td>'
@@ -259,7 +271,7 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
              f'Body, when triggered</span><span style="--c:var(--s3)">References, only if opened</span></div>'
              f'<div class="card" style="overflow:auto;padding:4px 8px"><table class="sortable"><thead><tr>'
              f'<th class="num" data-k="rank">#</th><th data-k="name">Skill</th><th data-k="pub">Publisher</th>'
-             f'<th class="num" data-k="q">Quality</th><th data-k="sec">Security</th><th class="num" data-k="list">Listing</th>'
+             f'<th class="num" data-k="q">Quality</th><th data-k="sec">Security</th><th class="num" data-k="up">Uplift</th><th class="num" data-k="list">Listing</th>'
              f'<th class="num" data-k="trig">On trigger</th><th class="num" data-k="refs">References</th>'
              f'<th>Token profile</th><th class="num">Scripts</th><th>License</th><th data-k="upd">Updated</th></tr></thead>'
              f'<tbody>{"".join(rows)}</tbody></table></div>')

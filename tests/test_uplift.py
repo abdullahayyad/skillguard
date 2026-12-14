@@ -233,3 +233,25 @@ def test_cached_runs_are_regraded_without_new_calls(tmp_path):
     eval2 = next(r for r in report["per_eval"] if r["id"] == "2")
     assert eval2["with_skill"]["pass_rate"] == 1.0 and eval2["without_skill"]["pass_rate"] == 0.0
     assert len(cache.read_text().splitlines()) == 4
+
+
+def test_tasks_outside_the_skill_and_edited_inputs(tmp_path):
+    skill = make_skill(tmp_path, [{"id": 1, "prompt": "x"}])
+    tasks = tmp_path / "tasks" / "csv-tidy"
+    (tasks / "files").mkdir(parents=True)
+    (tasks / "files" / "page.tsx").write_text("old")
+    (tasks / "evals.json").write_text(json.dumps({"evals": [
+        {"id": 1, "prompt": "Fix page.tsx in place", "files": ["files/page.tsx"],
+         "expectations": [{"file_contains": {"file": "page.tsx", "text": "new"}}]}]}))
+    name, evals = load_evals(skill, tasks / "evals.json")
+
+    def edits_in_place(cmd, cwd, **_):
+        if (Path(cwd) / ".claude").exists():
+            (Path(cwd) / "page.tsx").write_text("new")
+        return subprocess.CompletedProcess(cmd, 0, stdout=stream("done"), stderr="")
+
+    report = run_uplift(skill, evals, name, ClaudeCodeAgent(runner=edits_in_place, executable="claude"), None, trials=1)
+    runs = {r["arm"]: r for r in report["runs"]}
+    assert runs["with_skill"]["files"] == {"page.tsx": "new"}  # edited input is an output
+    assert runs["without_skill"]["files"] == {}  # unchanged input is not
+    assert report["uplift"] == 1.0

@@ -1,0 +1,125 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "name": "branded HTML announcement",
+      "prompt": "Create a one-page HTML announcement for our internal Anthropic hackathon (Jan 22-23, sign up by Jan 15). Style it with Anthropic's official brand colors and typography. Save it as announcement.html.",
+      "expectations": [
+        {
+          "file_exists": "announcement.html"
+        },
+        {
+          "file_contains": {
+            "file": "announcement.html",
+            "text": "#d97757"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "announcement.html",
+            "pattern": "#141413|#faf9f5"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "announcement.html",
+            "text": "Poppins"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "announcement.html",
+            "text": "Lora"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "brand palette as CSS variables",
+      "prompt": "Write brand.css with CSS custom properties for Anthropic's brand palette (dark, light, mid gray, light gray, and the three accent colors) and the heading and body font stacks.",
+      "expectations": [
+        {
+          "file_exists": "brand.css"
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#141413"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#faf9f5"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#b0aea5"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#e8e6dc"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#d97757"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#6a9bcc"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "brand.css",
+            "text": "#788c5d"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "brand.css",
+            "pattern": "Poppins[^;]*Arial"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "brand.css",
+            "pattern": "Lora[^;]*Georgia"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "branded SVG chart",
+      "prompt": "Make an SVG bar chart of quarterly signups (Q1 120, Q2 180, Q3 260, Q4 310) in Anthropic's brand style for a slide. Save it as chart.svg.",
+      "expectations": [
+        {
+          "file_exists": "chart.svg"
+        },
+        {
+          "file_regex": {
+            "file": "chart.svg",
+            "pattern": "#d97757|#6a9bcc|#788c5d"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "chart.svg",
+            "pattern": "Poppins|Lora"
+          }
+        },
+        "The bars use Anthropic accent colors (orange #d97757, blue #6a9bcc or green #788c5d) and text uses the brand dark or light colors."
+      ]
+    }
+  ]
+}

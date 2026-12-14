@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* Measured uplift for six public skills (Claude Opus 5.5, 3 tasks x 3 runs each): `theme-factory` +72, `internal-comms` +62, Sentry `commit` +11 help; Supabase Postgres and Vercel React best practices and `brand-guidelines` show no clear effect, and the two best-practice skills add 25-28k tokens per task. Tasks and pinned commits in `benchmarks/uplift/`, runner `benchmarks/run_uplift.py`.
+* Catalog: new Uplift column (text and HTML), and measured uplift appears in pros and cons.
+* `eval`: task files may live outside the skill folder (input files resolve next to the task file), and input files the agent edits are graded.
+
 ## 0.6.0 (2026-12-14)
 
 * `skillguard eval SKILL`: measure whether a skill helps (first measurement: +62 points on the example skill). Runs the tasks in `evals/evals.json` (skill-creator format) with and without the skill through a signed-in `claude` CLI, grades each run with code checks or a blind Claude grader, and reports the uplift with a paired bootstrap 95% interval, the skill's load rate, and token and time cost per arm. Refuses skills the scan blocks; file tools only unless `--allow-bash`; `--cache` resumes after usage limits.

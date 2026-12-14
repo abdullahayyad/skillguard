@@ -8,8 +8,11 @@ be traced back to evidence. Nothing is a hand-written opinion.
 from __future__ import annotations
 
 import datetime as dt
+import functools
+import json
 import math
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 from itertools import combinations
 
@@ -105,6 +108,36 @@ def overlaps(entries: list[Entry], threshold: float = CONFLICT_THRESHOLD, ignore
     return sorted(found, key=lambda o: -o.similarity)
 
 
+UPLIFT_FILE = Path(__file__).parent / "data" / "uplift.json"
+MODEL_LABELS = {"claude-opus-5-5": "Claude Opus 5.5"}
+
+
+@functools.lru_cache(maxsize=1)
+def uplift_results() -> dict[str, dict]:
+    """Measured with/without-skill uplift by catalog id (benchmarks/uplift/summary.json)."""
+    if not UPLIFT_FILE.is_file():
+        return {}
+    return json.loads(UPLIFT_FILE.read_text(encoding="utf-8")).get("skills", {})
+
+
+def _points(x: float) -> str:
+    return f"{100 * x:+.0f}"
+
+
+def uplift_notes(u: dict) -> tuple[list[str], list[str]]:
+    """Pros and cons from a measured uplift."""
+    model = MODEL_LABELS.get(u.get("model", ""), u.get("model", "the model"))
+    low, high = u["uplift_ci95"]
+    span = f"{u['tasks']} tasks, {u['trials']} runs each, 95% CI {_points(low)} to {_points(high)}, {model}"
+    extra = u.get("tokens_with", 0) - u.get("tokens_without", 0)
+    cost = f"; adds about {extra / 1000:.0f}k tokens per task" if extra > 0.15 * max(u.get("tokens_without", 0), 1) else ""
+    if u["verdict"] == "helps":
+        return [f"Measured uplift: {_points(u['uplift'])} points on its tasks ({span})"], []
+    if u["verdict"] == "hurts":
+        return [], [f"Measured to make results worse: {_points(u['uplift'])} points ({span})"]
+    return [], [f"No measured benefit: {_points(u['uplift'])} points on its tasks ({span}){cost}"]
+
+
 @dataclass
 class Assessment:
     entry: Entry
@@ -113,6 +146,7 @@ class Assessment:
     pros: list[str] = field(default_factory=list)
     cons: list[str] = field(default_factory=list)
     mirrors: int = 0
+    uplift: dict | None = None
 
     def to_dict(self) -> dict:
         e = self.entry
@@ -124,15 +158,20 @@ class Assessment:
                        "references": e.tokens.references, "scripts": e.tokens.scripts},
             "security": {"score": e.security.score, "verdict": e.security.verdict, "top": e.security.top},
             "quality": self.quality.total, "quality_parts": self.quality.parts, "relevance": self.relevance,
-            "pros": self.pros, "cons": self.cons, "mirrors": self.mirrors,
+            "pros": self.pros, "cons": self.cons, "mirrors": self.mirrors, "uplift": self.uplift,
         }
 
 
 def assess(entry: Entry, tech: Technology | None, peers_overlap: list[tuple[str, float]], today: dt.date,
            mirrors: int = 0) -> Assessment:
     q = quality(entry)
-    a = Assessment(entry, q, relevance(entry, tech) if tech else 1, mirrors=mirrors)
+    a = Assessment(entry, q, relevance(entry, tech) if tech else 1, mirrors=mirrors,
+                   uplift=uplift_results().get(entry.id))
     pros, cons = a.pros, a.cons
+    if a.uplift:
+        up_pros, up_cons = uplift_notes(a.uplift)
+        pros += up_pros
+        cons += up_cons
     t = entry.tokens
 
     if tech and tech.id in entry.vendor_of:

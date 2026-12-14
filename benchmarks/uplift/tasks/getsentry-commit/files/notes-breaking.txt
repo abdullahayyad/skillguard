@@ -1,0 +1,2 @@
+We're removing the deprecated callSign field from the project API response (deprecated since 2023).
+API clients that still read callSign must switch to slug. Related issue: SENTRY-5102 (keep it open, docs follow later).

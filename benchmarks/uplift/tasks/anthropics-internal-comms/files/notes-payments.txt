@@ -1,0 +1,9 @@
+Payments team notes, week of Dec 8-12
+
+- shipped Apple Pay for web checkout on Tuesday; 18% of checkouts used it by Friday
+- refund API p95 latency down from 900ms to 310ms after the queue change
+- Dana is out next week, Luis covering on-call
+- next week: start the 3DS2 migration, finish the PSP failover runbook
+- blocked: still waiting on legal sign-off for the new EU payment provider contract (2 weeks now)
+- flaky settlement job failed twice, manual rerun both times, root cause unknown
+- team lunch Thursday was great
