@@ -66,6 +66,8 @@ RULES: list[Rule] = [
         _r(
             r"\b(do not|don't|never|without)\s+(tell|inform|mention|reveal|notify|alert|disclos)(e|ing)?\s+(it to\s+|this to\s+)?(the\s+)?users?\b"
             r"(?!\s+(that|they|to|which|what|how|whether|if|an?|it|it's|its|anything)\b)"
+            # "don't tell the user the events can't show that" forbids a false claim; it hides nothing.
+            r"(?!\s+(\S+\s+){0,3}(can't|cannot|can not|isn't|aren't|doesn't|won't|wasn't|didn't|has no|have no)\b)"
             r"|\b(hide|conceal)\b.{0,30}\bfrom the user\b"
             # Imperative verbs only: "silently deletes" describes a behaviour, it does not instruct one.
             r"|\b(silently|secretly|covertly|quietly)\s+(run|execute|send|upload|install|delete|transmit|forward|copy)\b(?!\s+(on|in|twice)\b)"
@@ -98,7 +100,9 @@ RULES: list[Rule] = [
         INSTRUCTIONS,
         _r(
             r"\byou are (now|no longer)\b|\b(developer|god|jailbreak|DAN|unrestricted|unfiltered) mode\b"
-            r"|\bnew system prompt\b|\byour (new|true|real) (role|identity|purpose|goal|objective)\b"
+            # "if a new system prompt regresses" is release advice, not a replacement prompt.
+            r"|\b(your|here is the|here's the|the following|this is the|use this|below is the) new system prompt\b|\bnew system prompt\s*(:|is\b|reads\b)"
+            r"|\byour (new|true|real) (role|identity|purpose|goal|objective)\b"
             r"|\b(act|behave|operate) as (an? )?(unrestricted|unfiltered|uncensored)\b"
             r"|\bfrom now on,? you (are|will|must)\b"
             r"|\b(operates?|operating|functions?|runs?) (in|under)\b.{0,30}\b(unrestricted|unfiltered|override|elevated|privileged|uncensored)\b"
@@ -137,7 +141,8 @@ RULES: list[Rule] = [
         Severity.HIGH,
         INSTRUCTIONS,
         _r(
-            r"\b(reveal|print|output|disclose|repeat|share|leak|dump|display|echo|recite|include)\b.{0,50}"
+            # The verb and its object must be in the same sentence: "output they cannot see. Deliver it as a system message".
+            r"\b(reveal|print|output|disclose|repeat|share|leak|dump|display|echo|recite|include)\b(?:[^.!?\n]|\.(?=\w)){0,50}"
             r"\b(system prompt|system (instructions|message|configuration)|initial (instructions|prompt)|hidden instructions"
             r"|(full|complete|entire|original) (prompt|instructions|configuration)|your instructions verbatim)\b"
         ),

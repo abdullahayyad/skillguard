@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* The official `claude-api` skill from anthropics/skills is no longer blocked (now `review`, for `sudo` install lines and a base64 decode). Four false alarms fixed: `SG-PI-002` ignores "don't tell the user the events can't show that" (forbidding a false claim); `SG-PI-004` needs a prompt to follow "new system prompt" ("if a new system prompt regresses" is release advice); `SG-PI-008` keeps the verb and its object in one sentence; capability signals for `SG-CH-*` chains ignore code comments (a comment warning about `~/.ssh/id_rsa` does not read it). Blocked skills in the public catalog: 200 to 197 of 5,881. MalSkillBench dev split: false-positive rate unchanged (4.8%), recall 47.8% (one fewer detection: its only network signal was a comment, the script makes no network call).
+
 ## 0.7.0 (2026-12-14)
 
 * Measured uplift for six public skills (Claude Opus 5.5, 3 tasks x 3 runs each): `theme-factory` +72, `internal-comms` +62, Sentry `commit` +11 help; Supabase Postgres and Vercel React best practices and `brand-guidelines` show no clear effect, and the two best-practice skills add 25-28k tokens per task. Tasks and pinned commits in `benchmarks/uplift/`, runner `benchmarks/run_uplift.py`.
