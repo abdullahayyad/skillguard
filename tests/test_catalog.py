@@ -243,3 +243,54 @@ def test_lightly_edited_copy_is_folded_but_same_name_rewrite_is_not(tmp_path):
     cat = build_catalog([{"repo": "acme/skills", "publisher_type": "official"}, {"repo": "agg/mirror"}], tmp_path, workers=1)
     assert cat.get("agg/mirror/code-review").duplicate_of == "acme/skills/code-review"
     assert cat.get("agg/mirror/other/code-review").duplicate_of is None
+
+
+# --- measured uplift -------------------------------------------------------
+
+UPLIFT = {"model": "claude-opus-5-5", "measured": "2026-12-14", "tasks": 3, "trials": 3,
+          "uplift_ci95": [0.4, 0.75], "pass_rate_with": 0.96, "pass_rate_without": 0.34,
+          "tokens_with": 47000, "tokens_without": 36000}
+
+
+def test_uplift_notes_helps_is_a_pro():
+    from skillguard.catalog.compare import uplift_notes
+    pros, cons = uplift_notes({**UPLIFT, "verdict": "helps", "uplift": 0.62})
+    assert cons == []
+    assert pros[0].startswith("Measured uplift: +62 points")
+    assert "95% CI +40 to +75" in pros[0] and "Claude Opus 5.5" in pros[0]
+
+
+def test_uplift_notes_no_effect_is_a_con_with_token_cost():
+    from skillguard.catalog.compare import uplift_notes
+    u = {**UPLIFT, "verdict": "no clear effect", "uplift": 0.04, "uplift_ci95": [0.0, 0.08],
+         "tokens_with": 61000, "tokens_without": 35000}
+    pros, cons = uplift_notes(u)
+    assert pros == []
+    assert cons[0].startswith("No measured benefit: +4 points")
+    assert cons[0].endswith("adds about 26k tokens per task")
+
+
+def test_uplift_notes_small_token_cost_is_not_mentioned():
+    from skillguard.catalog.compare import uplift_notes
+    u = {**UPLIFT, "verdict": "no clear effect", "uplift": 0.0, "uplift_ci95": [0.0, 0.0],
+         "tokens_with": 34000, "tokens_without": 33000}
+    assert "tokens" not in uplift_notes(u)[1][0]
+
+
+def test_bundled_uplift_results_point_at_catalog_entries():
+    from skillguard.catalog.compare import uplift_results
+    results = uplift_results()
+    assert len(results) >= 6
+    ids = {e.id for e in Catalog.load(BUNDLED_CATALOG).entries}
+    assert set(results) <= ids
+    for u in results.values():
+        assert u["verdict"] in {"helps", "hurts", "no clear effect"}
+        low, high = u["uplift_ci95"]
+        assert low <= u["uplift"] <= high
+
+
+def test_uplift_cell_renders_measured_and_missing():
+    from skillguard.catalog.render import _uplift_cell
+    assert "Not measured" in _uplift_cell(None)
+    cell = _uplift_cell({**UPLIFT, "verdict": "helps", "uplift": 0.62})
+    assert ">+62<" in cell and "font-weight:600" in cell and "96%" in cell

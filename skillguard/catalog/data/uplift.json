@@ -1,0 +1,130 @@
+{
+  "skills": {
+    "anthropics/skills/skills/brand-guidelines": {
+      "task_dir": "anthropics-brand-guidelines",
+      "commit": "c82f95b",
+      "measured": "2026-12-14",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": -0.028,
+      "uplift_ci95": [
+        -0.083,
+        0.0
+      ],
+      "pass_rate_with": 0.972,
+      "pass_rate_without": 1.0,
+      "trigger_rate": 1.0,
+      "tokens_with": 40146,
+      "tokens_without": 32233,
+      "errors": 0
+    },
+    "anthropics/skills/skills/theme-factory": {
+      "task_dir": "anthropics-theme-factory",
+      "commit": "c82f95b",
+      "measured": "2026-12-14",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.722,
+      "uplift_ci95": [
+        0.333,
+        1.0
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.278,
+      "trigger_rate": 1.0,
+      "tokens_with": 60088,
+      "tokens_without": 47810,
+      "errors": 0
+    },
+    "anthropics/skills/skills/internal-comms": {
+      "task_dir": "anthropics-internal-comms",
+      "commit": "c82f95b",
+      "measured": "2026-12-14",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.618,
+      "uplift_ci95": [
+        0.4,
+        0.75
+      ],
+      "pass_rate_with": 0.956,
+      "pass_rate_without": 0.338,
+      "trigger_rate": 1.0,
+      "tokens_with": 47030,
+      "tokens_without": 36257,
+      "errors": 0
+    },
+    "getsentry/skills/skills/commit": {
+      "task_dir": "getsentry-commit",
+      "commit": "c6bfe45",
+      "measured": "2026-12-14",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.107,
+      "uplift_ci95": [
+        0.067,
+        0.143
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.893,
+      "trigger_rate": 1.0,
+      "tokens_with": 33914,
+      "tokens_without": 33293,
+      "errors": 0
+    },
+    "supabase/agent-skills/skills/supabase-postgres-best-practices": {
+      "task_dir": "supabase-postgres",
+      "commit": "c9be0e9",
+      "measured": "2026-12-14",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.04,
+      "uplift_ci95": [
+        0.0,
+        0.083
+      ],
+      "pass_rate_with": 0.975,
+      "pass_rate_without": 0.935,
+      "trigger_rate": 1.0,
+      "tokens_with": 60590,
+      "tokens_without": 35296,
+      "errors": 0
+    },
+    "vercel-labs/agent-skills/skills/react-best-practices": {
+      "task_dir": "vercel-react",
+      "commit": "18e8440",
+      "measured": "2026-12-14",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.0,
+      "uplift_ci95": [
+        0.0,
+        0.0
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 1.0,
+      "trigger_rate": 1.0,
+      "tokens_with": 72263,
+      "tokens_without": 44632,
+      "errors": 0
+    }
+  }
+}

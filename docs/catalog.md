@@ -21,6 +21,7 @@ skillguard catalog site -o site/               # static website, one page per te
 | Side-by-side table | Publisher, quality, security verdict, listing / on-trigger / reference tokens, scripts, license, last update | Measured at index time |
 | Collections | Repositories with several matching skills, and what installing all of them costs per turn | Aggregated per repository |
 | Conflict map | Pairs whose descriptions compete for the same requests | Description overlap |
+| Uplift | Points gained on real tasks with the skill versus without, where measured | `skillguard eval` results in `data/uplift.json` |
 | Pros and cons | Evidence-based statements per skill | Rules below |
 
 Every statement is generated from measurements. There are no hand-written opinions, so the same rules apply to every field and every skill.
@@ -63,7 +64,7 @@ Built 2026-12-13 from 29 repositories (2 official, 13 vendor, 14 community): 6,0
 ## Limitations
 
 * Classification is lexical. It is strong for named technologies and weaker for abstract activities ("plan a launch"), which is why free-text search exists. About 3% of skills stay `unclassified` as a review queue.
-* Quality measures packaging and risk, not whether a skill makes the model better at the task. Task-level evals (with and without the skill) are the next step.
+* Quality measures packaging and risk, not whether a skill makes the model better at the task. Task-level uplift is measured for 6 skills so far ([results](../benchmarks/README.md#public-skills-2026-12-14)); a measured `helps` becomes a pro, and `no clear effect` becomes a con that names the extra tokens.
 * The security verdict is the static scan, with its known limits (see the main README).
 * Token counts are estimates, accurate enough to compare skills but not for billing.
 * Coverage depends on `sources.json`. Adding a repository is a one-line change followed by a re-index.

@@ -127,3 +127,32 @@ Caveats:
 - 3 tasks is a small set.
 - The example skill encodes conventions a model cannot guess, so a large uplift is expected. A general-knowledge skill would show a smaller one.
 - Plain-English expectations are graded by Claude, so they are not deterministic.
+
+### Public skills (2026-12-14)
+
+Six popular public skills, each with 3 tasks written for it (`benchmarks/uplift/tasks/`), 3 trials per arm: 108 agent runs plus grading, Claude Opus 5.5 at medium effort through the person's Claude subscription, 0 failed runs. Skills are pinned to a commit in [`uplift/skills.json`](uplift/skills.json); rerun with `python benchmarks/run_uplift.py --repos ~/skill-repos`.
+
+| Skill | Verdict | Uplift (points) | 95% CI | Pass rate with / without | Tokens per run with / without |
+|---|---|---|---|---|---|
+| anthropics/skills `theme-factory` | **helps** | +72 | +33 to +100 | 100% / 28% | 60k / 48k |
+| anthropics/skills `internal-comms` | **helps** | +62 | +40 to +75 | 96% / 34% | 47k / 36k |
+| getsentry/skills `commit` | **helps** | +11 | +7 to +14 | 100% / 89% | 34k / 33k |
+| supabase/agent-skills `supabase-postgres-best-practices` | no clear effect | +4 | 0 to +8 | 98% / 94% | 61k / 35k |
+| vercel-labs/agent-skills `react-best-practices` | no clear effect | 0 | 0 to 0 | 100% / 100% | 72k / 45k |
+| anthropics/skills `brand-guidelines` | no clear effect | -3 | -8 to 0 | 97% / 100% | 40k / 32k |
+
+The skill loaded in 100% of with-skill runs. The pattern is clear: **skills that carry information the model cannot know help a lot, and best-practice skills for well-known technologies do not help a strong model.**
+
+* `theme-factory` holds exact theme colours and font pairings; without it the agent invented its own palette.
+* `internal-comms` holds a company's update format; without it the agent used `##` headings and bullet lists, no emoji, and added a sign-off, all against the format.
+* Sentry's `commit` skill holds its commit conventions; without it some subjects ran past the 70-character limit.
+* The Supabase and React skills restate practices Claude Opus 5.5 already follows (the only Supabase miss without the skill was `gen_random_uuid()` primary keys instead of identity or UUIDv7). They also add 25-28k tokens per task, which is a cost with no measured benefit.
+* `brand-guidelines` describes Anthropic's public brand, which the model already knows.
+
+Review before publishing found two unfair checks, fixed and rescored from the cache with no new runs: a React check expected a warning about `lucide-react` barrel imports, which Next.js now optimises by default, and a Supabase check accepted only one spelling of UUIDv7.
+
+Caveats:
+- 3 tasks per skill, written by us, not by the skill authors. A different task set could move the numbers.
+- One model at one effort. A smaller model would likely gain more from best-practice skills.
+- "No clear effect" means no measured benefit on these tasks, not that the skill is useless.
+
