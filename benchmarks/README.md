@@ -103,3 +103,27 @@ Raw output: [balanced](results-test-pi-llm-policy-0.6-0.85.json), [low-noise](re
 The safety trade-off is real: under `balanced` or `low-noise`, a skill that persuades the reviewer it is benign can lower its own static HIGH findings to review. That is why `strict` stays the default.
 
 Caveats: one run, one model, a 392-skill subset, and an LLM reviewer is not deterministic. Treat the numbers as an estimate, not a guarantee.
+
+## Skill uplift (with versus without the skill)
+
+`skillguard eval` on the example skill [`examples/release-notes`](../examples/release-notes): 3 tasks, 3 trials per arm, 18 agent runs, Claude Opus 5.5 at medium effort, Claude Code 2.1.346 on the person's Mac (subscription), file tools only, 0 failed runs.
+
+| | With skill | Without skill |
+|---|---|---|
+| Expectations passed | 100% | 38% |
+| Skill loaded | 9 of 9 runs | - |
+| Tokens per run | 34,793 | 36,203 |
+| Seconds per run | 11 | 13 |
+
+**Uplift: +62 points (paired bootstrap 95% CI +50 to +70), verdict `helps`.** Without the skill, the agent used its own headings ("New features", "Bug fixes"), kept `chore`/`docs`/`ci`/`test` commits and commits without a PR number, skipped `- None.` for empty sections, and added emoji. These failures recurred in 3 of 3 trials. Each of those is a rule the skill teaches. Token cost was about the same in both arms.
+
+How the number was reached, including two fixes to the eval itself:
+
+1. **First run:** +60 points. Hand review showed a grader bug. `not_contains` searched the agent's chat reply as well as the file, so a correct file failed when the reply explained "#403 is a chore commit". `file_not_contains` and `file_regex` were added, and the example's checks were scoped to `RELEASE_NOTES.md`.
+2. **Rescore from cache:** no new agent runs. The result was +93 points, but most of that gap measured a single rule: the tasks did not name the output file, so the baseline wrote `RELEASE_NOTES-2.4.0.md` or answered in chat and failed every file check.
+3. **Final run:** the task prompts now name `RELEASE_NOTES.md`, so both arms write the same file and the checks measure the house format. Result: +62 points.
+
+Caveats:
+- 3 tasks is a small set.
+- The example skill encodes conventions a model cannot guess, so a large uplift is expected. A general-knowledge skill would show a smaller one.
+- Plain-English expectations are graded by Claude, so they are not deterministic.

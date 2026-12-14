@@ -198,15 +198,20 @@ skillguard eval examples/release-notes --trials 3 --cache runs.jsonl -o report.j
 ```
 Skill uplift: release-notes  (3 tasks, 3 runs per arm)
 
-  verdict          HELPS | HURTS | NO CLEAR EFFECT
-  uplift           +N points  (95% CI +L to +H)
-  pass rate        with A%   without B%
-  skill loaded     T% of runs with the skill
-  tokens per run   with X   without Y
-  seconds per run  with S   without R
+  verdict          HELPS
+  uplift           +62 points  (95% CI +50 to +70)
+  pass rate        with 100%   without 38%
+  skill loaded     100% of runs with the skill
+  tokens per run   with 34,793   without 36,203
+  seconds per run  with 11   without 13
+
+  task                                     with  without   delta  loaded
+  mixed commits, one breaking              100%      50%     +50  3/3
+  fixes only                               100%      30%     +70  3/3
+  breaking change hidden in a fix          100%      33%     +67  3/3
 ```
 
-*(Output format. Measured results for the example skill are in [benchmarks/README.md](benchmarks/README.md) once run.)*
+*(Real run, Claude Opus 5.5. Without the skill the agent used its own headings, kept chore and docs commits and added emoji. Details and caveats in [benchmarks/README.md](benchmarks/README.md#skill-uplift-with-versus-without-the-skill).)*
 
 * **Tasks** live in `evals/evals.json`, the format used by Anthropic's skill-creator, so existing evals work unchanged. Expectations are plain English (graded by a separate Claude call that is not told which arm it is grading) or code checks: `{"contains": ...}`, `{"not_contains": ...}`, `{"regex": ...}`, `{"file_exists": "*.csv"}`, `{"file_contains": {"file": "*.md", "text": ...}}`, `{"file_not_contains": ...}`, `{"file_regex": {"file": "*.md", "pattern": ...}}`. When the result is a file, prefer the `file_*` checks: the agent's chat reply often names what it left out, which would fail a `not_contains` on the whole run. Changing code checks and rerunning with the same `--cache` regrades the saved runs with no new agent calls.
 * **Both arms are identical** except for the skill: same model, effort, tools and input files, each run in a fresh empty folder, with your own skills, settings and MCP servers left out (`--setting-sources project`, `--strict-mcp-config`).
