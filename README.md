@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions)
 
-**Static security scanner, token-cost estimator, conflict detector and per-technology catalog for AI agent skills (`SKILL.md`).**
+**Security scanner, uplift tester, token-cost estimator, conflict detector and per-technology catalog for AI agent skills (`SKILL.md`).**
 
 Agent skills are folders of instructions and scripts that an AI agent (Claude, Codex, OpenClaw and others) loads and follows. Installing one is like installing software: it can read files, run commands and talk to the network. Recent studies found that roughly a quarter of public skills contain at least one vulnerability pattern, and hundreds of confirmed malicious skills have been published to public registries (see [References](#references)).
 
@@ -15,8 +15,25 @@ SkillGuard answers these questions before you install a skill:
 | Will it fight with skills I already have? | `skillguard conflicts <skills>` |
 | Which skills exist for my technology, and which should I pick? | `skillguard catalog show <technology>` |
 | Has a skill changed since I approved it? | `skillguard lock <skills>`, then `skillguard diff` |
+| Does it actually make the agent better? | `skillguard eval <skill>` |
 
-Zero dependencies, fully offline, Python 3.10+.
+The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
+
+## What's new
+
+* **0.6.0:** `skillguard eval` measures whether a skill helps by running its tasks with and without it. On the example skill it added **+62 points** (95% CI +50 to +70): 100% of checks passed with the skill, against 38% without ([details](#does-the-skill-actually-help-uplift-eval)). Also: fewer false alarms. Blocked skills in the 5,881-skill public catalog fell from 271 to 200.
+* **0.5.0:** `skillguard lock` / `skillguard diff` catch skills that change after you approved them (rug pulls): a new script, wider tool permissions, a worse scan verdict. Also: false-alarm fixes from a hand review of public skills.
+* **0.4.0:** AI review verdict policies (`--llm-policy`). With `balanced`, recall on held-out prompt injection is 98.4% at a 5.0% false-positive rate. The AI review can run on a Claude subscription through Claude Code (`--llm-backend claude-code`).
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
+
+## Public skills at a glance
+
+SkillGuard scanned **5,881 unique public skills** from 29 repositories, including official ones from Anthropic, OpenAI, Microsoft, Cloudflare, Vercel and Sentry:
+
+* **3.4% are blocked**, 7.9% need review and 88.7% pass.
+* A hand review of 40 randomly chosen blocked skills found **no malicious ones**. Most were security teaching material, false alarms that were then fixed, or `curl | sh` installers.
+* Reproduce the numbers with [`registry/findings_stats.py`](registry/findings_stats.py).
 
 ## Quick start
 
@@ -57,7 +74,11 @@ Evaluated on a held-out split of [MalSkillBench](https://arxiv.org/abs/2606.0713
 | Version | Precision | Recall | F1 | False-positive rate |
 |---|---|---|---|---|
 | v0.1.0 | 67.8% | 38.0% | 48.7% | 15.4% |
-| **v0.2.0** | **87.1%** | **49.9%** | **63.4%** | **6.3%** |
+| v0.2.0 | 87.1% | 49.9% | 63.4% | 6.3% |
+| v0.5.0 | 87.7% | 49.6% | 63.4% | 5.9% |
+| **v0.6.0** | **88.9%** | **49.4%** | **63.5%** | **5.2%** |
+
+Rules are tuned on the dev split only. The test split is scored once per release.
 
 Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%). Paraphrased prompt injection is the main gap for static rules, and the [optional AI reviewer](#ai-review-optional) closes most of it. On the held-out prompt-injection samples (192) plus 200 benign skills:
 
@@ -246,7 +267,7 @@ Skills whose descriptions overlap compete for the same requests, which makes tri
 
 ## Limitations
 
-SkillGuard is a static scanner. It correlates capabilities across a skill's scripts, but it does not follow exact data flow, execute code, or understand intent. Attacks that hide a payload outside the skill, split it across files, or use paraphrased instructions can evade it. Treat a `pass` as "no known bad patterns", not as proof of safety. See the roadmap for dynamic sandbox testing and LLM-assisted review.
+SkillGuard is a static scanner. It correlates capabilities across a skill's scripts, but it does not follow exact data flow, execute code, or understand intent. Attacks that hide a payload outside the skill, split it across files, or use paraphrased instructions can evade it. Treat a `pass` as "no known bad patterns", not as proof of safety. The optional [AI review](#ai-review-optional) covers paraphrased instructions. `eval` measures usefulness on the tasks you give it, so a high uplift on a few tasks does not show that the skill helps everywhere.
 
 ## Development
 
@@ -254,6 +275,8 @@ SkillGuard is a static scanner. It correlates capabilities across a skill's scri
 pip install -e ".[dev]"
 pytest
 ```
+
+Each release updates [What's new](#whats-new), the benchmark table (test split scored once per release) and [CHANGELOG.md](CHANGELOG.md).
 
 ## References
 

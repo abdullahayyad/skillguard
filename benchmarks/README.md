@@ -17,7 +17,11 @@ python benchmarks/run_benchmark.py /path/to/MalSkillBench/Dataset/Skills --split
 | Version | Precision | Recall | F1 | False-positive rate |
 |---|---|---|---|---|
 | v0.1.0 | 67.8% | 38.0% | 48.7% | 15.4% |
-| **v0.2.0** | **87.1%** | **49.9%** | **63.4%** | **6.3%** |
+| v0.2.0 | 87.1% | 49.9% | 63.4% | 6.3% |
+| v0.5.0 | 87.7% | 49.6% | 63.4% | 5.9% |
+| **v0.6.0** | **88.9%** | **49.4%** | **63.5%** | **5.2%** |
+
+v0.5.0 and v0.6.0 changed rules only to cut false alarms found on public skills, tuned on dev. Raw output: [results-test-v0.6.0.json](results-test-v0.6.0.json).
 
 Dev split for v0.2.0: precision 88.0%, recall 48.1%, false-positive rate 5.9%. The dev and test numbers are close, which suggests the tuning did not overfit.
 
