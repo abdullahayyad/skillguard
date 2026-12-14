@@ -46,7 +46,7 @@ ARMS = ("with_skill", "without_skill")
 DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill"]
 MAX_FILE_CHARS = 20_000
 MAX_OUTPUT_CHARS = 60_000
-CHECK_KEYS = {"contains", "not_contains", "regex", "file_exists", "file_contains"}
+CHECK_KEYS = {"contains", "not_contains", "regex", "file_exists", "file_contains", "file_not_contains", "file_regex"}
 
 
 # -- task file ------------------------------------------------------------
@@ -222,7 +222,12 @@ class ClaudeCodeAgent:
 # -- grading ----------------------------------------------------------------
 
 def check(exp: dict, run: Run) -> tuple[bool, str]:
-    """Code-checked expectation. Text checks look at the answer and every output file."""
+    """Code-checked expectation.
+
+    contains / not_contains / regex look at the final answer and every output file. When the
+    task's result is a file, use the file_* variants: the agent's chat reply often names what it
+    left out ("#403 is a chore commit"), which would fail a not_contains on the whole run.
+    """
     haystack = run.output + "\n" + "\n".join(run.files.values())
     if "contains" in exp:
         ok = str(exp["contains"]).lower() in haystack.lower()
@@ -242,6 +247,21 @@ def check(exp: dict, run: Run) -> tuple[bool, str]:
         pattern, needle = spec.get("file", "*"), str(spec.get("text", ""))
         hits = [f for f, text in run.files.items() if Path(f).match(pattern) and needle.lower() in text.lower()]
         return bool(hits), f"in {hits[:5]}" if hits else f"{needle!r} not in any {pattern}"
+    if "file_not_contains" in exp:
+        spec = exp["file_not_contains"]
+        pattern, needle = spec.get("file", "*"), str(spec.get("text", ""))
+        targets = [f for f in run.files if Path(f).match(pattern)]
+        hits = [f for f in targets if needle.lower() in run.files[f].lower()]
+        if not targets:
+            return False, f"no file matching {pattern}"
+        return not hits, f"{needle!r} absent from {targets[:5]}" if not hits else f"{needle!r} found in {hits[:5]}"
+    if "file_regex" in exp:
+        spec = exp["file_regex"]
+        pattern, rx = spec.get("file", "*"), spec.get("pattern", "")
+        for f, text in run.files.items():
+            if Path(f).match(pattern) and (m := re.search(rx, text, re.IGNORECASE | re.MULTILINE)):
+                return True, f"{f}: matched {m.group(0)[:80]!r}"
+        return False, f"no match for /{rx}/ in {pattern}"
     raise ValueError(f"Unknown check: {exp}")
 
 
@@ -323,7 +343,9 @@ class ClaudeCodeJudge:
                 else (None, "not graded") for i in range(len(expectations))]
 
 
-def grade_run(ev: Eval, run: Run, judge: ClaudeCodeJudge | None) -> list[dict]:
+def grade_run(ev: Eval, run: Run, judge: ClaudeCodeJudge | None, previous: list[dict] | None = None) -> list[dict]:
+    """Grade one run. Code checks are always recomputed; plain-English grades found in
+    `previous` (from the cache) are reused, so editing code checks costs no model calls."""
     if run.error:
         return [{"expectation": _label(e), "passed": False, "evidence": f"run failed: {run.error}"} for e in ev.expectations]
     grades: list[dict | None] = [None] * len(ev.expectations)
@@ -332,9 +354,14 @@ def grade_run(ev: Eval, run: Run, judge: ClaudeCodeJudge | None) -> list[dict]:
         if isinstance(e, dict):
             ok, evidence = check(e, run)
             grades[i] = {"expectation": _label(e), "passed": ok, "evidence": evidence}
-    if prose:
-        results = judge.grade(ev, run, [e for _, e in prose]) if judge else [(None, "no grader")] * len(prose)
-        for (i, e), (ok, evidence) in zip(prose, results):
+    known = {g["expectation"]: g for g in previous or [] if g.get("passed") is not None}
+    for i, e in prose:
+        if e in known:
+            grades[i] = known[e]
+    todo = [(i, e) for i, e in prose if grades[i] is None]
+    if todo:
+        results = judge.grade(ev, run, [e for _, e in todo]) if judge else [(None, "no grader")] * len(todo)
+        for (i, e), (ok, evidence) in zip(todo, results):
             grades[i] = {"expectation": e, "passed": ok, "evidence": evidence}
     return [g for g in grades if g is not None]
 
@@ -421,7 +448,9 @@ def run_uplift(skill_dir: Path, evals: list[Eval], skill_name: str, agent, judge
     """Run every eval `trials` times per arm (arms interleaved), grade, and summarize.
 
     With `cache`, finished runs are appended as JSON lines and reused on the next call,
-    so a run stopped by a usage limit resumes where it left off.
+    so a run stopped by a usage limit resumes where it left off. Cached runs are regraded:
+    code checks are recomputed from the saved output, plain-English grades are reused, so an
+    edited task file can be rescored without new agent runs.
     """
     skill_dir = Path(skill_dir)
     inputs_root = Path(evals_root) if evals_root else skill_dir
@@ -441,7 +470,9 @@ def run_uplift(skill_dir: Path, evals: list[Eval], skill_name: str, agent, judge
             for arm in ARMS:
                 key = (ev.id, arm, trial)
                 if key in done:
-                    runs.append(done[key])
+                    cached = done[key]
+                    cached.grades = grade_run(by_id[ev.id], cached, judge, previous=cached.grades)
+                    runs.append(cached)
                     continue
                 if progress:
                     progress(f"eval {ev.id} trial {trial + 1}/{trials} {arm}")
@@ -452,6 +483,10 @@ def run_uplift(skill_dir: Path, evals: list[Eval], skill_name: str, agent, judge
                 if cache:
                     with Path(cache).open("a", encoding="utf-8") as fh:
                         fh.write(json.dumps(asdict(run), ensure_ascii=False) + "\n")
+    if cache:  # Keep regraded results, so new grader calls are not repeated next time.
+        tmp = Path(cache).with_suffix(".tmp")
+        tmp.write_text("".join(json.dumps(asdict(r), ensure_ascii=False) + "\n" for r in runs), encoding="utf-8")
+        tmp.replace(cache)
     return summarize(skill_name, evals, runs, settings or {})
 
 

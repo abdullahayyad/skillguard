@@ -198,3 +198,38 @@ def test_sign_in_error_stops_instead_of_scoring(tmp_path):
 
     with pytest.raises(ReviewerUnavailableError):
         run_uplift(skill, evals, name, ClaudeCodeAgent(runner=signed_out, executable="claude"), None, trials=1)
+
+
+def test_file_scoped_checks_ignore_the_chat_reply():
+    run = Run("1", "with_skill", 0, output="I left out #403 because it is a chore.",
+              files={"RELEASE_NOTES.md": "## Breaking changes\n- Remove legacy `/v1/search` (#404)\n"})
+    assert not check({"not_contains": "#403"}, run)[0]  # whole-run check sees the chat reply
+    assert check({"file_not_contains": {"file": "RELEASE_NOTES.md", "text": "#403"}}, run)[0]
+    assert check({"file_regex": {"file": "*.md", "pattern": r"^- .*legacy `?/v1/search`?.*\(#404\)"}}, run)[0]
+    assert not check({"file_not_contains": {"file": "*.csv", "text": "x"}}, run)[0]  # no such file: fail
+
+
+def test_cached_runs_are_regraded_without_new_calls(tmp_path):
+    skill = make_skill(tmp_path, EVALS)
+    name, evals = load_evals(skill)
+    cache = tmp_path / "runs.jsonl"
+    judge_calls = {"n": 0}
+
+    def counting_judge(cmd, input, **kw):
+        judge_calls["n"] += 1
+        return fake_judge_runner(cmd, input, **kw)
+
+    def agent_calls_forbidden(cmd, cwd, **_):
+        raise AssertionError("agent should not run again")
+
+    judge = ClaudeCodeJudge(runner=counting_judge, executable="claude")
+    run_uplift(skill, evals, name, ClaudeCodeAgent(runner=fake_agent_runner, executable="claude"), judge,
+               trials=1, cache=cache)
+    first_calls = judge_calls["n"]
+    evals[1].expectations = [{"file_not_contains": {"file": "*.csv", "text": "zzz"}}]  # edited code check
+    report = run_uplift(skill, evals, name, ClaudeCodeAgent(runner=agent_calls_forbidden, executable="claude"),
+                        judge, trials=1, cache=cache)
+    assert judge_calls["n"] == first_calls  # prose grades reused
+    eval2 = next(r for r in report["per_eval"] if r["id"] == "2")
+    assert eval2["with_skill"]["pass_rate"] == 1.0 and eval2["without_skill"]["pass_rate"] == 0.0
+    assert len(cache.read_text().splitlines()) == 4

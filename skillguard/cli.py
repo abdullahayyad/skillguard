@@ -265,7 +265,9 @@ def build_parser() -> argparse.ArgumentParser:
                                     "95% interval. Uses a signed-in local `claude` CLI (your subscription). "
                                     "Expectations are plain-English (graded by Claude, blind to the arm) or code checks: "
                                     '{"contains": "..."}, {"not_contains": "..."}, {"regex": "..."}, '
-                                    '{"file_exists": "*.csv"}, {"file_contains": {"file": "*.md", "text": "..."}}.')
+                                    '{"file_exists": "*.csv"}, {"file_contains": {"file": "*.md", "text": "..."}}, '
+                                    '{"file_not_contains": {...}}, {"file_regex": {"file": "*.md", "pattern": "..."}}. '
+                                    "Runs saved in --cache are regraded without new agent runs.")
     ev.add_argument("skill", help="Skill folder")
     ev.add_argument("--evals", help="Task file (default: SKILL/evals/evals.json)")
     ev.add_argument("--trials", type=int, default=3, help="Runs per task and arm (default 3)")
