@@ -30,9 +30,9 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Public skills at a glance
 
-SkillGuard scanned **5,881 unique public skills** from 29 repositories, including official ones from Anthropic, OpenAI, Microsoft, Cloudflare, Vercel and Sentry:
+SkillGuard scanned **5,882 unique public skills** from 29 repositories, including official ones from Anthropic, OpenAI, Microsoft, Cloudflare, Vercel and Sentry. Browse them all on the **[catalog website](https://abdullahayyad.github.io/skillguard/)**.
 
-* **3.4% are blocked**, 7.9% need review and 88.7% pass.
+* **3.3% are blocked**, 7.9% need review and 88.8% pass.
 * A hand review of 40 randomly chosen blocked skills found **no malicious ones**. Most were security teaching material, false alarms that were then fixed, or `curl | sh` installers.
 * Reproduce the numbers with [`registry/findings_stats.py`](registry/findings_stats.py).
 
@@ -150,7 +150,9 @@ The offline scanner has no dependencies and never sends data anywhere. Only `--l
 
 ## Skill catalog: compare skills for any technology
 
-SkillGuard ships an offline catalog of **5,881 unique public skills** from 29 repositories (official, vendor and community), measured and security-scanned. Pick any technology or field and get every matching skill side by side.
+SkillGuard ships an offline catalog of **5,882 unique public skills** from 29 repositories (official, vendor and community), measured and security-scanned. Pick any technology or field and get every matching skill side by side.
+
+**Browse it online: [abdullahayyad.github.io/skillguard/](https://abdullahayyad.github.io/skillguard/)** (no install). The site is rebuilt on every change to `main` and re-indexed from the source repositories every Monday, so new skills and the current scanner rules appear without a release.
 
 ```bash
 skillguard catalog show godot

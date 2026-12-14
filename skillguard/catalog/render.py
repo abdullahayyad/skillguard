@@ -330,6 +330,17 @@ def _method_note() -> str:
 
 # --------------------------------------------------------------------- site
 
+REPO_URL = "https://github.com/abdullahayyad/skillguard"
+
+
+def _site_footer(catalog: Catalog) -> str:
+    built = f"Data indexed {_e(catalog.generated)}. " if catalog.generated else ""
+    return (f'<footer class="sub">{built}Built with <a href="{REPO_URL}">SkillGuard</a>, an open-source scanner '
+            f'and catalog for agent skills. Compare skills on your own machine with '
+            f'<code>pip install skillguard-scanner</code> and <code>skillguard catalog show &lt;technology&gt;</code>.'
+            f'</footer>')
+
+
 def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit: int = 25) -> int:
     """Write index.html plus one comparison page per technology. Returns the page count."""
     out = Path(out_dir)
@@ -365,7 +376,7 @@ def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit
             f'<div class="card tile"><div class="v">{len(counts)}</div><div class="l">technologies covered</div></div>'
             f'<div class="card tile"><div class="v">{blocked:,}</div><div class="l">blocked by the security scan</div></div></div>'
             f'<div class="controls" style="margin-top:28px"><input type="search" id="q" placeholder="Search a technology: '
-            f'godot, figma, excel, k8s…" autofocus></div>{"".join(sections)}{_method_note()}')
+            f'godot, figma, excel, k8s…" autofocus></div>{"".join(sections)}{_method_note()}{_site_footer(catalog)}')
     (out / "index.html").write_text(_page("SkillGuard skill catalog", body,
                                           "Find and compare agent skills for any technology."), encoding="utf-8")
     return pages + 1

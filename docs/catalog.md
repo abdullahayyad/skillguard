@@ -59,7 +59,9 @@ Every statement is generated from measurements. There are no hand-written opinio
 
 ## Current catalog
 
-Built 2026-12-13 from 29 repositories (2 official, 13 vendor, 14 community): 6,063 skills, 5,881 unique after folding 182 mirrored copies, 224 technologies with at least one skill. Security verdicts across unique skills: 87% pass, 7% review, 5% block.
+Built 2026-12-14 from 29 repositories (2 official, 13 vendor, 14 community): 6,064 skills, 5,882 unique after folding 182 mirrored copies, 224 technologies with at least one skill. Security verdicts across unique skills: 88.8% pass, 7.9% review, 3.3% block.
+
+The public site at [abdullahayyad.github.io/skillguard/](https://abdullahayyad.github.io/skillguard/) is built by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): on every push to `main` from the bundled catalog, and every Monday (or on a manual run) after re-cloning and re-indexing all sources.
 
 ## Limitations
 

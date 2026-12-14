@@ -1,0 +1,64 @@
+name: Catalog site
+
+# Publishes the skill catalog to GitHub Pages.
+# Pushes to main rebuild the site from the bundled catalog.
+# The weekly run and manual runs with "refresh" first clone every source
+# repository again and re-index it, so new skills and the current scanner
+# rules show up without a commit.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skillguard/**"
+      - "registry/sources.json"
+      - ".github/workflows/pages.yml"
+  schedule:
+    - cron: "17 3 * * 1"  # Mondays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Re-clone the source repositories and re-index before building"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SkillGuard
+        run: pip install .
+      - name: Refresh the catalog from the source repositories
+        if: github.event_name == 'schedule' || inputs.refresh
+        run: |
+          python registry/fetch_sources.py registry/sources.json "$RUNNER_TEMP/skill-repos"
+          skillguard catalog index registry/sources.json --repos "$RUNNER_TEMP/skill-repos" -o "$RUNNER_TEMP/catalog.json.gz"
+          echo "CATALOG=$RUNNER_TEMP/catalog.json.gz" >> "$GITHUB_ENV"
+      - name: Build the site
+        run: skillguard catalog ${CATALOG:+--catalog "$CATALOG"} site -o _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
