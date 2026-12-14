@@ -6,7 +6,7 @@
 
 Agent skills are folders of instructions and scripts that an AI agent (Claude, Codex, OpenClaw and others) loads and follows. Installing one is like installing software: it can read files, run commands and talk to the network. Recent studies found that roughly a quarter of public skills contain at least one vulnerability pattern, and hundreds of confirmed malicious skills have been published to public registries (see [References](#references)).
 
-SkillGuard answers three questions before you install a skill:
+SkillGuard answers these questions before you install a skill:
 
 | Question | Command |
 |---|---|
@@ -14,6 +14,7 @@ SkillGuard answers three questions before you install a skill:
 | Will it make my sessions more expensive? | `skillguard footprint <skills>` |
 | Will it fight with skills I already have? | `skillguard conflicts <skills>` |
 | Which skills exist for my technology, and which should I pick? | `skillguard catalog show <technology>` |
+| Has a skill changed since I approved it? | `skillguard lock <skills>`, then `skillguard diff` |
 
 Zero dependencies, fully offline, Python 3.10+.
 
@@ -165,6 +166,26 @@ pdf-helper                          35       76       4        1  light
 ```
 
 Estimates use ~4 characters per token, which is accurate enough for comparing skills.
+
+## Detect changes after approval (lock and diff)
+
+A skill can be safe when you install it and hostile after an update: new instructions, a new script, wider tool permissions. Record the version you approved, then check before each use or in CI:
+
+```bash
+skillguard lock ~/.claude/skills            # writes skillguard.lock.json
+skillguard diff                              # compare the skills on disk with the lock
+skillguard diff old-version/ new-version/    # compare two versions, with a line diff
+```
+
+```
+RISKY    pdf-helper
+    ! new script(s): scripts/setup.py
+    - SKILL.md instructions changed
+    added: scripts/setup.py
+    modified: SKILL.md
+```
+
+The lock stores a SHA-256 hash per file, the description, `allowed-tools`, the scan verdict and findings, and token counts; never the skill's text. A change is **risky** when it adds or edits a script, widens `allowed-tools`, worsens the scan verdict, adds a HIGH or CRITICAL finding, or brings in a skill that is not in the lock. `diff` exits with 1 on a risky change (`--strict`: on any change), so it can gate CI. The idea follows tool pinning in Invariant's mcp-scan and package lock files.
 
 ## Conflicts
 
