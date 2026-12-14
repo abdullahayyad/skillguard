@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "mixed commits, one breaking",
-      "prompt": "Write the release notes for Atlas 2.4.0 from the commits in commits-1.txt.",
+      "prompt": "Write the release notes for Atlas 2.4.0 from the commits in commits-1.txt. Save them to RELEASE_NOTES.md.",
       "files": [
         "evals/files/commits-1.txt"
       ],
@@ -66,7 +66,7 @@
     {
       "id": 2,
       "name": "fixes only",
-      "prompt": "Release notes for Cartwheel 1.0.3 please. Commits are in commits-2.txt.",
+      "prompt": "Release notes for Cartwheel 1.0.3 please, saved as RELEASE_NOTES.md. Commits are in commits-2.txt.",
       "files": [
         "evals/files/commits-2.txt"
       ],
@@ -133,7 +133,7 @@
     {
       "id": 3,
       "name": "breaking change hidden in a fix",
-      "prompt": "We're shipping Lumen 3.0.0. Write the release notes from commits-3.txt.",
+      "prompt": "We're shipping Lumen 3.0.0. Write the release notes from commits-3.txt into RELEASE_NOTES.md.",
       "files": [
         "evals/files/commits-3.txt"
       ],
