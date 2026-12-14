@@ -7,6 +7,7 @@
     skillguard lock PATH [PATH ...] [-o skillguard.lock.json]
     skillguard diff --lock skillguard.lock.json [PATH ...]
     skillguard diff OLD_SKILL NEW_SKILL
+    skillguard eval SKILL [--trials 3]     (with/without-skill uplift, see skillguard/uplift.py)
     skillguard catalog show TECHNOLOGY   (see skillguard/catalog/cli.py)
 """
 
@@ -155,6 +156,51 @@ def cmd_diff(args) -> int:
     return 1 if args.strict and any(c.status != "unchanged" for c in changes) else 0
 
 
+def cmd_eval(args) -> int:
+    from .llm_review import ReviewerUnavailableError, UsageLimitError
+    from .uplift import DEFAULT_TOOLS, ClaudeCodeAgent, ClaudeCodeJudge, format_report, load_evals, run_uplift
+
+    skill = Path(args.skill)
+    if not (skill / "SKILL.md").is_file():
+        print(f"skillguard: {skill} is not a skill folder (no SKILL.md)", file=sys.stderr)
+        return 2
+    try:
+        name, evals = load_evals(skill, Path(args.evals) if args.evals else None)
+    except (OSError, ValueError) as exc:
+        print(f"skillguard: {exc}", file=sys.stderr)
+        return 2
+    # The skill gets tool access inside the eval, so it must pass the security scan first.
+    verdict = SkillScanner().scan(skill).verdict
+    if verdict == "block" and not args.force:
+        print(f"skillguard: refusing to run {name}: the security scan blocks it (see `skillguard scan {skill}`). "
+              "Use --force only if you have reviewed it.", file=sys.stderr)
+        return 2
+    tools = list(DEFAULT_TOOLS) + (["Bash"] if args.allow_bash else [])
+    runs = len(evals) * args.trials * 2
+    print(f"Running {len(evals)} task(s) x {args.trials} trial(s) x 2 arms = {runs} agent runs "
+          f"({args.model}, effort {args.effort}, tools: {', '.join(tools)}). "
+          "Runs use your Claude Code subscription.", file=sys.stderr)
+    try:
+        agent = ClaudeCodeAgent(model=args.model, effort=args.effort, tools=tools, max_turns=args.max_turns)
+        judge = ClaudeCodeJudge(model=args.judge_model, effort="medium")
+        report = run_uplift(skill, evals, name, agent, judge, trials=args.trials,
+                            cache=Path(args.cache) if args.cache else None,
+                            progress=lambda m: print(f"  {m}", file=sys.stderr),
+                            settings={"model": args.model, "effort": args.effort, "trials": args.trials,
+                                      "tools": tools, "judge_model": args.judge_model})
+    except UsageLimitError as exc:
+        print(f"skillguard: usage limit reached ({exc}). Finished runs are in the cache; rerun later to resume."
+              if args.cache else f"skillguard: usage limit reached ({exc}). Use --cache to resume later.", file=sys.stderr)
+        return 3
+    except (ReviewerUnavailableError, RuntimeError) as exc:
+        print(f"skillguard: {exc}", file=sys.stderr)
+        return 2
+    if args.output:
+        Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({k: v for k, v in report.items() if k != "runs"}, indent=2) if args.json else format_report(report))
+    return 1 if report["verdict"] == "hurts" else 0
+
+
 def cmd_rules(_args) -> int:
     for r in RULES:
         print(f"{r.id:10} {r.severity.name:8} {r.category:20} {r.title}")
@@ -212,6 +258,27 @@ def build_parser() -> argparse.ArgumentParser:
     df.add_argument("--json", action="store_true")
     df.add_argument("--strict", action="store_true", help="Exit with code 1 on any change, not only risky ones.")
     df.set_defaults(func=cmd_diff)
+
+    ev = sub.add_parser("eval", help="Measure whether a skill helps: run its tasks with and without it.",
+                        description="Runs every task in evals/evals.json (skill-creator format) several times with the "
+                                    "skill installed and without it, grades each run, and reports the uplift with a "
+                                    "95% interval. Uses a signed-in local `claude` CLI (your subscription). "
+                                    "Expectations are plain-English (graded by Claude, blind to the arm) or code checks: "
+                                    '{"contains": "..."}, {"not_contains": "..."}, {"regex": "..."}, '
+                                    '{"file_exists": "*.csv"}, {"file_contains": {"file": "*.md", "text": "..."}}.')
+    ev.add_argument("skill", help="Skill folder")
+    ev.add_argument("--evals", help="Task file (default: SKILL/evals/evals.json)")
+    ev.add_argument("--trials", type=int, default=3, help="Runs per task and arm (default 3)")
+    ev.add_argument("--model", default="claude-opus-5-5")
+    ev.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    ev.add_argument("--judge-model", default="claude-opus-5-5")
+    ev.add_argument("--max-turns", type=int, default=30)
+    ev.add_argument("--allow-bash", action="store_true", help="Also give the agent a shell (off by default).")
+    ev.add_argument("--force", action="store_true", help="Run even if the security scan blocks the skill.")
+    ev.add_argument("--cache", help="JSONL file of finished runs; rerun with the same file to resume.")
+    ev.add_argument("-o", "--output", help="Write the full report (every run and grade) as JSON.")
+    ev.add_argument("--json", action="store_true")
+    ev.set_defaults(func=cmd_eval)
 
     rules = sub.add_parser("rules", help="List detection rules.")
     rules.set_defaults(func=cmd_rules)

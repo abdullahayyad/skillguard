@@ -1,0 +1,6 @@
+feat: dark mode for the dashboard (#1201)
+feat: keyboard shortcuts for search (#1202)
+fix: BREAKING change the config file name from app.yml to config.yml (#1203)
+fix: avatar upload on Safari (#1204)
+feat: experimental plugin API
+chore(deps): bump react to 19.2 (#1205)

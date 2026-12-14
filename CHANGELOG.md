@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* `skillguard eval SKILL`: measure whether a skill helps. Runs the tasks in `evals/evals.json` (skill-creator format) with and without the skill through a signed-in `claude` CLI, grades each run with code checks or a blind Claude grader, and reports the uplift with a paired bootstrap 95% interval, the skill's load rate, and token and time cost per arm. Refuses skills the scan blocks; file tools only unless `--allow-bash`; `--cache` resumes after usage limits.
+* Example skill with tasks: `examples/release-notes`.
+
 ## 0.5.0 (2026-12-14)
 
 * `skillguard lock` and `skillguard diff`: record a snapshot of approved skills (file hashes, description, `allowed-tools`, scan result, token counts) and flag later changes. Risky changes (new or edited scripts, wider tools, a worse verdict, new HIGH findings, unknown skills) exit with code 1. `diff OLD NEW` compares two versions with a line diff.

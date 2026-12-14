@@ -187,6 +187,33 @@ RISKY    pdf-helper
 
 The lock stores a SHA-256 hash per file, the description, `allowed-tools`, the scan verdict and findings, and token counts; never the skill's text. A change is **risky** when it adds or edits a script, widens `allowed-tools`, worsens the scan verdict, adds a HIGH or CRITICAL finding, or brings in a skill that is not in the lock. `diff` exits with 1 on a risky change (`--strict`: on any change), so it can gate CI. The idea follows tool pinning in Invariant's mcp-scan and package lock files.
 
+## Does the skill actually help? (uplift eval)
+
+Passing the security scan says a skill is safe, not that it is useful. `skillguard eval` runs the skill's own tasks with and without it and compares the results, like an A/B test:
+
+```bash
+skillguard eval examples/release-notes --trials 3 --cache runs.jsonl -o report.json
+```
+
+```
+Skill uplift: release-notes  (3 tasks, 3 runs per arm)
+
+  verdict          HELPS | HURTS | NO CLEAR EFFECT
+  uplift           +N points  (95% CI +L to +H)
+  pass rate        with A%   without B%
+  skill loaded     T% of runs with the skill
+  tokens per run   with X   without Y
+  seconds per run  with S   without R
+```
+
+*(Output format. Measured results for the example skill are in [benchmarks/README.md](benchmarks/README.md) once run.)*
+
+* **Tasks** live in `evals/evals.json`, the format used by Anthropic's skill-creator, so existing evals work unchanged. Expectations are plain English (graded by a separate Claude call that is not told which arm it is grading) or code checks: `{"contains": ...}`, `{"not_contains": ...}`, `{"regex": ...}`, `{"file_exists": "*.csv"}`, `{"file_contains": {"file": "*.md", "text": ...}}`.
+* **Both arms are identical** except for the skill: same model, effort, tools and input files, each run in a fresh empty folder, with your own skills, settings and MCP servers left out (`--setting-sources project`, `--strict-mcp-config`).
+* **Statistics:** pass rate per arm, uplift with a paired bootstrap 95% interval over tasks, the share of runs where the skill was actually loaded, and the token and time cost of each arm. The verdict is `helps` or `hurts` only when the interval excludes zero.
+* **Safety:** the skill is untrusted code with tool access, so `eval` refuses skills that the scan blocks (`--force` overrides), gives the agent file tools only (`--allow-bash` adds a shell), and never loads web or MCP tools.
+* **Cost:** runs go through a signed-in `claude` CLI and count against your Claude subscription. `--cache` saves each finished run, so a run stopped by a usage limit resumes where it stopped.
+
 ## Conflicts
 
 Skills whose descriptions overlap compete for the same requests, which makes triggering unpredictable. `skillguard conflicts` reports pairs above a similarity threshold (default 0.3) and any duplicate names:
