@@ -32,7 +32,7 @@ skillguard rules
 Example output:
 
 ```
-SkillGuard 0.5.0  |  weather-now
+SkillGuard 0.6.0  |  weather-now
 Files scanned: 2   Findings: 14   Trust score: 0/100   Verdict: BLOCK
 
 [CRITICAL] SG-SC-001 Remote script piped to a shell  (SKILL.md:9)
