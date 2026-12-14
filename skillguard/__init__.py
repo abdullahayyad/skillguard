@@ -1,3 +1,3 @@
 """SkillGuard: a static security scanner for AI agent skills."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
