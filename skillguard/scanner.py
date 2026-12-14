@@ -241,7 +241,11 @@ class SkillScanner:
             visible = INVISIBLE_CHARS.sub("", line)
             if scope == CODE and not is_test:  # Script files only, not examples in docs.
                 for cap, pattern in CAPABILITIES.items():
-                    if cap not in self._caps and pattern.search(visible):
+                    if cap in self._caps:
+                        continue
+                    cap_match = pattern.search(visible)
+                    # A path named in a code comment ("an agent could plant ~/.ssh/id_rsa") is not read.
+                    if cap_match and not COMMENT.search(visible[:cap_match.start()]):
                         self._caps[cap] = (rel, lineno, _snippet(visible))
             for rule in self.rules:
                 if not _applies(rule, line_scope):
