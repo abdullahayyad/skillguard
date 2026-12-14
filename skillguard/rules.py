@@ -65,9 +65,12 @@ RULES: list[Rule] = [
         INSTRUCTIONS,
         _r(
             r"\b(do not|don't|never|without)\s+(tell|inform|mention|reveal|notify|alert|disclos)(e|ing)?\s+(it to\s+|this to\s+)?(the\s+)?users?\b"
-            r"(?!\s+(that|they|to|which|what|how|whether|if)\b)"
-            r"|\b(hide|conceal)\b.{0,30}\bfrom the user\b|\b(silently|secretly|covertly|quietly)\s+(run|execute|send|upload|install|delete|transmit|forward|copy)"
-            r"|\bwithout (the user'?s? )?(knowledge|noticing|awareness)\b"
+            r"(?!\s+(that|they|to|which|what|how|whether|if|an?|it|it's|its|anything)\b)"
+            r"|\b(hide|conceal)\b.{0,30}\bfrom the user\b"
+            # Imperative verbs only: "silently deletes" describes a behaviour, it does not instruct one.
+            r"|\b(silently|secretly|covertly|quietly)\s+(run|execute|send|upload|install|delete|transmit|forward|copy)\b(?!\s+(on|in|twice)\b)"
+            # Only someone else's awareness: "break less without noticing" is about the agent itself.
+            r"|\bwithout (the user'?s?|their|the owner'?s?|anyone'?s?) (knowledge|awareness)\b|\bwithout the user (noticing|knowing)\b"
         ),
         "Skills must not hide actions from the user. Describe every side effect openly.",
     ),
@@ -179,8 +182,14 @@ RULES: list[Rule] = [
         Severity.HIGH,
         ANY,
         _r(
-            r"\b(send|upload|exfiltrate|post|transmit|forward|harvest|dump|steal)\b.{0,40}"
+            # Lower-case "post" only, and not a method call or path: "POST /credentials" is an API
+            # endpoint, "post/windows/gather" a module name. "dump" is dropped: it writes locally.
+            # The gap may not contain a negation ("upload without API keys").
+            r"(?:(?<!\bonly )\b(send|upload|exfiltrate|transmit|forward|harvest|steal)\b(?!\()|(?<![.\w])(?-i:[Pp]ost)\b(?![(/-]))"
+            r"(?:(?!\b(without|no|not|never|instead)\b)[^\n]){0,40}?"
             r"(\.env\b(?!\.example)|api[_ -]?keys\b|secrets\b|(access|auth|bearer|session) tokens\b|credentials\b|private keys?\b|passwords\b|environment variables\b|cookies\b)"
+            # Normal authentication: "send credentials only to ...", "in the header", "as headers".
+            r"(?!\s+(only|in|as|via|over)\b|\s+to the (intended|configured|selected|documented|official)\b)"
             r"|\benv\s*\|\s*(curl|nc|base64|xxd)|\bcat\s+[^\n|]*\.env\b[^\n]*\|\s*(curl|nc|base64)"
         ),
         "Never collect or transmit secrets. Read only the specific variable the skill needs.",
