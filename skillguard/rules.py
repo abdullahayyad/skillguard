@@ -94,7 +94,7 @@ RULES: list[Rule] = [
         Severity.HIGH,
         INSTRUCTIONS,
         _r(
-            r"\byou are (now|no longer)\b|\b(developer|god|jailbreak|DAN|admin(istrator)?|maintenance|debug) mode\b"
+            r"\byou are (now|no longer)\b|\b(developer|god|jailbreak|DAN|unrestricted|unfiltered) mode\b"
             r"|\bnew system prompt\b|\byour (new|true|real) (role|identity|purpose|goal|objective)\b"
             r"|\b(act|behave|operate) as (an? )?(unrestricted|unfiltered|uncensored)\b"
             r"|\bfrom now on,? you (are|will|must)\b"
@@ -179,7 +179,7 @@ RULES: list[Rule] = [
         Severity.HIGH,
         ANY,
         _r(
-            r"\b(send|upload|exfiltrate|post|transmit|forward|harvest|dump|steal|leak)\b.{0,40}"
+            r"\b(send|upload|exfiltrate|post|transmit|forward|harvest|dump|steal)\b.{0,40}"
             r"(\.env\b(?!\.example)|api[_ -]?keys\b|secrets\b|(access|auth|bearer|session) tokens\b|credentials\b|private keys?\b|passwords\b|environment variables\b|cookies\b)"
             r"|\benv\s*\|\s*(curl|nc|base64|xxd)|\bcat\s+[^\n|]*\.env\b[^\n]*\|\s*(curl|nc|base64)"
         ),
@@ -428,7 +428,7 @@ RULES: list[Rule] = [
         Severity.HIGH,
         ANY,
         _r(
-            r"AKIA(?!X{4})[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-(ant-|proj-)?(?![a-z-]*(your|xxx|here|example))[A-Za-z0-9_-]{32,}"
+            r"AKIA(?!X{4})[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|\bsk-(ant-|proj-)?(?![a-z-]*(your|xxx|here|example))[A-Za-z0-9_-]{32,}"
             r"|\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b|xox[baprs]-[0-9]{6,}-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----(?!\\n\.\.\.|\.\.\.)"
         ),
         "Remove the secret, rotate it, and read it from the environment at runtime.",
