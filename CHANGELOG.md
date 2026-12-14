@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Fewer false alarms on public skills: `SG-PI-004` no longer flags "debug", "maintenance" or "admin" mode, `SG-EX-002` no longer treats "leak" as an exfiltration verb, and `SG-SE-001` requires `sk-` keys to start at a word boundary. Blocked skills in the public catalog fell from 310 to 271 of 5,881; MalSkillBench dev recall unchanged (48.1%), dev false-positive rate 5.9% to 5.3%.
+
 ## 0.4.0 (2026-12-13)
 
 * `scan --llm-policy strict|balanced|low-noise`: how AI verdicts combine with static findings, calibrated on the MalSkillBench dev split. `balanced` reaches 98.4% recall at 5.0% false-positive rate on held-out prompt-injection samples. `strict` (AI only adds findings) stays the default.
