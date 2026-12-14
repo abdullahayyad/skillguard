@@ -16,6 +16,7 @@ SkillGuard answers these questions before you install a skill:
 | Which skills exist for my technology, and which should I pick? | `skillguard catalog show <technology>` |
 | Has a skill changed since I approved it? | `skillguard lock <skills>`, then `skillguard diff` |
 | Does it actually make the agent better? | `skillguard eval <skill>` |
+| Can CI check every skill on each pull request? | [`uses: abdullahayyad/skillguard@v0.8.0`](#github-action) |
 
 The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
 
@@ -265,9 +266,37 @@ Skills whose descriptions overlap compete for the same requests, which makes tri
 0.64  csv-analyzer  <->  spreadsheet-tools   shared: analyze, charts, compute, csv, data, spreadsheet, statistics, tabular
 ```
 
-## CI integration
+## GitHub Action
 
-`.github/workflows/skillguard.yml` scans every skill in a repository on each pull request and uploads SARIF results to GitHub code scanning.
+Scan every skill in a repository on each pull request:
+
+```yaml
+# .github/workflows/skills.yml
+name: Skill scan
+on: [pull_request, push]
+permissions:
+  contents: read
+  security-events: write   # for code scanning upload
+jobs:
+  skillguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: abdullahayyad/skillguard@v0.8.0
+        with:
+          path: .              # finds SKILL.md folders at any depth (.claude/skills, plugins/*/skills, ...)
+          fail-on: high        # info | low | medium | high | critical | never
+          # lock: skillguard.lock.json   # also fail on risky changes to approved skills
+```
+
+The action:
+
+* writes a summary table to the job page: verdict, trust score and token cost per skill, then the findings worth a look;
+* uploads SARIF to GitHub code scanning, so findings appear inline on the pull request (`sarif: "false"` turns this off);
+* with `lock`, runs `skillguard diff` and fails when an approved skill gains a script, wider tool permissions or a worse verdict;
+* exposes `skills`, `blocked` and `review` counts as outputs for later steps.
+
+It runs the static scanner only: no network calls, no API keys, about 10 seconds. The same summary is available locally with `skillguard scan . --format markdown`.
 
 ## Limitations
 

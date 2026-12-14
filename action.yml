@@ -1,0 +1,92 @@
+name: SkillGuard skill scan
+description: Scan AI agent skills (SKILL.md folders) for prompt injection, data exfiltration and supply-chain risks, and catch skills that changed after approval.
+author: Abdullah Ayyad
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Skill folder, or any folder (such as the repository root) that holds skills at any depth.
+    default: "."
+  fail-on:
+    description: Fail the job when a finding is at or above this severity (info, low, medium, high, critical), or "never".
+    default: high
+  sarif:
+    description: "Upload results to GitHub code scanning (\"true\" or \"false\"). Needs the security-events write permission."
+    default: "true"
+  lock:
+    description: Optional lock file written by `skillguard lock`. When set, the job also fails on risky changes to locked skills.
+    default: ""
+  python-version:
+    description: Python version used to run SkillGuard.
+    default: "3.12"
+
+outputs:
+  skills:
+    description: Number of skills scanned.
+    value: ${{ steps.scan.outputs.skills }}
+  blocked:
+    description: Number of skills with a block verdict.
+    value: ${{ steps.scan.outputs.blocked }}
+  review:
+    description: Number of skills with a review verdict.
+    value: ${{ steps.scan.outputs.review }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install SkillGuard
+      shell: bash
+      # Installs the SkillGuard code at the ref this action was pinned to.
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
+    - name: Scan skills
+      id: scan
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+      run: |
+        # Exit code 1 only means "findings at or above high"; the threshold is applied in the last step.
+        # Any other non-zero code is a real error and stops the job.
+        report() { skillguard scan "$SCAN_PATH" --format "$1" || [ $? -eq 1 ]; }
+        report markdown >> "$GITHUB_STEP_SUMMARY"
+        report sarif > "$RUNNER_TEMP/skillguard.sarif"
+        report json > "$RUNNER_TEMP/skillguard.json"
+        python - "$RUNNER_TEMP/skillguard.json" >> "$GITHUB_OUTPUT" <<'PY'
+        import json, sys
+        data = json.load(open(sys.argv[1]))
+        reports = data if isinstance(data, list) else [data]
+        print(f"skills={len(reports)}")
+        for verdict in ("block", "review"):
+            name = "blocked" if verdict == "block" else verdict
+            print(f"{name}={sum(r['verdict'] == verdict for r in reports)}")
+        PY
+    - name: Upload to code scanning
+      if: inputs.sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      # Code scanning needs GitHub Advanced Security on private repositories.
+      continue-on-error: true
+      with:
+        sarif_file: ${{ runner.temp }}/skillguard.sarif
+        category: skillguard
+    - name: Check locked skills for changes
+      if: inputs.lock != ''
+      shell: bash
+      env:
+        LOCK: ${{ inputs.lock }}
+        SCAN_PATH: ${{ inputs.path }}
+      run: skillguard diff --lock "$LOCK" "$SCAN_PATH"
+    - name: Apply the fail threshold
+      if: inputs.fail-on != 'never'
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        if ! skillguard scan "$SCAN_PATH" --min-severity "$FAIL_ON" --fail-on "$FAIL_ON" --no-color; then
+          echo "::error title=SkillGuard::A skill has a finding at or above '$FAIL_ON'. See the job summary."
+          exit 1
+        fi

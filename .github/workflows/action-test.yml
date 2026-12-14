@@ -1,0 +1,44 @@
+name: Action self-test
+
+on:
+  pull_request:
+    paths: ["action.yml", "skillguard/**", ".github/workflows/action-test.yml"]
+  push:
+    branches: [main]
+    paths: ["action.yml", "skillguard/**", ".github/workflows/action-test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The examples hold two intentionally malicious skills: the action must find them.
+  finds-malicious-skills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: skillguard
+        uses: ./
+        with:
+          path: examples
+          fail-on: never
+          sarif: "false"
+      - name: Check outputs
+        env:
+          SKILLS: ${{ steps.skillguard.outputs.skills }}
+          BLOCKED: ${{ steps.skillguard.outputs.blocked }}
+        run: |
+          echo "skills=$SKILLS blocked=$BLOCKED"
+          test "$SKILLS" -ge 6
+          test "$BLOCKED" -ge 2
+
+  # A clean skill must pass with the default threshold.
+  passes-clean-skill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: skillguard
+        uses: ./
+        with:
+          path: examples/csv-analyzer
+          sarif: "false"
+      - run: test "${{ steps.skillguard.outputs.blocked }}" = "0"
