@@ -4,6 +4,9 @@
     skillguard footprint PATH [PATH ...]
     skillguard conflicts PATH [PATH ...] [--threshold 0.3]
     skillguard rules
+    skillguard lock PATH [PATH ...] [-o skillguard.lock.json]
+    skillguard diff --lock skillguard.lock.json [PATH ...]
+    skillguard diff OLD_SKILL NEW_SKILL
     skillguard catalog show TECHNOLOGY   (see skillguard/catalog/cli.py)
 """
 
@@ -109,6 +112,49 @@ def cmd_conflicts(args) -> int:
     return 1 if conflicts and args.strict else 0
 
 
+def cmd_lock(args) -> int:
+    from .lock import write_lock
+
+    skills = [p for p in _expand(args.paths) if p.is_dir()]
+    if not skills:
+        print("skillguard: no skill folders found", file=sys.stderr)
+        return 2
+    lock_path = Path(args.output)
+    data = write_lock(skills, lock_path, update=args.update)
+    blocked = [k for k, v in data["skills"].items() if v["scan"]["verdict"] == "block"]
+    print(f"Locked {len(skills)} skill(s) in {lock_path} ({len(data['skills'])} total).")
+    if blocked:
+        print(f"Warning: {len(blocked)} locked skill(s) are blocked by the scan: {', '.join(blocked)}")
+    return 0
+
+
+def cmd_diff(args) -> int:
+    from .lock import DEFAULT_LOCK, diff_against_lock, diff_dirs, format_changes
+
+    try:
+        if args.lock or not args.paths:
+            lock_path = Path(args.lock or DEFAULT_LOCK)
+            if not lock_path.exists():
+                print(f"skillguard: lock file {lock_path} not found (create it with `skillguard lock`)", file=sys.stderr)
+                return 2
+            changes = diff_against_lock(lock_path, _expand(args.paths) if args.paths else None)
+        elif len(args.paths) == 2 and all(Path(p).is_dir() for p in args.paths):
+            changes = [diff_dirs(Path(args.paths[0]), Path(args.paths[1]))]
+        else:
+            print("skillguard: give --lock FILE, or exactly two skill folders (old, new)", file=sys.stderr)
+            return 2
+    except ValueError as exc:
+        print(f"skillguard: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps([c.to_dict() for c in changes], indent=2))
+    else:
+        print(format_changes(changes))
+    if any(c.risky for c in changes):
+        return 1
+    return 1 if args.strict and any(c.status != "unchanged" for c in changes) else 0
+
+
 def cmd_rules(_args) -> int:
     for r in RULES:
         print(f"{r.id:10} {r.severity.name:8} {r.category:20} {r.title}")
@@ -153,6 +199,19 @@ def build_parser() -> argparse.ArgumentParser:
     cf.add_argument("--json", action="store_true")
     cf.add_argument("--strict", action="store_true", help="Exit with code 1 when conflicts exist.")
     cf.set_defaults(func=cmd_conflicts)
+
+    lk = sub.add_parser("lock", help="Record a snapshot of approved skills (file hashes, permissions, scan result).")
+    lk.add_argument("paths", nargs="+")
+    lk.add_argument("-o", "--output", default="skillguard.lock.json")
+    lk.add_argument("--update", action="store_true", help="Add or refresh these skills, keep the others in the lock.")
+    lk.set_defaults(func=cmd_lock)
+
+    df = sub.add_parser("diff", help="Show what changed in skills since they were locked, or between two versions.")
+    df.add_argument("paths", nargs="*", help="Skills to check against the lock, or OLD NEW skill folders.")
+    df.add_argument("--lock", help="Lock file (default: skillguard.lock.json when no two folders are given).")
+    df.add_argument("--json", action="store_true")
+    df.add_argument("--strict", action="store_true", help="Exit with code 1 on any change, not only risky ones.")
+    df.set_defaults(func=cmd_diff)
 
     rules = sub.add_parser("rules", help="List detection rules.")
     rules.set_defaults(func=cmd_rules)
