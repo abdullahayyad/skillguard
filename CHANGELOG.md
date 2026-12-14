@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-14)
 
 * `skillguard eval SKILL`: measure whether a skill helps (first measurement: +62 points on the example skill). Runs the tasks in `evals/evals.json` (skill-creator format) with and without the skill through a signed-in `claude` CLI, grades each run with code checks or a blind Claude grader, and reports the uplift with a paired bootstrap 95% interval, the skill's load rate, and token and time cost per arm. Refuses skills the scan blocks; file tools only unless `--allow-bash`; `--cache` resumes after usage limits.
 * Example skill with tasks: `examples/release-notes`.
