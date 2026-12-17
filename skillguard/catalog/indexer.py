@@ -18,7 +18,7 @@ import subprocess
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from ..insights import token_footprint
+from ..insights import estimate_tokens, token_footprint
 from ..models import Severity
 from ..scanner import SKIP_DIRS, SkillScanner
 from .classify import classify
@@ -158,7 +158,9 @@ def index_skill(skill_dir: Path, repo_dir: Path, source: dict, scanner: SkillSca
         domain=domain,
         secondary_domain=secondary,
         technologies=technologies,
-        tokens=TokenCost(footprint.metadata_tokens, footprint.body_tokens, footprint.reference_tokens, footprint.script_count),
+        # The listing cost is measured from the fully parsed name and description: the scanner's
+        # simple frontmatter reader misses folded (>) and literal (|) descriptions.
+        tokens=TokenCost(estimate_tokens(f"{name}: {description}"), footprint.body_tokens, footprint.reference_tokens, footprint.script_count),
         security=Security(report.score, report.verdict, counts, [f"{rid} {title}" for _, rid, title in worst[:5]]),
         allowed_tools=allowed_tools,
         has_trigger_phrase=bool(TRIGGER_PHRASE.search(description)),

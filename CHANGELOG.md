@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Catalog website for beginners: a "Start here" guide, overview charts on the home page (skills per field, security results, token cost), a "Token costs" page (cost per field, heaviest skills, measured with/without-skill runs), an in-browser compare tool for up to four skills with a per-turn token budget and conflict check, and a plain-language summary plus compare checkboxes on every technology page.
+* Listing tokens are now measured from the fully parsed skill description. Folded (`>`) and literal (`|`) YAML descriptions were counted as a few tokens, which under-counted 570 catalog entries; the bundled catalog is corrected.
+
 ## 0.8.0 (2026-12-17)
 
 * GitHub Action (`action.yml`): `uses: abdullahayyad/skillguard@<tag>` scans every skill in a repository, writes a summary table to the job page, uploads SARIF to code scanning, optionally fails on risky changes to locked skills (`lock`), and sets `skills`, `blocked` and `review` outputs. Self-tested in `.github/workflows/action-test.yml`.
