@@ -294,3 +294,32 @@ def test_uplift_cell_renders_measured_and_missing():
     assert "Not measured" in _uplift_cell(None)
     cell = _uplift_cell({**UPLIFT, "verdict": "helps", "uplift": 0.62})
     assert ">+62<" in cell and "font-weight:600" in cell and "96%" in cell
+
+
+def test_site_beginner_pages(catalog, tmp_path):
+    site = tmp_path / "site"
+    build_site(catalog, site)
+    for name in ("guide.html", "tokens.html", "compare.html", "skills.json"):
+        assert (site / name).exists(), name
+    index = (site / "index.html").read_text(encoding="utf-8")
+    assert 'href="guide.html"' in index and "Skills per field" in index and "Security scan results" in index
+    tech = (site / "tech/godot.html").read_text(encoding="utf-8")
+    assert '<nav class="nav">' in tech and 'class="pick"' in tech and "In short" in tech
+    data = json.loads((site / "skills.json").read_text(encoding="utf-8"))
+    assert len(data["rows"]) == len(catalog.canonical)
+    assert all(len(r) == len(data["fields"]) for r in data["rows"])
+    # The standalone comparison page has no site navigation or compare checkboxes.
+    page = to_html(compare(catalog, "godot"), catalog)
+    assert '<nav class="nav">' not in page and 'class="pick"' not in page
+
+
+def test_listing_tokens_use_folded_description(tmp_path):
+    from skillguard.catalog.indexer import index_skill
+    from skillguard.scanner import SkillScanner
+
+    skill = tmp_path / "repo" / "folded"
+    skill.mkdir(parents=True)
+    description = "Handles quarterly tax filings and payroll reports for small businesses. " * 4
+    (skill / "SKILL.md").write_text(f"---\nname: folded\ndescription: >\n  {description}\n---\n# Body\n", encoding="utf-8")
+    entry = index_skill(skill, tmp_path / "repo", {"repo": "o/r"}, SkillScanner(), "abc", "2026-01-01")
+    assert entry.tokens.metadata >= len(description) // 4
