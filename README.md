@@ -1,6 +1,6 @@
 # SkillGuard
 
-[![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions)
+[![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Catalog](https://img.shields.io/badge/catalog-5%2C882%20skills-2a7de1)](https://abdullahayyad.github.io/skillguard/)
 
 **Security scanner, uplift tester, token-cost estimator, conflict detector and per-technology catalog for AI agent skills (`SKILL.md`).**
 
@@ -20,7 +20,18 @@ SkillGuard answers these questions before you install a skill:
 
 The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
 
-**Results at a glance:** [scores, charts and measured uplift](https://abdullahayyad.github.io/skillguard/results.html). **How it was built and what was learned:** [the write-up](docs/write-up.md).
+**What makes it different:**
+
+* **Measured, not claimed.** Detection is scored on a held-out split of the MalSkillBench research dataset every release, and every rule change is checked against about 14,000 public skill folders for new false alarms. [Results page](https://abdullahayyad.github.io/skillguard/results.html).
+* **Safety and value in one tool.** Besides security, it measures whether a skill actually improves the agent's results (with/without runs and a blind judge) and what it costs in tokens.
+* **Works offline, with an optional AI second opinion.** The static scanner has no dependencies; the AI reviewer raises prompt-injection recall from 50% to 98% and can run on a Claude subscription.
+* **Fits existing workflows:** CLI, SARIF for code scanning, a [GitHub Action](#github-action), a lock file for updates, and an [agent skill](#use-it-as-an-agent-skill) so Claude checks skills before installing them.
+
+| Compare skills for any technology | See how well the scanner works |
+|---|---|
+| [![Technology page in the catalog](docs/img/tech.png)](https://abdullahayyad.github.io/skillguard/tech/godot.html) | [![Results page](docs/img/results.png)](https://abdullahayyad.github.io/skillguard/results.html) |
+
+How it was built and what was learned: [the write-up](docs/write-up.md).
 
 ## What's new
 
@@ -269,6 +280,17 @@ Skills whose descriptions overlap compete for the same requests, which makes tri
 ```
 0.64  csv-analyzer  <->  spreadsheet-tools   shared: analyze, charts, compute, csv, data, spreadsheet, statistics, tabular
 ```
+
+## Use it as an agent skill
+
+[`skills/skillguard`](skills/skillguard/SKILL.md) is a skill that teaches Claude (or any agent that reads `SKILL.md`) to scan a skill before installing it, explain the verdict, offer the AI review for unknown authors, and lock approved skills. Copy the folder into `~/.claude/skills/` (personal) or `.claude/skills/` (project):
+
+```bash
+git clone --depth 1 https://github.com/abdullahayyad/skillguard /tmp/skillguard
+cp -r /tmp/skillguard/skills/skillguard ~/.claude/skills/
+```
+
+Then ask, for example, "Is this skill safe to install?" with a path or repository link.
 
 ## GitHub Action
 
