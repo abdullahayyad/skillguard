@@ -54,10 +54,55 @@ def _expand(paths: list[str]) -> list[Path]:
     return out
 
 
+# Where agents look for installed skills. Plugin folders are searched at any depth.
+INSTALLED_SKILL_DIRS = [
+    "~/.claude/skills", ".claude/skills", "~/.claude/plugins",  # Claude Code
+    "~/.codex/skills", "~/.agents/skills", ".agents/skills",  # Codex and the shared agents folder
+]
+
+
+def _installed_dirs() -> list[Path]:
+    """Existing skill folders of installed agents, user-wide and in the current project."""
+    seen, out = set(), []
+    for raw in INSTALLED_SKILL_DIRS:
+        path = Path(raw).expanduser()
+        if path.is_dir() and path.resolve() not in seen:
+            seen.add(path.resolve())
+            out.append(path)
+    return out
+
+
+def _skill_paths(args) -> list[Path] | None:
+    """Paths given on the command line plus, with --installed, every installed skill. None when there are none."""
+    paths = list(args.paths)
+    if getattr(args, "installed", False):
+        dirs = _installed_dirs()
+        print(f"skillguard: installed skill folders: {', '.join(map(str, dirs)) or 'none found'}", file=sys.stderr)
+        paths += [str(d) for d in dirs]
+    if not paths:
+        print("skillguard: give one or more skill paths, or --installed", file=sys.stderr)
+        return None
+    return _expand(paths)
+
+
 def cmd_scan(args) -> int:
     scanner = SkillScanner(min_severity=Severity.parse(args.min_severity))
-    skills = _expand(args.paths)
+    skills = _skill_paths(args)
+    if skills is None:
+        return 2
     reports = [scanner.scan(p) for p in skills]
+    if args.deps:
+        from .deps import DepsUnavailableError, check
+
+        advisories: dict[str, dict] = {}
+        floor = Severity.parse(args.min_severity)
+        try:
+            for path, report in zip(skills, reports):
+                report.findings.extend(f for f in check(path, advisories) if f.severity >= floor)
+                report.findings.sort(key=lambda f: (-f.severity, f.file, f.line, f.rule_id))
+        except DepsUnavailableError as exc:
+            print(f"skillguard: dependency check skipped: {exc}", file=sys.stderr)
+            return 2
     footprints = [token_footprint(p) if p.is_dir() else None for p in skills]
     reviews = [None] * len(skills)
 
@@ -107,7 +152,10 @@ def cmd_scan(args) -> int:
 
 
 def cmd_footprint(args) -> int:
-    rows = [token_footprint(p).to_dict() for p in _expand(args.paths)]
+    skills = _skill_paths(args)
+    if skills is None:
+        return 2
+    rows = [token_footprint(p).to_dict() for p in skills]
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0
@@ -119,7 +167,10 @@ def cmd_footprint(args) -> int:
 
 
 def cmd_conflicts(args) -> int:
-    conflicts = find_conflicts(_expand(args.paths), threshold=args.threshold)
+    skills = _skill_paths(args)
+    if skills is None:
+        return 2
+    conflicts = find_conflicts(skills, threshold=args.threshold)
     if args.json:
         print(json.dumps([c.to_dict() for c in conflicts], indent=2))
     elif not conflicts:
@@ -230,7 +281,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     scan = sub.add_parser("scan", help="Scan one or more skill folders for security issues.")
-    scan.add_argument("paths", nargs="+")
+    scan.add_argument("paths", nargs="*")
+    scan.add_argument("--installed", action="store_true",
+                      help="Also scan every installed skill: ~/.claude/skills, .claude/skills, ~/.claude/plugins, "
+                           "~/.codex/skills, ~/.agents/skills and .agents/skills.")
+    scan.add_argument("--deps", action="store_true",
+                      help="Look up versioned dependencies (pip, npm) in the OSV.dev vulnerability database. "
+                           "Needs network; sends only package names and versions.")
     scan.add_argument("--format", choices=["text", "json", "sarif", "markdown"], default="text")
     scan.add_argument("--min-severity", default="low", choices=[s.name.lower() for s in Severity])
     scan.add_argument("--fail-on", default="high", choices=[s.name.lower() for s in Severity],
@@ -252,12 +309,14 @@ def build_parser() -> argparse.ArgumentParser:
     scan.set_defaults(func=cmd_scan)
 
     fp = sub.add_parser("footprint", help="Estimate the context-token cost of skills.")
-    fp.add_argument("paths", nargs="+")
+    fp.add_argument("paths", nargs="*")
+    fp.add_argument("--installed", action="store_true", help="Also include every installed skill (see scan --help).")
     fp.add_argument("--json", action="store_true")
     fp.set_defaults(func=cmd_footprint)
 
     cf = sub.add_parser("conflicts", help="Find skills whose descriptions compete for the same requests.")
-    cf.add_argument("paths", nargs="+")
+    cf.add_argument("paths", nargs="*")
+    cf.add_argument("--installed", action="store_true", help="Also include every installed skill (see scan --help).")
     cf.add_argument("--threshold", type=float, default=0.3)
     cf.add_argument("--json", action="store_true")
     cf.add_argument("--strict", action="store_true", help="Exit with code 1 when conflicts exist.")
