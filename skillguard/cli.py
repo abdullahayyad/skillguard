@@ -1,6 +1,6 @@
 """Command-line interface.
 
-    skillguard scan PATH [PATH ...] [--format text|json|sarif] [--fail-on high]
+    skillguard scan PATH [PATH ...] [--format text|json|sarif|markdown] [--fail-on high]
     skillguard footprint PATH [PATH ...]
     skillguard conflicts PATH [PATH ...] [--threshold 0.3]
     skillguard rules
@@ -21,19 +21,34 @@ from pathlib import Path
 from . import __version__
 from .insights import find_conflicts, token_footprint
 from .models import Severity
-from .report import to_json, to_sarif, to_text
+from .report import to_json, to_markdown, to_sarif, to_text
 from .rules import RULES
 from .scanner import SkillScanner
 from .catalog.cli import register as register_catalog
 
 
+_SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".tox"}
+
+
+def _find_skills(root: Path) -> list[Path]:
+    """Folders under root that hold a SKILL.md, without descending into a skill."""
+    found: list[Path] = []
+    for child in sorted(root.iterdir()):
+        if not child.is_dir() or child.is_symlink() or child.name in _SKIP_DIRS:
+            continue
+        if (child / "SKILL.md").exists():
+            found.append(child)
+        else:
+            found.extend(_find_skills(child))
+    return found
+
+
 def _expand(paths: list[str]) -> list[Path]:
-    """Accept skill folders directly, or a parent folder that holds many skills."""
+    """Accept skill folders directly, or any folder (such as a repository) that holds skills at any depth."""
     out: list[Path] = []
     for p in map(Path, paths):
         if p.is_dir() and not (p / "SKILL.md").exists():
-            children = sorted(c for c in p.iterdir() if (c / "SKILL.md").exists())
-            out.extend(children or [p])
+            out.extend(_find_skills(p) or [p])
         else:
             out.append(p)
     return out
@@ -67,6 +82,8 @@ def cmd_scan(args) -> int:
 
     if args.format == "sarif":
         print(to_sarif(reports))
+    elif args.format == "markdown":
+        print(to_markdown(reports, footprints), end="")
     elif args.format == "json":
         payload = [json.loads(to_json(r, fp)) for r, fp in zip(reports, footprints)]
         for item, review in zip(payload, reviews):
@@ -214,7 +231,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="Scan one or more skill folders for security issues.")
     scan.add_argument("paths", nargs="+")
-    scan.add_argument("--format", choices=["text", "json", "sarif"], default="text")
+    scan.add_argument("--format", choices=["text", "json", "sarif", "markdown"], default="text")
     scan.add_argument("--min-severity", default="low", choices=[s.name.lower() for s in Severity])
     scan.add_argument("--fail-on", default="high", choices=[s.name.lower() for s in Severity],
                       help="Exit with code 1 if any finding is at or above this severity.")
