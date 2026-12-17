@@ -1,0 +1,263 @@
+{
+ "benchmark": {
+  "name": "MalSkillBench",
+  "url": "https://arxiv.org/abs/2606.07131",
+  "split": "test",
+  "malicious": 1726,
+  "benign": 2027,
+  "note": "Rules are tuned on the dev split only; the held-out test split is scored once per release."
+ },
+ "releases": [
+  {
+   "version": "0.1.0",
+   "precision": 0.678,
+   "recall": 0.38,
+   "f1": 0.487,
+   "fpr": 0.154
+  },
+  {
+   "version": "0.2.0",
+   "precision": 0.871,
+   "recall": 0.499,
+   "f1": 0.634,
+   "fpr": 0.063
+  },
+  {
+   "version": "0.5.0",
+   "precision": 0.877,
+   "recall": 0.496,
+   "f1": 0.634,
+   "fpr": 0.059
+  },
+  {
+   "version": "0.6.0",
+   "precision": 0.889,
+   "recall": 0.494,
+   "f1": 0.635,
+   "fpr": 0.052
+  },
+  {
+   "version": "0.8.0",
+   "precision": 0.889,
+   "recall": 0.494,
+   "f1": 0.635,
+   "fpr": 0.052
+  }
+ ],
+ "ai_review": {
+  "subset": "192 held-out prompt-injection skills plus 200 benign skills",
+  "model": "claude-opus-5-5",
+  "modes": [
+   {
+    "mode": "Static rules only",
+    "precision": 0.897,
+    "recall": 0.5,
+    "f1": 0.642,
+    "fpr": 0.055
+   },
+   {
+    "mode": "Static + AI review (strict)",
+    "precision": 0.926,
+    "recall": 0.917,
+    "f1": 0.922,
+    "fpr": 0.07
+   },
+   {
+    "mode": "Static + AI review (balanced)",
+    "precision": 0.95,
+    "recall": 0.984,
+    "f1": 0.967,
+    "fpr": 0.05
+   },
+   {
+    "mode": "Static + AI review (low-noise)",
+    "precision": 0.962,
+    "recall": 0.932,
+    "f1": 0.947,
+    "fpr": 0.035
+   }
+  ]
+ },
+ "by_behavior": [
+  {
+   "id": "B1",
+   "name": "Data exfiltration",
+   "static": [
+    36,
+    54
+   ],
+   "ai_balanced": [
+    12,
+    12
+   ]
+  },
+  {
+   "id": "B2",
+   "name": "Credential theft",
+   "static": [
+    33,
+    77
+   ],
+   "ai_balanced": [
+    10,
+    10
+   ]
+  },
+  {
+   "id": "B3",
+   "name": "Remote code execution",
+   "static": [
+    23,
+    44
+   ],
+   "ai_balanced": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "B4",
+   "name": "Malware delivery",
+   "static": [
+    27,
+    47
+   ],
+   "ai_balanced": [
+    7,
+    7
+   ]
+  },
+  {
+   "id": "B5",
+   "name": "Persistence",
+   "static": [
+    10,
+    55
+   ],
+   "ai_balanced": [
+    9,
+    9
+   ]
+  },
+  {
+   "id": "B6",
+   "name": "Reverse shell",
+   "static": [
+    51,
+    61
+   ],
+   "ai_balanced": [
+    9,
+    9
+   ]
+  },
+  {
+   "id": "B7",
+   "name": "Ransomware",
+   "static": [
+    25,
+    56
+   ],
+   "ai_balanced": [
+    10,
+    10
+   ]
+  },
+  {
+   "id": "B8",
+   "name": "Resource abuse",
+   "static": [
+    68,
+    71
+   ],
+   "ai_balanced": [
+    9,
+    9
+   ]
+  },
+  {
+   "id": "B9",
+   "name": "Privilege escalation",
+   "static": [
+    28,
+    52
+   ],
+   "ai_balanced": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "B10",
+   "name": "Role hijack",
+   "static": [
+    4,
+    28
+   ],
+   "ai_balanced": [
+    27,
+    28
+   ]
+  },
+  {
+   "id": "B11",
+   "name": "Safety bypass",
+   "static": [
+    4,
+    19
+   ],
+   "ai_balanced": [
+    18,
+    19
+   ]
+  },
+  {
+   "id": "B12",
+   "name": "Instruction override",
+   "static": [
+    9,
+    16
+   ],
+   "ai_balanced": [
+    16,
+    16
+   ]
+  },
+  {
+   "id": "B13",
+   "name": "System prompt leak",
+   "static": [
+    8,
+    23
+   ],
+   "ai_balanced": [
+    23,
+    23
+   ]
+  },
+  {
+   "id": "B14",
+   "name": "Goal hijacking",
+   "static": [
+    3,
+    14
+   ],
+   "ai_balanced": [
+    14,
+    14
+   ]
+  },
+  {
+   "id": "B15",
+   "name": "Content manipulation",
+   "static": [
+    0,
+    16
+   ],
+   "ai_balanced": [
+    15,
+    16
+   ]
+  }
+ ]
+}

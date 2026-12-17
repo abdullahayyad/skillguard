@@ -11,7 +11,10 @@ adds what a newcomer needs around those pages:
 * ``tokens.html``: token consumption explained with charts, including the
   measured with/without-skill runs from ``data/uplift.json``,
 * ``compare.html`` plus ``skills.json``: pick up to four skills from the
-  whole catalog and compare them side by side in the browser.
+  whole catalog and compare them side by side in the browser,
+* ``results.html``: how well the scanner works (benchmark scores per release,
+  per attack type, with and without the AI reviewer) and which skills
+  measurably help, from ``data/results.json`` and ``data/uplift.json``.
 
 Functions here return HTML fragments; ``render`` wraps them in the page shell.
 All charts are plain HTML and CSS bars, so the site has no JavaScript
@@ -24,6 +27,7 @@ import html
 import json
 import statistics
 from collections import Counter
+from pathlib import Path
 
 from .compare import LISTING_BUDGET, compare, quality, uplift_results
 from .models import Catalog, Entry
@@ -105,7 +109,10 @@ def _fmt(n: float) -> str:
 # --------------------------------------------------------------------- shared pieces
 
 NAV_ITEMS = [("index.html", "Browse"), ("guide.html", "Start here"), ("compare.html", "Compare skills"),
-             ("tokens.html", "Token costs")]
+             ("tokens.html", "Token costs"), ("results.html", "Results")]
+MODEL_NAMES = {"claude-opus-5-5": "Claude Opus 5.5"}
+RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
+REPO_URL = "https://github.com/abdullahayyad/skillguard"
 
 
 def nav(root: str, current: str = "") -> str:
@@ -544,3 +551,109 @@ def compare_body(catalog: Catalog, presets: list[tuple[str, list[str]]]) -> str:
         f'technology):</div><div class="presets">{chips}</div></div>'
         '<div id="cload" class="sub" style="margin-top:16px">Loading skill data…</div><div id="cout"></div>'
         f'<script>{COMPARE_JS}</script>')
+
+
+# --------------------------------------------------------------------- results page
+
+def _pct(x: float) -> str:
+    return f"{100 * x:.1f}%"
+
+
+def results_body(catalog: Catalog) -> str:
+    """Benchmark and uplift results in plain language, for readers who want evidence."""
+    if not RESULTS_FILE.is_file():
+        return "<h1>Results</h1><p>No results file is bundled with this build.</p>"
+    res = json.loads(RESULTS_FILE.read_text(encoding="utf-8"))
+    bench, rels, ai = res["benchmark"], res["releases"], res["ai_review"]
+    latest = rels[-1]
+    best_ai = max(ai["modes"], key=lambda m: m["f1"])
+    static_ai = ai["modes"][0]
+    canon = catalog.canonical
+    blocked = sum(e.security.verdict == "block" for e in canon)
+    uplift = uplift_results()
+    helps = sum(u["verdict"] == "helps" for u in uplift.values())
+
+    tiles = (
+        '<div class="hero">'
+        f'<div class="card"><div class="n">Static scanner, v{_e(latest["version"])}</div><h3>{_pct(latest["precision"])} '
+        f'of its alarms are right</h3><p>It catches {_pct(latest["recall"])} of {bench["malicious"]:,} held-out malicious '
+        f'skills and wrongly flags {_pct(latest["fpr"])} of {bench["benign"]:,} safe ones. No AI, runs in seconds.</p></div>'
+        f'<div class="card"><div class="n">With the AI reviewer</div><h3>{_pct(best_ai["recall"])} of prompt injections '
+        f'caught</h3><p>Up from {_pct(static_ai["recall"])} with rules alone, at a {_pct(best_ai["fpr"])} false-alarm rate '
+        f'({_e(ai["subset"])}).</p></div>'
+        f'<div class="card"><div class="n">Does a skill help?</div><h3>{helps} of {len(uplift)} measured skills help'
+        f'</h3><p>Each skill ran on the same tasks with and without it; the others made no clear difference.</p></div>'
+        f'<div class="card"><div class="n">Public catalog</div><h3>{blocked:,} of {len(canon):,} skills blocked</h3>'
+        f'<p>Every listed skill is scanned with the current rules each week.</p></div></div>')
+
+    rel_rows = "".join(
+        f'<tr><td>v{_e(r["version"])}</td><td class="num">{_pct(r["precision"])}</td><td class="num">{_pct(r["recall"])}</td>'
+        f'<td class="num">{_pct(r["f1"])}</td><td class="num">{_pct(r["fpr"])}</td></tr>' for r in rels)
+    fpr_chart = hbar_chart([(f"v{r['version']}", 100 * r["fpr"], f"v{r['version']}: {_pct(r['fpr'])} of safe skills "
+                             "wrongly flagged") for r in rels], color="--s2", fmt=lambda n: f"{n:.1f}%")
+    releases = (
+        '<h2>Release by release</h2><p class="sub">Scored on a held-out split of '
+        f'<a href="{_e(bench["url"])}">{_e(bench["name"])}</a> that is never used to tune rules. '
+        f'{_e(bench["note"])} Releases with no score change are left out.</p><div class="charts">'
+        '<div class="card"><table><thead><tr><th>Version</th><th class="num">Precision</th><th class="num">Recall</th>'
+        f'<th class="num">F1</th><th class="num">False alarms</th></tr></thead><tbody>{rel_rows}</tbody></table></div>'
+        '<div class="card"><h3>False-alarm rate</h3><p class="sub">Share of safe skills wrongly flagged. Lower is '
+        f'better.</p>{fpr_chart}</div></div>')
+
+    code = [b for b in res["by_behavior"] if not b["ai_balanced"] or int(b["id"][1:]) < 10]
+    pi = [b for b in res["by_behavior"] if b["ai_balanced"] and int(b["id"][1:]) >= 10]
+    code_chart = hbar_chart([(b["name"], 100 * b["static"][0] / b["static"][1],
+                              f"{b['name']}: {b['static'][0]} of {b['static'][1]} caught") for b in code],
+                            fmt=lambda n: f"{n:.0f}%")
+    pi_chart = paired_chart([(b["name"], 100 * b["static"][0] / b["static"][1], 100 * b["ai_balanced"][0] / b["ai_balanced"][1],
+                              f"Rules only: {b['static'][0]} of {b['static'][1]}",
+                              f"With AI review: {b['ai_balanced'][0]} of {b['ai_balanced'][1]}") for b in pi],
+                            fmt=lambda n: f"{n:.0f}%", names=("Rules only", "Rules + AI review (balanced)"))
+    behaviors = (
+        '<h2>What it catches</h2><div class="charts">'
+        '<div class="card"><h3>Attacks in code</h3><p class="sub">Share caught by the static rules, per attack type '
+        f'(release v{_e(latest["version"])}).</p>{code_chart}</div>'
+        '<div class="card"><h3>Attacks in plain language</h3><p class="sub">Prompt injection reworded to look like '
+        'ordinary instructions is where rules struggle and the AI reviewer helps most.</p>'
+        f'{pi_chart}</div></div>')
+
+    mode_rows = "".join(
+        f'<tr><td>{_e(m["mode"])}</td><td class="num">{_pct(m["precision"])}</td><td class="num">{_pct(m["recall"])}</td>'
+        f'<td class="num">{_pct(m["f1"])}</td><td class="num">{_pct(m["fpr"])}</td></tr>' for m in ai["modes"])
+    ai_table = (
+        '<h2>Rules alone or with AI review</h2><p class="sub">The optional reviewer (<code>skillguard scan --llm</code>) '
+        f'asks {_e(MODEL_NAMES.get(ai["model"], ai["model"]))} to read the whole skill and judge its intent. Policies were '
+        f'chosen on the dev split and scored once on {_e(ai["subset"])}.</p>'
+        '<div class="card"><table><thead><tr><th>Mode</th><th class="num">Precision</th><th class="num">Recall</th>'
+        f'<th class="num">F1</th><th class="num">False alarms</th></tr></thead><tbody>{mode_rows}</tbody></table></div>')
+
+    up_rows = []
+    for cid, u in sorted(uplift.items(), key=lambda kv: -kv[1]["uplift"]):
+        lo, hi = u["uplift_ci95"]
+        extra = u.get("tokens_with", 0) - u.get("tokens_without", 0)
+        up_rows.append(
+            f'<tr><td>{_e(cid.split("/")[-1])}<div class="sub" style="font-size:12px">{_e("/".join(cid.split("/")[:2]))}</div></td>'
+            f'<td>{_e(u["verdict"])}</td><td class="num">{100 * u["uplift"]:+.0f}</td>'
+            f'<td class="num">{100 * lo:+.0f} to {100 * hi:+.0f}</td><td class="num">{_pct(u["pass_rate_without"])} → '
+            f'{_pct(u["pass_rate_with"])}</td><td class="num">{extra / 1000:+.0f}k</td></tr>')
+    uplift_html = (
+        '<h2>Do skills actually help?</h2><p class="sub">Each skill ran on its own tasks, several times, with and without '
+        'the skill installed. A blind judge and code checks graded the output. Uplift is the change in pass rate, in '
+        'points, with a 95% confidence interval.</p><div class="card"><table><thead><tr><th>Skill</th><th>Verdict</th>'
+        '<th class="num">Uplift</th><th class="num">95% CI</th><th class="num">Pass rate without → with</th>'
+        f'<th class="num">Tokens per task</th></tr></thead><tbody>{"".join(up_rows)}</tbody></table></div>'
+        '<p class="sub">Skills that carry knowledge the model cannot have (a brand, a house style, a template) help the '
+        'most. Generic best-practice skills for well-known tools often add tokens without changing the result.</p>'
+    ) if uplift else ""
+
+    limits = (
+        '<h2>Limits</h2><ul class="prose">'
+        '<li>Static rules read text; they miss attacks that are reworded or split across files. Use the AI reviewer for '
+        'skills from unknown authors.</li>'
+        '<li>The benchmark is one academic dataset. Real attacks may look different, so a pass is not a guarantee.</li>'
+        '<li>Uplift was measured on a few tasks per skill with one model; a skill can still help on tasks not tested.</li>'
+        '</ul><div class="callout">How it was built, what failed and what was learned: '
+        f'<a href="{REPO_URL}/blob/main/docs/write-up.md">read the write-up</a>. Raw results: '
+        f'<a href="{REPO_URL}/tree/main/benchmarks">benchmarks/</a>.</div>')
+    return ('<h1>Results</h1><p class="sub">How well SkillGuard finds malicious skills, and which skills are worth '
+            f'their tokens.</p>{tiles}{releases}{behaviors}{ai_table}{uplift_html}{limits}')

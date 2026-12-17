@@ -393,6 +393,8 @@ def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit
                        "What agent skills are, what they cost in tokens, and how to pick and install safe ones."),
         "tokens.html": ("Token costs of agent skills · SkillGuard", site_pages.tokens_body(catalog),
                         "How many tokens agent skills use, by field and by skill, and whether they pay for them."),
+        "results.html": ("Results: how well SkillGuard works · SkillGuard", site_pages.results_body(catalog),
+                         "Benchmark scores for the skill security scanner, and measured uplift of popular skills."),
         "compare.html": ("Compare agent skills side by side · SkillGuard",
                          site_pages.compare_body(catalog, site_pages.compare_presets(catalog, [t.id for t, _ in counts])),
                          "Pick up to four agent skills and compare security, quality, token cost and conflicts."),
