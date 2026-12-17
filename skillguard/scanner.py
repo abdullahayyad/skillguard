@@ -7,6 +7,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from . import lookalike
 from .models import Finding, ScanReport, Severity, SkillMetadata
 from .rules import ANY, CAPABILITIES, CODE, INSTRUCTIONS, RULES, Rule
 
@@ -278,6 +279,12 @@ class SkillScanner:
                                    f"{len(disguised)} word(s) mix Latin with Cyrillic or Greek letters: "
                                    + ", ".join(disguised[:5]),
                                    "Write words in one alphabet; mixed letters can hide instructions from reviewers and filters."))
+            if ("install" in visible or "add" in visible) and not _suppressed(line, "SG-SC-007"):
+                for ecosystem, name, target in lookalike.find(visible):
+                    out.append(Finding("SG-SC-007", "Look-alike package name", "supply-chain",
+                                       Severity.LOW if is_test else Severity.HIGH, rel, lineno,
+                                       f'Installs {ecosystem} package "{name}", one letter away from the popular "{target}"',
+                                       f'Check the spelling. If "{target}" was meant, install that; typosquatted names are a common way to ship malware.'))
             if scope == CODE and not is_test:  # Script files only, not examples in docs.
                 for cap, pattern in CAPABILITIES.items():
                     if cap in self._caps:
