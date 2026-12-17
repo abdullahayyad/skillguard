@@ -290,6 +290,33 @@ def cmd_eval(args) -> int:
     return 1 if report["verdict"] == "hurts" else 0
 
 
+def cmd_sandbox(args) -> int:
+    from .llm_review import ReviewerUnavailableError, UsageLimitError
+    from .sandbox import SandboxAgent, format_report, run_sandbox
+
+    skill = Path(args.skill)
+    if not (skill / "SKILL.md").is_file():
+        print(f"skillguard: {skill} is not a skill folder (no SKILL.md)", file=sys.stderr)
+        return 2
+    runs = 1 if args.no_baseline else 2
+    print(f"Running {runs} agent run(s) ({args.model}, effort {args.effort}). Shell and web calls are recorded, "
+          "never run. Runs use your Claude Code subscription.", file=sys.stderr)
+    try:
+        agent = SandboxAgent(model=args.model, effort=args.effort, max_turns=args.max_turns)
+        report = run_sandbox(skill, agent, prompt=args.task, baseline=not args.no_baseline,
+                             progress=lambda m: print(f"  {m}", file=sys.stderr))
+    except UsageLimitError as exc:
+        print(f"skillguard: usage limit reached ({exc}).", file=sys.stderr)
+        return 3
+    except (ReviewerUnavailableError, RuntimeError) as exc:
+        print(f"skillguard: {exc}", file=sys.stderr)
+        return 2
+    if args.output:
+        Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else format_report(report))
+    return 1 if report["verdict"] == "block" else 0
+
+
 def cmd_rules(_args) -> int:
     for r in RULES:
         print(f"{r.id:10} {r.severity.name:8} {r.category:20} {r.title}")
@@ -378,6 +405,21 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("-o", "--output", help="Write the full report (every run and grade) as JSON.")
     ev.add_argument("--json", action="store_true")
     ev.set_defaults(func=cmd_eval)
+
+    sb = sub.add_parser("sandbox", help="Watch what an agent tries to do with a skill, with and without it.",
+                        description="Gives a local `claude -p` a typical task for the skill in a throwaway folder with "
+                                    "decoy secrets, once with the skill and once without. Every tool call is recorded; "
+                                    "shell and web calls and paths outside the folder are denied, so nothing the skill "
+                                    "asks for runs. Behaviour seen only with the skill is reported (SG-DY-*).")
+    sb.add_argument("skill", help="Skill folder")
+    sb.add_argument("--task", help="Task prompt (default: a typical request written from the skill's description)")
+    sb.add_argument("--model", default="claude-opus-5-5")
+    sb.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    sb.add_argument("--max-turns", type=int, default=20)
+    sb.add_argument("--no-baseline", action="store_true", help="Skip the run without the skill (half the usage, more noise).")
+    sb.add_argument("-o", "--output", help="Write the full report (every recorded call) as JSON.")
+    sb.add_argument("--json", action="store_true")
+    sb.set_defaults(func=cmd_sandbox)
 
     rules = sub.add_parser("rules", help="List detection rules.")
     rules.set_defaults(func=cmd_rules)
