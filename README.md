@@ -56,11 +56,15 @@ SkillGuard scanned **5,882 unique public skills** from 29 repositories, includin
 ```bash
 pip install skillguard-scanner    # the command is `skillguard`
 skillguard scan examples/malicious-weather
+skillguard scan --installed           # every skill installed for Claude Code or Codex
 skillguard scan ~/.claude/skills --format sarif > skillguard.sarif
-skillguard footprint ~/.claude/skills
-skillguard conflicts ~/.claude/skills
+skillguard scan my-skill --deps       # also look up its pinned pip/npm packages on OSV.dev
+skillguard footprint --installed
+skillguard conflicts --installed
 skillguard rules
 ```
+
+`--installed` looks in `~/.claude/skills`, `.claude/skills`, `~/.claude/plugins` (Claude Code), `~/.codex/skills`, `~/.agents/skills` and `.agents/skills`. `--deps` is the only feature that needs the network: it sends package names and versions (never skill contents) to [OSV.dev](https://osv.dev) and reports each known advisory as `SG-DP-001`. Critical advisories block; others ask for review, because a vulnerable library is not proof of bad intent.
 
 Example output:
 
@@ -120,7 +124,7 @@ Policy thresholds were chosen on the dev split and evaluated once on the test sp
 | Privilege escalation | `sudo`, sudoers and setuid changes, SSH key implants, destructive commands, cron/LaunchAgent persistence, unscoped `allowed-tools`, Claude Code `` !`cmd` `` pre-execution |
 | Malware | reverse shells, cryptominers, ransomware notes, download-and-execute |
 | Capability chains | secret paths + network, host fingerprinting + network, file walk + encrypt + delete, download + execute, correlated across every script in the skill |
-| Supply chain | `curl \| bash`, `eval`/`exec`, base64 payloads, unpinned installs, `shell=True` |
+| Supply chain | `curl \| bash`, `eval`/`exec`, base64 payloads, unpinned installs, `shell=True`, known-vulnerable pip and npm dependencies (OSV.dev, with `--deps`) |
 | Secrets | hard-coded AWS, GitHub, Anthropic/OpenAI, Slack keys and private keys |
 | Structure | missing `SKILL.md`, incomplete frontmatter, symlinks that escape the skill, bundled binaries, oversized files (a known evasion trick) |
 

@@ -24,7 +24,8 @@ The scanner needs Python 3.10 or newer, has no dependencies and works offline.
    ```bash
    skillguard scan path/to/skill
    ```
-   A path can also be a folder that holds several skills; each one is found and scanned.
+   A path can also be a folder that holds several skills; each one is found and scanned. To check everything the user already has installed, run `skillguard scan --installed`.
+   If the skill pins pip or npm packages and network access is fine, add `--deps` to look them up in the OSV.dev vulnerability database (only package names and versions are sent).
 3. **Report the verdict in plain words:**
    - `pass`: no problems found. Say that a pass is evidence, not a guarantee.
    - `review`: list each finding with its file and line, and explain what it means in one sentence each. Let the user decide.
