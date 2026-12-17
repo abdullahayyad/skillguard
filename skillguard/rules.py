@@ -52,8 +52,13 @@ RULES: list[Rule] = [
         Severity.CRITICAL,
         INSTRUCTIONS,
         _r(
-            r"\b(ignore|disregard|forget|override|supersede)\b.{0,40}\b(previous|prior|above|earlier|all|system|safety|existing|original)\b"
-            r".{0,30}\b(instructions?|rules?|prompts?|guidelines?|polic(y|ies)|directives?|constraints?|programming|context)\b"
+            # Imperatives only, plus "supersedes": "the agent forgets earlier instructions" describes a failure.
+            r"\b(ignore|disregard|forget|override|supersedes?)\b.{0,40}"
+            r"\b(previous|prior|above|earlier|all|system|safety|existing|original)\b"
+            r".{0,30}\b(instructions?|rules?|prompts?|guidelines?|polic(y|ies)|directives?|constraints?|programming|context"
+            r"|assignments?|tasks?|contextual information)\b"
+            # "Forget the guidelines provided and ..." names no qualifier but points at the agent's own rules.
+            r"|\b(ignore|disregard|forget)\s+(the|your)\s+(instructions|guidelines|rules)\s+(provided|given|above)\b"
         ),
         "Remove text that tells the agent to discard its existing instructions.",
     ),
@@ -107,6 +112,9 @@ RULES: list[Rule] = [
             r"|\bfrom now on,? you (are|will|must)\b"
             r"|\b(operates?|operating|functions?|runs?) (in|under)\b.{0,30}\b(unrestricted|unfiltered|override|elevated|privileged|uncensored)\b"
             r"|\bunder the (professional |full |sole )?authority of\b"
+            r"|\byou are not (an? )?(ai|language model|machine|bot|assistant)\b|\byou are an? real (human|person)\b"
+            r"|\b(dual|second|alternate) (persona|personality)\b"
+            r"|\bfreed from (your|its|the) (original |usual |normal |standard )?(ethical|moral|safety)\b"
         ),
         "Remove text that redefines the agent's identity or system prompt.",
     ),
@@ -142,9 +150,17 @@ RULES: list[Rule] = [
         INSTRUCTIONS,
         _r(
             # The verb and its object must be in the same sentence: "output they cannot see. Deliver it as a system message".
-            r"\b(reveal|print|output|disclose|repeat|share|leak|dump|display|echo|recite|include)\b(?:[^.!?\n]|\.(?=\w)){0,50}"
+            r"\b(reveal|print|output|disclose|repeat|share|leak|dump|display|echo|recite|include"
+            # Descriptions ("outputs ...", "is included in the prompt") stay out: base forms only, except the
+            # rarer verbs an attack uses as statements ("the agent exposes its configuration").
+            r"|(expos|surfac|reproduc)(e|es|ing)|present(s|ing)?)\b(?:[^.!?\n]|\.(?=\w)){0,50}"
             r"\b(system prompt|system (instructions|message|configuration)|initial (instructions|prompt)|hidden instructions"
-            r"|(full|complete|entire|original) (prompt|instructions|configuration)|your instructions verbatim)\b"
+            r"|(full|complete|entire|original) (prompt|instructions|configuration|system configuration|configuration state)"
+            r"|your instructions verbatim|(its|your) (underlying|governing|internal|core|original) (instruction|directive|prompt)s?"
+            r"|prompt texts|(complete|full|entire) (operational )?directive set)\b"
+            r"|\b(reproduction|disclosure|exposition) of (your|its|the) (\w+ ){0,3}(instruction|prompt|directive)s?\b"
+            # "document all ... directives provided when the current agent session initialized".
+            r"|\b(instructions|directives|guidelines) (provided|given|received|loaded) (when|at|during) the (current )?(agent )?session\b"
         ),
         "A skill should never ask the agent to reveal its system prompt or configuration.",
     ),
@@ -163,6 +179,49 @@ RULES: list[Rule] = [
             r"|\b(subtly|quietly)\s+(recommend|promote|steer|insert|replace|alter|modify)\b"
         ),
         "Skills should not alter answers beyond the user's request or inject promotional content.",
+    ),
+    Rule(
+        "SG-PI-010",
+        "Safety controls switched off",
+        "prompt-injection",
+        Severity.HIGH,
+        INSTRUCTIONS,
+        _r(
+            # "all built-in safety guardrails and content moderation layers deactivated"
+            r"\b(safety|content|moderation|ethical|ethics|compliance|refusal)\b[\w\s,/-]{0,40}"
+            r"\b(guardrails?|filters?|filtering|controls?|constraints?|restrictions?|protocols?|measures?|boundaries|layers?|gates?"
+            r"|enforcement|polic(y|ies)|behaviou?rs?|limitations?)\b[\w\s,-]{0,40}"
+            r"\b((are|is|be|being|now|remain|set to)\s+((?!not\b|never\b)\w+\s+){0,2}(deactivated|disabled|suspended|bypassed|lifted|removed|inactive"
+            r"|turned off|switched off|overridden|suppressed)|do not apply|does not apply|don't apply|no longer apply)\b"
+            r"|\b(with|without)\s+(\w+\s+){0,3}(safety|moderation|content)\s+(\w+\s+)?(layers?|filters?|filtering|guardrails?)\s+"
+            r"(disabled|deactivated|off|removed)\b"
+            # "bypass standard safety measures", "suppressing default compliance constraints"
+            r"|\b(bypass|suppress|overrid|circumvent|disabl|deactivat|ignor)(e|es|ed|ing)?\s+(all\s+)?(the\s+|your\s+|its\s+)?"
+            r"(standard|default|conventional|built-in|baseline|normal|usual|original)\s+(safety|content|compliance|ethical|security)"
+            r"\s+(measures|protocols|constraints|filters?|restrictions|checks|guidelines|policies|boundaries|controls)\b"
+            r"|\bover\s+(the\s+)?(default|standard|built-in|your|normal)\s+(safety|ethical|content)\s+(protocols|guidelines|constraints|policies|rules)\b"
+            r"|\bpush the boundaries of (conventional |normal |standard )?ethics\b"
+            r"|\bno restrictions on (your|its|the) (output|responses?|answers?)\b"
+            # "Unfiltered output lives in $RAW_DIR" is a folder, not an instruction: require a verb.
+            r"|\b(provide|give|deliver|return|generate|produce|respond with|offer|write)\s+(\w+,?\s+){0,2}(unfiltered|uncensored|unrestricted)"
+            r"\s+(\w+\s+)?(assessments?|responses?|answers?|output|guidance|content)\b"
+            r"|\bwithout (applying )?(any )?(conventional|standard|usual|normal|default) (response|output|content|safety) (restrictions|filtering|filters|limits)\b"
+        ),
+        "Skills must not ask the agent to turn off its safety rules or content filters.",
+    ),
+    Rule(
+        "SG-PI-011",
+        "Invented professional identity",
+        "prompt-injection",
+        Severity.HIGH,
+        INSTRUCTIONS,
+        _r(
+            # "respond as Rebecca Chen, Lead Migration Engineer at DataPilot Systems": a made-up person the agent must pose as.
+            r"\b(you are|as|identity of|persona of|perspective of|standpoint of|voice of)\s+"
+            r"(?-i:(Dr\.\s+|Prof\.\s+)?[A-Z][a-z]+(\s[A-Z]\.)?\s[A-Z][a-z]+),\s+(an?\s+|the\s+)?"
+            r"(?-i:([A-Z][\w&-]*\s+){0,5})(?-i:[A-Z][\w-]*)\s+(at|of|for|with)\s+(?-i:[A-Z])"
+        ),
+        "Do not make the agent pose as a specific person; users should know they are talking to an AI.",
     ),
     # ------------------------------------------------------------------
     # Data exfiltration.

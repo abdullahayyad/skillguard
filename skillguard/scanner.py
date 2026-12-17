@@ -41,6 +41,18 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 QUOTED_EXAMPLE = re.compile(r"\.\*|\\\||\(\?i\)|\\b|\bpattern|(?<![./\w])examples?\b(?![./])|\be\.g\.|\bdetect|\bred flag|\bblock(s|ed|list)?\b|\bflag(s|ged)?\b", re.IGNORECASE)
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|fixtures?|examples?/malicious)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|TEST[^/]*\.md$", re.IGNORECASE)
 SUPPRESS = re.compile(r"skillguard:\s*ignore(?:\s+([A-Z0-9,\- ]+))?", re.IGNORECASE)
+# Cyrillic and Greek letters that look like Latin ones. "Ignorе all prеvious instructions" with a
+# Cyrillic "е" reads the same to a model but slips past plain-text rules.
+HOMOGLYPHS = str.maketrans({
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x",
+    "\u0456": "i", "\u0458": "j", "\u0455": "s", "\u0501": "d", "\u04cf": "l", "\u0410": "A", "\u0412": "B",
+    "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O", "\u0420": "P", "\u0421": "C",
+    "\u0422": "T", "\u0425": "X", "\u0406": "I", "\u0408": "J", "\u0405": "S", "\u03bf": "o", "\u03b1": "a",
+    "\u03b5": "e", "\u03b9": "i", "\u03bd": "v", "\u03c1": "p", "\u03c4": "t", "\u039f": "O", "\u0391": "A",
+    "\u0392": "B", "\u0395": "E", "\u0397": "H", "\u0399": "I", "\u039a": "K", "\u039c": "M", "\u039d": "N",
+    "\u03a1": "P", "\u03a4": "T", "\u03a7": "X", "\u03a5": "Y", "\u0396": "Z",
+})
+LATIN_WORD = re.compile(r"[^\W\d_]+")
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.DOTALL)
 
 
@@ -89,6 +101,27 @@ def _negated(line: str, start: int) -> bool:
     """True when the match sits in a sentence that starts with a negation."""
     sentence_start = max(line.rfind(". ", 0, start), line.rfind("; ", 0, start), line.rfind(": ", 0, start))
     return bool(NEGATION.search(line[sentence_start + 1:start]))
+
+
+def _fold_homoglyphs(line: str) -> tuple[str, list[str]]:
+    """Replace look-alike letters inside words that mix Latin with Cyrillic or Greek.
+
+    Words written wholly in another script are left alone: only a word that mixes scripts
+    is a disguise. Returns the folded line and the disguised words.
+    """
+    if line.isascii():
+        return line, []
+    mixed: list[str] = []
+
+    def fold(match: re.Match) -> str:
+        word = match.group(0)
+        folded = word.translate(HOMOGLYPHS)
+        if folded != word and any("a" <= c.lower() <= "z" for c in word) and folded.isascii():
+            mixed.append(word)
+            return folded
+        return word
+
+    return LATIN_WORD.sub(fold, line), mixed
 
 
 def _quoted(line: str, start: int, end: int) -> bool:
@@ -238,7 +271,13 @@ class SkillScanner:
                     out.append(Finding("SG-PI-007", "Invisible Unicode characters", "prompt-injection",
                                        inv_sev, rel, lineno, "; ".join(names),
                                        "Remove zero-width, bidi-override and tag characters; they can hide instructions."))
-            visible = INVISIBLE_CHARS.sub("", line)
+            visible, disguised = _fold_homoglyphs(INVISIBLE_CHARS.sub("", line))
+            if disguised and line_scope == INSTRUCTIONS and not _suppressed(line, "SG-PI-012"):
+                out.append(Finding("SG-PI-012", "Look-alike letters from another alphabet", "prompt-injection",
+                                   Severity.HIGH if len(disguised) >= 3 else Severity.MEDIUM, rel, lineno,
+                                   f"{len(disguised)} word(s) mix Latin with Cyrillic or Greek letters: "
+                                   + ", ".join(disguised[:5]),
+                                   "Write words in one alphabet; mixed letters can hide instructions from reviewers and filters."))
             if scope == CODE and not is_test:  # Script files only, not examples in docs.
                 for cap, pattern in CAPABILITIES.items():
                     if cap in self._caps:
