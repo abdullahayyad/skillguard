@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 (2026-12-14)
 
 * Public catalog website: https://abdullahayyad.github.io/skillguard/, built and deployed to GitHub Pages by `.github/workflows/pages.yml` (on push to `main`, plus a weekly re-index of all sources). The index page links back to the project.
 * Bundled catalog re-indexed with the current rules: blocked skills 310 to 197 of 5,882 (the bundle still held verdicts from before the 0.5.0 to 0.7.0 rule fixes).
 * The official `claude-api` skill from anthropics/skills is no longer blocked (now `review`, for `sudo` install lines and a base64 decode). Four false alarms fixed: `SG-PI-002` ignores "don't tell the user the events can't show that" (forbidding a false claim); `SG-PI-004` needs a prompt to follow "new system prompt" ("if a new system prompt regresses" is release advice); `SG-PI-008` keeps the verb and its object in one sentence; capability signals for `SG-CH-*` chains ignore code comments (a comment warning about `~/.ssh/id_rsa` does not read it). Blocked skills in the public catalog: 200 to 197 of 5,881. MalSkillBench dev split: false-positive rate unchanged (4.8%), recall 47.8% (one fewer detection: its only network signal was a comment, the script makes no network call).
+* MalSkillBench test split, scored once for this release: unchanged (precision 88.9%, recall 49.4%, false-positive rate 5.2%).
 
 ## 0.7.0 (2026-12-14)
 
