@@ -98,11 +98,11 @@ Policy thresholds were chosen on the dev split and evaluated once on the test sp
 
 ## What it detects
 
-33 line rules and 4 capability-chain rules across seven categories, modelled on published skill-threat taxonomies:
+35 line rules and 4 capability-chain rules across seven categories, modelled on published skill-threat taxonomies:
 
 | Category | Examples |
 |---|---|
-| Prompt injection | instruction override, concealment from the user, safety bypass, role hijack, system prompt leak, output manipulation, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), remote instructions loaded at runtime |
+| Prompt injection | instruction override, concealment from the user, safety bypass, safety filters switched off, role hijack, invented professional identities, system prompt leak, output manipulation, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), look-alike letters from other alphabets, remote instructions loaded at runtime |
 | Data exfiltration | reading `~/.ssh`, `~/.aws`, `.env`; known collection endpoints (webhook.site, Discord webhooks, ngrok); raw IP endpoints; outbound POSTs |
 | Privilege escalation | `sudo`, sudoers and setuid changes, SSH key implants, destructive commands, cron/LaunchAgent persistence, unscoped `allowed-tools`, Claude Code `` !`cmd` `` pre-execution |
 | Malware | reverse shells, cryptominers, ransomware notes, download-and-execute |
