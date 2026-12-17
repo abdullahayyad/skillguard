@@ -20,6 +20,8 @@ SkillGuard answers these questions before you install a skill:
 
 The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
 
+**Results at a glance:** [scores, charts and measured uplift](https://abdullahayyad.github.io/skillguard/results.html). **How it was built and what was learned:** [the write-up](docs/write-up.md).
+
 ## What's new
 
 * **0.8.0:** **GitHub Action**: add `uses: abdullahayyad/skillguard@v0.8.0` to a workflow and every pull request gets a skill scan, a summary table on the job page and findings in code scanning, and fails when an approved skill changes for the worse ([setup](#github-action)). Also: the catalog is now a website: **[abdullahayyad.github.io/skillguard/](https://abdullahayyad.github.io/skillguard/)**, rebuilt on every change and re-indexed from the source repositories every week. The bundled catalog is refreshed with the current rules (blocked skills 310 to 197), and the official `claude-api` skill from Anthropic is no longer blocked (four false alarms fixed).

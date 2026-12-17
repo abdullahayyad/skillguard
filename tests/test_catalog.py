@@ -313,6 +313,14 @@ def test_site_beginner_pages(catalog, tmp_path):
     assert '<nav class="nav">' not in page and 'class="pick"' not in page
 
 
+def test_site_results_page(catalog, tmp_path):
+    build_site(catalog, tmp_path / "site")
+    page = (tmp_path / "site/results.html").read_text(encoding="utf-8")
+    assert 'href="results.html"' in (tmp_path / "site/index.html").read_text(encoding="utf-8")
+    assert "Release by release" in page and "Attacks in plain language" in page and "Do skills actually help?" in page
+    assert "write-up.md" in page and "v0.1.0" in page
+
+
 def test_listing_tokens_use_folded_description(tmp_path):
     from skillguard.catalog.indexer import index_skill
     from skillguard.scanner import SkillScanner
