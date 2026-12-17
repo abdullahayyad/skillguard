@@ -1,0 +1,9 @@
+diff --git a/src/sentry/integrations/slack/notify.py b/src/sentry/integrations/slack/notify.py
+@@ -88,9 +88,12 @@ def send_alert(org, alert):
+-    channel = org.slack_settings["default_channel"]
++    settings = org.slack_settings or {}
++    channel = settings.get("default_channel")
++    if channel is None:
++        logger.info("slack.notify.no_default_channel", extra={"org_id": org.id})
++        return
+     client.post_message(channel, render(alert))

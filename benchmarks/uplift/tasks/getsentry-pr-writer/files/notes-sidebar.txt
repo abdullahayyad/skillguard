@@ -1,0 +1,7 @@
+Why: the AI Customizations section takes a lot of sidebar room for people who never use it.
+Users who expanded it before keep their saved choice (the localStorage key is unchanged).
+
+Test run:
+$ pnpm test sidebar
+ PASS  static/app/views/sidebar/aiCustomizations.spec.tsx (4.1 s)
+Tests: 12 passed, 12 total

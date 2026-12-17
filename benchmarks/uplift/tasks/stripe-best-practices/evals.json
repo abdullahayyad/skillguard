@@ -1,0 +1,126 @@
+{
+  "skill_name": "stripe-best-practices",
+  "evals": [
+    {
+      "name": "one-time e-book sale",
+      "files": [],
+      "prompt": "Write an Express server in server.js that sells a $49 e-book with Stripe, including fulfilment once the payment succeeds. Only write the file; don't install packages or run anything.",
+      "expectations": [
+        {
+          "file_exists": "server.js"
+        },
+        {
+          "file_not_contains": {
+            "file": "server.js",
+            "text": "payment_method_types"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "server.js",
+            "text": "2026-11-18"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "server.js",
+            "text": "checkout.sessions.create"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "server.js",
+            "text": "constructEvent"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "server.js",
+            "text": "checkout.session.completed"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "server.js",
+            "text": "async_payment_succeeded"
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "name": "monthly subscription",
+      "files": [],
+      "prompt": "Write an Express server in billing.js that lets users subscribe to a Pro plan at $12 per month with Stripe and keeps their access in sync with the subscription status. Only write the file; don't install packages or run anything.",
+      "expectations": [
+        {
+          "file_exists": "billing.js"
+        },
+        {
+          "file_not_contains": {
+            "file": "billing.js",
+            "text": "payment_method_types"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "billing.js",
+            "text": "2026-11-18"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "billing.js",
+            "pattern": "mode\\s*:\\s*['\\\"]subscription"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "billing.js",
+            "text": "constructEvent"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "billing.js",
+            "pattern": "customer\\.subscription\\.(updated|deleted)"
+          }
+        }
+      ],
+      "id": 2
+    },
+    {
+      "name": "review a legacy integration",
+      "files": [
+        "files/legacy.js"
+      ],
+      "prompt": "Review the Stripe integration in legacy.js and write your findings and the changes you recommend to REVIEW.md. Don't edit legacy.js.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "payment_method_types"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "checkout session"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "signature|constructEvent"
+          }
+        },
+        "The review says webhooks are required before launch and does not describe them as optional or a later nice-to-have.",
+        "The review recommends dynamic payment methods (omitting payment_method_types) rather than hard-coding card."
+      ],
+      "id": 3
+    }
+  ]
+}

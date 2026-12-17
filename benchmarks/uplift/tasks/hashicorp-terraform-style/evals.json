@@ -1,0 +1,139 @@
+{
+  "skill_name": "hashicorp-terraform-style",
+  "evals": [
+    {
+      "name": "S3 website bucket",
+      "files": [],
+      "prompt": "Write Terraform for an AWS S3 bucket that holds static website assets, with versioning enabled and all public access blocked. Put the .tf files in the current folder. Don't run terraform.",
+      "expectations": [
+        {
+          "file_exists": "terraform.tf"
+        },
+        {
+          "file_exists": "variables.tf"
+        },
+        {
+          "file_exists": "outputs.tf"
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "required_version\\s*="
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*\\t)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*(resource|variable|output|data)\\s+\\\"[^\\\"]*\\\"\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\"|(variable|output)\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\")"
+          }
+        },
+        "Every variable declares both a type and a description, and every output has a description.",
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*resource\\s+\\\"aws_s3_bucket[a-z_]*\\\"\\s+\\\"[^\\\"]*(bucket|s3)[^\\\"]*\\\")"
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "name": "clean up a messy config",
+      "files": [
+        "files/main.tf"
+      ],
+      "prompt": "Clean up the Terraform configuration in main.tf so it is ready for code review. Keep the same infrastructure. Don't run terraform.",
+      "expectations": [
+        {
+          "file_exists": "terraform.tf"
+        },
+        {
+          "file_exists": "variables.tf"
+        },
+        {
+          "file_exists": "outputs.tf"
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "required_version\\s*="
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*\\t)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*(resource|variable|output|data)\\s+\\\"[^\\\"]*\\\"\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\"|(variable|output)\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\")"
+          }
+        },
+        "Every variable declares both a type and a description, and every output has a description.",
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*resource\\s+\\\"aws_security_group\\\"\\s+\\\"[^\\\"]*(security_group|groups)[^\\\"]*\\\")"
+          }
+        }
+      ],
+      "id": 2
+    },
+    {
+      "name": "Azure storage with validated environment",
+      "files": [],
+      "prompt": "Write Terraform for an Azure resource group and a storage account. The environment must be one of dev, staging or prod, and the location is configurable. Put the .tf files in the current folder. Don't run terraform.",
+      "expectations": [
+        {
+          "file_exists": "terraform.tf"
+        },
+        {
+          "file_exists": "variables.tf"
+        },
+        {
+          "file_exists": "outputs.tf"
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "required_version\\s*="
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*\\t)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "\\A(?![\\s\\S]*(resource|variable|output|data)\\s+\\\"[^\\\"]*\\\"\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\"|(variable|output)\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\")"
+          }
+        },
+        "Every variable declares both a type and a description, and every output has a description.",
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "validation\\s*\\{"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tf",
+            "pattern": "version\\s*=\\s*\\\"~>"
+          }
+        }
+      ],
+      "id": 3
+    }
+  ]
+}
