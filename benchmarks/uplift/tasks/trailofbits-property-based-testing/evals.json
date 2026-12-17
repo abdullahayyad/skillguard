@@ -54,7 +54,7 @@
         {
           "file_regex": {
             "file": "test_slug.py",
-            "pattern": "slugify\\(\\s*slugify\\("
+            "pattern": "slugify\\(\\s*slugify\\(|slugify\\(\\s*(\\w+)\\s*\\)\\s*==\\s*\\1\\b"
           }
         },
         {
@@ -79,12 +79,7 @@
         {
           "file_exists": "REVIEW.md"
         },
-        {
-          "file_regex": {
-            "file": "REVIEW.md",
-            "pattern": "tautolog|restat|re-?implement|mirrors? the implementation|same formula"
-          }
-        },
+        "REVIEW.md says the tests restate, recompute or duplicate the implementation's own logic, so they cannot catch its bugs.",
         {
           "file_regex": {
             "file": "REVIEW.md",

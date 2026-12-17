@@ -10,9 +10,9 @@
           "file_exists": "server.js"
         },
         {
-          "file_not_contains": {
+          "file_regex": {
             "file": "server.js",
-            "text": "payment_method_types"
+            "pattern": "\\A(?![\\s\\S]*^(?!\\s*\\*)(?:(?!//)[^\\n])*payment_method_types['\\\"]?\\]?\\s*[:=])"
           }
         },
         {
@@ -57,9 +57,9 @@
           "file_exists": "billing.js"
         },
         {
-          "file_not_contains": {
+          "file_regex": {
             "file": "billing.js",
-            "text": "payment_method_types"
+            "pattern": "\\A(?![\\s\\S]*^(?!\\s*\\*)(?:(?!//)[^\\n])*payment_method_types['\\\"]?\\]?\\s*[:=])"
           }
         },
         {
