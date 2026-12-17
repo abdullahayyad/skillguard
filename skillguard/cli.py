@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -74,15 +75,35 @@ def _installed_dirs() -> list[Path]:
 
 def _skill_paths(args) -> list[Path] | None:
     """Paths given on the command line plus, with --installed, every installed skill. None when there are none."""
-    paths = list(args.paths)
+    skills = _expand(args.paths) if args.paths else []
     if getattr(args, "installed", False):
         dirs = _installed_dirs()
         print(f"skillguard: installed skill folders: {', '.join(map(str, dirs)) or 'none found'}", file=sys.stderr)
-        paths += [str(d) for d in dirs]
-    if not paths:
+        skills += _dedupe(_expand([str(d) for d in dirs])) if dirs else []
+    if not skills:
         print("skillguard: give one or more skill paths, or --installed", file=sys.stderr)
         return None
-    return _expand(paths)
+    return skills
+
+
+def _dedupe(skills: list[Path]) -> list[Path]:
+    """Drop byte-identical copies of one skill (plugin caches keep a copy per version or marketplace).
+
+    The key hashes every file, so two copies that differ anywhere, even in one script, are both kept.
+    """
+    seen, out = set(), []
+    for path in skills:
+        digest = hashlib.sha256()
+        try:
+            for f in sorted(q for q in path.rglob("*") if q.is_file() and not q.is_symlink()):
+                digest.update(f.relative_to(path).as_posix().encode() + b"\0" + f.read_bytes())
+            key = digest.hexdigest()
+        except OSError:
+            key = str(path.resolve())
+        if key not in seen:
+            seen.add(key)
+            out.append(path)
+    return out
 
 
 def cmd_scan(args) -> int:

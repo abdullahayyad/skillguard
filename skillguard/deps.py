@@ -201,11 +201,19 @@ def query_osv(deps: list[Dependency]) -> dict[tuple[str, str, str], list[str]]:
     return hits
 
 
-def _severity(vuln: dict) -> Severity:
+LABEL_RANK = {"LOW": 1, "MODERATE": 2, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+
+
+def _label(vuln: dict) -> str:
+    """The advisory's own severity label (GitHub advisories store it in database_specific)."""
     label = str((vuln.get("database_specific") or {}).get("severity", "")).upper()
     for affected in vuln.get("affected", []):
         label = label or str((affected.get("database_specific") or {}).get("severity", "")).upper()
-    return ADVISORY_SEVERITY.get(label, Severity.MEDIUM)
+    return label if label in LABEL_RANK else ""
+
+
+def _severity(vuln: dict) -> Severity:
+    return ADVISORY_SEVERITY.get(_label(vuln), Severity.MEDIUM)
 
 
 def _fixed_in(vuln: dict, dep: Dependency) -> str | None:
@@ -218,6 +226,10 @@ def _fixed_in(vuln: dict, dep: Dependency) -> str | None:
                 if "fixed" in event:
                     return event["fixed"]
     return None
+
+
+def _version_key(version: str) -> tuple:
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in re.split(r"[.+-]", version))
 
 
 def check(skill: str | os.PathLike, details: dict[str, dict] | None = None) -> list[Finding]:
@@ -237,13 +249,18 @@ def check(skill: str | os.PathLike, details: dict[str, dict] | None = None) -> l
             continue
         known = [details[v] for v in ids if v in details]
         severity = max((_severity(v) for v in known), default=Severity.MEDIUM)
-        worst = max(known, key=_severity) if known else {"id": ids[0]}
+        # Show the most severe advisory by its own label, so a HIGH one is not hidden behind a MODERATE one.
+        worst = max(known, key=lambda v: LABEL_RANK.get(_label(v), 0)) if known else {"id": ids[0]}
+        top = _label(worst)
         aliases = [a for a in worst.get("aliases", []) if a.startswith("CVE-")][:1]
         summary = (worst.get("summary") or "").strip()
-        fixed = _fixed_in(worst, dep)
+        # Recommend the highest fixed version across all advisories, not only the one shown.
+        fixes = [f for f in (_fixed_in(v, dep) for v in known) if f]
+        fixed = max(fixes, key=_version_key) if fixes else None
         evidence = (f"{dep.name} {dep.version} ({dep.ecosystem}): {len(ids)} known "
                     f"{'vulnerability' if len(ids) == 1 else 'vulnerabilities'}, e.g. {worst['id']}"
-                    + (f" / {aliases[0]}" if aliases else "") + (f": {summary}" if summary else ""))
+                    + (f" / {aliases[0]}" if aliases else "") + (f" ({top.lower()})" if top else "")
+                    + (f": {summary}" if summary else ""))
         fix = f"Upgrade {dep.name} to {fixed} or later." if fixed else f"Upgrade {dep.name} to a release without these advisories."
         findings.append(Finding("SG-DP-001", "Dependency with known vulnerability", "supply-chain", severity,
                                 dep.file, dep.line, evidence[:300],

@@ -87,3 +87,29 @@ def test_installed_discovery(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr()
     assert json.loads(out.out)["skill_name"] == "helper" and ".claude/skills" in out.err
     assert main(["footprint"]) == 2
+
+
+def test_installed_drops_identical_copies_only(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    for where, script in (("cache/v1", "print(1)"), ("cache/v2", "print(1)"), ("cache/v3", "print(2)")):
+        skill = home / ".claude/plugins" / where / "skills/helper"
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: helper\ndescription: Helps.\n---\nBody\n", encoding="utf-8")
+        (skill / "scripts/run.py").write_text(script, encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(tmp_path)
+    assert main(["scan", "--installed", "--format", "json"]) == 0
+    assert len(json.loads(capsys.readouterr().out)) == 2  # v1 and v2 are identical; v3 differs in a script
+
+
+def test_shown_advisory_is_the_most_severe(skill, monkeypatch):
+    moderate = dict(ADVISORY)
+    high = {"id": "GHSA-high", "summary": "Header leak", "database_specific": {"severity": "HIGH"},
+            "affected": [{"package": {"name": "requests", "ecosystem": "PyPI"},
+                          "ranges": [{"events": [{"introduced": "0"}, {"fixed": "2.32.4"}]}]}]}
+    monkeypatch.setattr(deps, "_post", lambda url, payload: {"results": [
+        {"vulns": [{"id": "GHSA-x84v-xcm2-53pg"}, {"id": "GHSA-high"}]} if q["package"]["name"] == "requests" else {}
+        for q in payload["queries"]]})
+    monkeypatch.setattr(deps, "_get", lambda url: {"GHSA-x84v-xcm2-53pg": moderate, "GHSA-high": high}[url.rsplit("/", 1)[1]])
+    (finding,) = deps.check(skill)
+    assert "GHSA-high" in finding.evidence and "(high)" in finding.evidence and "2.32.4" in finding.remediation
