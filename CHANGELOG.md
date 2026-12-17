@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* Better free-text catalog search (`catalog show "translate my app"`): stemming, intent words ignored, synonym groups and technology aliases, and skills that match every concept of the query ranked first. Precision at 5 on 20 held-out queries: 52.0% to 58.7% (30 tuning queries: 80.7% to 97.3%). Evaluation set in `registry/search_eval.json`.
+* `eval`: input files under `files/` keep their folder layout in the agent's workspace (`files/src/Root.tsx` lands at `src/Root.tsx`).
+* Uplift tasks for seven more public skills in `benchmarks/uplift/`.
+
 ## 0.8.0 (2026-12-17)
 
 * GitHub Action (`action.yml`): `uses: abdullahayyad/skillguard@<tag>` scans every skill in a repository, writes a summary table to the job page, uploads SARIF to code scanning, optionally fails on risky changes to locked skills (`lock`), and sets `skills`, `blocked` and `review` outputs. Self-tested in `.github/workflows/action-test.yml`.

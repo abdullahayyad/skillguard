@@ -294,3 +294,30 @@ def test_uplift_cell_renders_measured_and_missing():
     assert "Not measured" in _uplift_cell(None)
     cell = _uplift_cell({**UPLIFT, "verdict": "helps", "uplift": 0.62})
     assert ">+62<" in cell and "font-weight:600" in cell and "96%" in cell
+
+
+# --- free-text search ---------------------------------------------------------
+
+def test_stem_joins_word_forms_without_collapsing_to_common_words():
+    from skillguard.catalog.search import stem
+    assert stem("translate") == stem("translation") == stem("translations")
+    assert stem("localize") == stem("localization")
+    assert stem("localization") != "local"
+    assert stem("meeting") != stem("meet")
+
+
+def test_query_concepts_drop_intent_words_and_expand_synonyms():
+    from skillguard.catalog.search import concepts, stem
+    c = concepts("Please make me a pitch deck")
+    assert len(c) == 1  # "pitch" and "deck" are one concept; "make", "me" are intent words
+    assert stem("slides") in c[0] and stem("pptx") in c[0]
+
+
+def test_search_prefers_skills_that_match_every_concept(repos, tmp_path):
+    write_skill(repos / "acme__skills", "skills/i18n", "app-localization",
+                "Translate an app's UI strings and manage locale files.")
+    write_skill(repos / "acme__skills", "skills/app-icons", "app-icons", "Generate app icons for every platform.")
+    catalog = build_catalog([{"repo": "acme/skills", "publisher_type": "official"}], repos, workers=1)
+    from skillguard.catalog.search import search
+    names = [e.name for _, e in search(catalog, "translate my app")]
+    assert names[0] == "app-localization"
