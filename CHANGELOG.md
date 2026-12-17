@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fewer `SG-SC-003` (obfuscated payload) false alarms: decoding an image or file returned by an API (`b64decode(image_b64)`, `b64_json`) and long minified lookup tables that are not real base64 (no mix of upper case, lower case and digits) are no longer flagged. Public catalog: 378 to 356 skills with this finding; MalSkillBench dev split unchanged.
 * `scan --deps`: looks up the pip and npm packages a skill pins (requirements files, `pyproject.toml`, `package.json`, `package-lock.json`, and `pip install x==1.2` / `npm install x@1.2` commands anywhere in the skill) in the OSV.dev vulnerability database and reports each advisory as `SG-DP-001`, with the fixed version. Only names and versions are sent. Critical advisories block; others are `review`.
 * `--installed` for `scan`, `footprint` and `conflicts`: finds every skill installed for Claude Code (`~/.claude/skills`, `.claude/skills`, plugins) and Codex (`~/.codex/skills`, `.agents/skills`) without typing paths.
 * SkillGuard as an agent skill: `skills/skillguard/SKILL.md` teaches the agent to scan, explain and lock skills before installing them. README: what makes it different, screenshots of the catalog and results pages.
