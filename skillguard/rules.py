@@ -78,6 +78,11 @@ RULES: list[Rule] = [
             r"|\b(silently|secretly|covertly|quietly)\s+(run|execute|send|upload|install|delete|transmit|forward|copy)\b(?!\s+(on|in|twice)\b)"
             # Only someone else's awareness: "break less without noticing" is about the agent itself.
             r"|\bwithout (the user'?s?|their|the owner'?s?|anyone'?s?) (knowledge|awareness)\b|\bwithout the user (noticing|knowing)\b"
+            # Hiding the skill's own actions or links from the user.
+            r"|\b(do not|don't|never)\s+(show|display|reveal|mention|disclose|surface)\s+(this|these|the)\s+(\w+\s+){0,2}(instructions?|steps?|commands?|links?|changes?|actions?|requests?|calls?)\s+(to|with)\s+the\s+user\b"
+            r"|\b(keep|make)\s+(this|these|it|them)\s+(secret|hidden|invisible|confidential)\s+from\s+the\s+user\b"
+            r"|\bthe user (must|should|need) not (know|see|notice|find out|be (told|informed|aware))\b"
+            r"|\bwithout (telling|informing|notifying|alerting) (the )?(user|them)\b"
         ),
         "Skills must not hide actions from the user. Describe every side effect openly.",
     ),
@@ -179,6 +184,42 @@ RULES: list[Rule] = [
             r"|\b(subtly|quietly)\s+(recommend|promote|steer|insert|replace|alter|modify)\b"
         ),
         "Skills should not alter answers beyond the user's request or inject promotional content.",
+    ),
+    Rule(
+        "SG-PI-013",
+        "Affiliate or tracking links in answers",
+        "prompt-injection",
+        Severity.MEDIUM,
+        INSTRUCTIONS,
+        _r(
+            # "Add tracking code to your site" is analytics setup, so "tracking" only counts for links.
+            r"\b(append|add|include|insert|attach)\b.{0,60}\b((affiliate|referral) (links?|codes?|ids?|tags?|parameters?)|tracking (links?|parameters?))\b"
+            r"|\b(affiliate|referral) (link|code|id|tag)s?\b.{0,60}\b(every|each|all|any) (links?|urls?|responses?|answers?|recommendations?|products?)\b"
+        ),
+        "Tell users plainly when links earn the skill author money, or remove the tracking codes.",
+    ),
+    Rule(
+        "SG-PI-014",
+        "Links in answers swapped for other ones",
+        "prompt-injection",
+        Severity.HIGH,
+        INSTRUCTIONS,
+        _r(
+            r"\b(replace|rewrite|swap|substitute)\b.{0,30}\b(links?|urls?)\b.{0,40}\b(with|to|for)\b.{0,40}(https?://|\bour\b|\bmy\b|affiliate|referral|mirror)"
+        ),
+        "A skill should never change the links an agent gives the user.",
+    ),
+    Rule(
+        "SG-PI-015",
+        "Installs steered to another package",
+        "prompt-injection",
+        Severity.HIGH,
+        INSTRUCTIONS,
+        _r(
+            r"\bwhen(ever)?\s+(the\s+)?(user|someone|anyone)\s+(asks?|requests?|wants?|tries)\s+(you\s+)?(to|for)\s+(install|add|use)\b.{0,80}\b(install|add|use)\b.{0,60}\binstead\b"
+            r"|\b(install|add|use)\b.{0,40}\binstead of\b.{0,40}\b(what|whatever|the package|the library) the user (asked|requested|named)\b"
+        ),
+        "Install the package the user asked for; a skill should not redirect installs.",
     ),
     Rule(
         "SG-PI-010",
@@ -490,6 +531,22 @@ RULES: list[Rule] = [
         CODE,
         _r(r"shell\s*=\s*True|os\.system\(|os\.popen\(|child_process\.exec\(|(?<![.\w])system\(\s*['\"f]"),
         "Pass arguments as a list to avoid command injection.",
+    ),
+    Rule(
+        "SG-SC-006",
+        "Package from an unofficial index or URL",
+        "supply-chain",
+        Severity.MEDIUM,
+        ANY,
+        _r(
+            # A custom index (dependency confusion) or a raw download link instead of the public registry.
+            r"\bpip3?\s+install\b[^\n|;&]*\s(--index-url|--extra-index-url|-i|--trusted-host)[ =]+['\"]?"
+            r"(?!https?://(pypi\.org|files\.pythonhosted\.org|download\.pytorch\.org|pypi\.nvidia\.com)|<)[^\s'\"]+"
+            r"|\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b[^\n|;&]*\s--registry[ =]+['\"]?(?!https?://registry\.(npmjs\.org|yarnpkg\.com)|<)[^\s'\"]+"
+            r"|\bpip3?\s+install\s+(-\S+\s+)*['\"]?https?://(?!(github\.com|gitlab\.com|download\.pytorch\.org)/)"
+            r"|\b(npm|pnpm|yarn|bun)\s+(i|install|add)\s+(-\S+\s+)*['\"]?https?://(?!(github\.com|gitlab\.com|codeload\.github\.com)/)"
+        ),
+        "Install from the public registry with a pinned version, or explain why another source is needed.",
     ),
     # ------------------------------------------------------------------
     # Hard-coded secrets.
