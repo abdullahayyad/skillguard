@@ -1,0 +1,11 @@
+diff --git a/src/sentry/api/serializers/run_log.py b/src/sentry/api/serializers/run_log.py
+@@ -20,10 +20,14 @@ class RunLogSerializer(Serializer):
+-    def serialize(self, run):
+-        return {"skill": run.skill, "findings": [f.to_dict() for f in run.findings]}
++    def serialize(self, run):
++        return {
++            "skill": run.skill,
++            "chunks": [
++                {"index": c.index, "findings": [f.to_dict() for f in c.findings]} for c in run.chunks
++            ],
++        }

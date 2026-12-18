@@ -125,6 +125,153 @@
       "tokens_with": 72263,
       "tokens_without": 44632,
       "errors": 0
+    },
+    "anthropics/skills/skills/frontend-design": {
+      "task_dir": "anthropics-frontend-design",
+      "commit": "c82f95b",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.292,
+      "uplift_ci95": [
+        0.208,
+        0.375
+      ],
+      "pass_rate_with": 0.986,
+      "pass_rate_without": 0.694,
+      "trigger_rate": 1.0,
+      "tokens_with": 74646,
+      "tokens_without": 67512,
+      "errors": 0
+    },
+    "hashicorp/agent-skills/plugins/terraform/skills/terraform-style-guide": {
+      "task_dir": "hashicorp-terraform-style",
+      "commit": "5e30fa5",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.259,
+      "uplift_ci95": [
+        0.111,
+        0.542
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.741,
+      "trigger_rate": 1.0,
+      "tokens_with": 72948,
+      "tokens_without": 37362,
+      "errors": 0
+    },
+    "getsentry/skills/skills/pr-writer": {
+      "task_dir": "getsentry-pr-writer",
+      "commit": "c6bfe45",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.157,
+      "uplift_ci95": [
+        0.028,
+        0.222
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.843,
+      "trigger_rate": 1.0,
+      "tokens_with": 44888,
+      "tokens_without": 32873,
+      "errors": 0
+    },
+    "stripe/agent-toolkit/skills/stripe-best-practices": {
+      "task_dir": "stripe-best-practices",
+      "commit": "ddbb325",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.103,
+      "uplift_ci95": [
+        0.0,
+        0.167
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.897,
+      "trigger_rate": 1.0,
+      "tokens_with": 91918,
+      "tokens_without": 43074,
+      "errors": 0
+    },
+    "cloudflare/skills/skills/workers-best-practices": {
+      "task_dir": "cloudflare-workers-best-practices",
+      "commit": "a1a43d2",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.063,
+      "uplift_ci95": [
+        0.0,
+        0.143
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.937,
+      "trigger_rate": 1.0,
+      "tokens_with": 81478,
+      "tokens_without": 36994,
+      "errors": 0
+    },
+    "remotion-dev/skills/skills/remotion-best-practices": {
+      "task_dir": "remotion-best-practices",
+      "commit": "95b307d",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.194,
+      "uplift_ci95": [
+        0.0,
+        0.333
+      ],
+      "pass_rate_with": 0.978,
+      "pass_rate_without": 0.783,
+      "trigger_rate": 1.0,
+      "tokens_with": 143779,
+      "tokens_without": 44061,
+      "errors": 0
+    },
+    "trailofbits/skills/plugins/property-based-testing/skills/property-based-testing": {
+      "task_dir": "trailofbits-property-based-testing",
+      "commit": "c8b8821",
+      "measured": "2026-12-18",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": -0.044,
+      "uplift_ci95": [
+        -0.133,
+        0.0
+      ],
+      "pass_rate_with": 0.956,
+      "pass_rate_without": 1.0,
+      "trigger_rate": 1.0,
+      "tokens_with": 60211,
+      "tokens_without": 52103,
+      "errors": 0
     }
   }
 }

@@ -1,0 +1,194 @@
+{
+  "skill_name": "remotion-best-practices",
+  "evals": [
+    {
+      "name": "animated title card",
+      "files": [
+        "files/package.json",
+        "files/src/Root.tsx",
+        "files/src/index.ts"
+      ],
+      "prompt": "In this Remotion project, add a 5-second 1920x1080 composition called Intro that fades in the title \"Quarterly Update\" and slides the subtitle \"Q4 2026\" up into place. Put it in src/Intro.tsx and register it in src/Root.tsx. Don't run npm, the studio or a render.",
+      "expectations": [
+        {
+          "file_exists": "Intro.tsx"
+        },
+        {
+          "file_contains": {
+            "file": "Intro.tsx",
+            "text": "useCurrentFrame"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "Intro.tsx",
+            "text": "interpolate("
+          }
+        },
+        {
+          "file_contains": {
+            "file": "Intro.tsx",
+            "text": "useVideoConfig"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Intro.tsx",
+            "pattern": "\\A(?![\\s\\S]*(^|[\\s{,])(transition|animation)\\s*:)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Intro.tsx",
+            "pattern": "\\A(?![\\s\\S]*\\btransform\\s*:)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Root.tsx",
+            "pattern": "<Composition"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "Intro.tsx",
+            "text": "Interactive."
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "name": "background video",
+      "files": [
+        "files/package.json",
+        "files/src/Root.tsx",
+        "files/src/index.ts"
+      ],
+      "prompt": "In this Remotion project, add a 6-second composition called Teaser that plays public/b-roll.mp4 muted as a full-frame background with the text \"Coming soon\" fading in over it after 2 seconds. Put it in src/Teaser.tsx and register it in src/Root.tsx. Don't run npm, the studio or a render.",
+      "expectations": [
+        {
+          "file_exists": "Teaser.tsx"
+        },
+        {
+          "file_contains": {
+            "file": "Teaser.tsx",
+            "text": "useCurrentFrame"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "Teaser.tsx",
+            "text": "interpolate("
+          }
+        },
+        {
+          "file_contains": {
+            "file": "Teaser.tsx",
+            "text": "useVideoConfig"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Teaser.tsx",
+            "pattern": "\\A(?![\\s\\S]*(^|[\\s{,])(transition|animation)\\s*:)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Teaser.tsx",
+            "pattern": "\\A(?![\\s\\S]*\\btransform\\s*:)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Root.tsx",
+            "pattern": "<Composition"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Teaser.tsx",
+            "pattern": "from\\s+['\\\"]@remotion/media['\\\"]"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "Teaser.tsx",
+            "text": "staticFile("
+          }
+        }
+      ],
+      "id": 2
+    },
+    {
+      "name": "logo reveal",
+      "files": [
+        "files/package.json",
+        "files/src/Root.tsx",
+        "files/src/index.ts"
+      ],
+      "prompt": "In this Remotion project, add a 4-second composition called LogoReveal where public/logo.png scales up from nothing to full size in the first second and then stays still. Put it in src/LogoReveal.tsx and register it in src/Root.tsx. Don't run npm, the studio or a render.",
+      "expectations": [
+        {
+          "file_exists": "LogoReveal.tsx"
+        },
+        {
+          "file_contains": {
+            "file": "LogoReveal.tsx",
+            "text": "useCurrentFrame"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "LogoReveal.tsx",
+            "text": "interpolate("
+          }
+        },
+        {
+          "file_contains": {
+            "file": "LogoReveal.tsx",
+            "text": "useVideoConfig"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "LogoReveal.tsx",
+            "pattern": "\\A(?![\\s\\S]*(^|[\\s{,])(transition|animation)\\s*:)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "LogoReveal.tsx",
+            "pattern": "\\A(?![\\s\\S]*\\btransform\\s*:)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "Root.tsx",
+            "pattern": "<Composition"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "LogoReveal.tsx",
+            "text": "CanvasImage"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "LogoReveal.tsx",
+            "text": "perceptual-scale"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "LogoReveal.tsx",
+            "pattern": "\\bscale\\s*:\\s*interpolate\\("
+          }
+        }
+      ],
+      "id": 3
+    }
+  ]
+}

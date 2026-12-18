@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Better free-text catalog search (`catalog show "translate my app"`): stemming, intent words ignored, synonym groups and technology aliases, and skills that match every concept of the query ranked first. Precision at 5 on 20 held-out queries: 52.0% to 58.7% (30 tuning queries: 80.7% to 97.3%). Evaluation set in `registry/search_eval.json`.
+* `eval`: input files under `files/` keep their folder layout in the agent's workspace (`files/src/Root.tsx` lands at `src/Root.tsx`).
+* Uplift measured for seven more public skills (13 in total), shown in the catalog's Uplift column and on the Results page: `frontend-design` +29, HashiCorp `terraform-style-guide` +26 and Sentry `pr-writer` +16 help; Stripe, Cloudflare Workers, Remotion and Trail of Bits `property-based-testing` show no clear effect, at 8-100k extra tokens per task. Tasks in `benchmarks/uplift/`, full results in `benchmarks/uplift/results/`.
 * `scan --deps`: looks up the pip and npm packages a skill pins (requirements files, `pyproject.toml`, `package.json`, `package-lock.json`, and `pip install x==1.2` / `npm install x@1.2` commands anywhere in the skill) in the OSV.dev vulnerability database and reports each advisory as `SG-DP-001`, with the fixed version. Only names and versions are sent. Critical advisories block; others are `review`.
 * `--installed` for `scan`, `footprint` and `conflicts`: finds every skill installed for Claude Code (`~/.claude/skills`, `.claude/skills`, plugins) and Codex (`~/.codex/skills`, `.agents/skills`) without typing paths.
 * SkillGuard as an agent skill: `skills/skillguard/SKILL.md` teaches the agent to scan, explain and lock skills before installing them. README: what makes it different, screenshots of the catalog and results pages.

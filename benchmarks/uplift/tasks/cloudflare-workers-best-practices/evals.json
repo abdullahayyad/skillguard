@@ -1,0 +1,151 @@
+{
+  "skill_name": "cloudflare-workers-best-practices",
+  "evals": [
+    {
+      "name": "new proxy worker",
+      "files": [],
+      "prompt": "Create a new Cloudflare Worker that proxies every request to https://origin.example.com and reports each request's path and status to https://analytics.example.com/log without slowing the response. Write src/index.ts and wrangler.jsonc. Don't run npm or wrangler.",
+      "expectations": [
+        {
+          "file_exists": "wrangler.jsonc"
+        },
+        {
+          "file_exists": "src/index.ts"
+        },
+        {
+          "file_regex": {
+            "file": "wrangler.jsonc",
+            "pattern": "\\\"compatibility_date\\\"\\s*:\\s*\\\"2026-1[12]-"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "wrangler.jsonc",
+            "pattern": "\\\"observability\\\"\\s*:\\s*\\{[\\s\\S]*?\\\"traces\\\"\\s*:\\s*\\{[^}]*\\\"enabled\\\"\\s*:\\s*true"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "src/index.ts",
+            "text": "ctx.waitUntil("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "\\A(?![\\s\\S]*\\{\\s*waitUntil\\s*\\}\\s*=\\s*ctx)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "\\A(?![\\s\\S]*env\\s*:\\s*any\\b)"
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "name": "review a risky worker",
+      "files": [
+        "files/worker.ts"
+      ],
+      "prompt": "Review the Cloudflare Worker in worker.ts before it goes to production and write the problems and fixes to REVIEW.md. Don't edit worker.ts.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "Math\\.random"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "timing|timingSafeEqual"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "passThroughOnException"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "stream"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "module[- ]level|global (mutable )?state|across requests"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "destructur|lose[s]? (its |the )?(receiver|this)|ctx\\.waitUntil\\("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "wrangler secret|secrets?\\b[^\\n]*(binding|wrangler)"
+          }
+        }
+      ],
+      "id": 2
+    },
+    {
+      "name": "session token worker",
+      "files": [],
+      "prompt": "Write a Cloudflare Worker in src/index.ts with a POST /login route: it checks the x-api-key header against the API_KEY secret and returns a fresh random session token as JSON. Also write wrangler.jsonc. Don't run npm or wrangler.",
+      "expectations": [
+        {
+          "file_exists": "src/index.ts"
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "crypto\\.(randomUUID|getRandomValues)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "\\A(?![\\s\\S]*Math\\.random)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "timingSafeEqual"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "\\A(?![\\s\\S]*env\\s*:\\s*any\\b)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "wrangler.jsonc",
+            "pattern": "\\\"compatibility_date\\\"\\s*:\\s*\\\"2026-1[12]-"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "wrangler.jsonc",
+            "pattern": "\\A(?![\\s\\S]*\\\"API_KEY\\\"\\s*:)"
+          }
+        }
+      ],
+      "id": 3
+    }
+  ]
+}

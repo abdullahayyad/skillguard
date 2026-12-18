@@ -133,18 +133,25 @@ Caveats:
 - The example skill encodes conventions a model cannot guess, so a large uplift is expected. A general-knowledge skill would show a smaller one.
 - Plain-English expectations are graded by Claude, so they are not deterministic.
 
-### Public skills (2026-12-14)
+### Public skills (2026-12-14 and 2026-12-18)
 
-Six popular public skills, each with 3 tasks written for it (`benchmarks/uplift/tasks/`), 3 trials per arm: 108 agent runs plus grading, Claude Opus 5.5 at medium effort through the person's Claude subscription, 0 failed runs. Skills are pinned to a commit in [`uplift/skills.json`](uplift/skills.json); rerun with `python benchmarks/run_uplift.py --repos ~/skill-repos`.
+Thirteen popular public skills, each with 3 tasks written for it (`benchmarks/uplift/tasks/`), 3 trials per arm: 234 agent runs plus grading (six skills measured on 2026-12-14, seven on 2026-12-18), Claude Opus 5.5 at medium effort through the person's Claude subscription, 0 failed runs. Skills are pinned to a commit in [`uplift/skills.json`](uplift/skills.json); rerun with `python benchmarks/run_uplift.py --repos ~/skill-repos`.
 
 | Skill | Verdict | Uplift (points) | 95% CI | Pass rate with / without | Tokens per run with / without |
 |---|---|---|---|---|---|
 | anthropics/skills `theme-factory` | **helps** | +72 | +33 to +100 | 100% / 28% | 60k / 48k |
 | anthropics/skills `internal-comms` | **helps** | +62 | +40 to +75 | 96% / 34% | 47k / 36k |
+| anthropics/skills `frontend-design` | **helps** | +29 | +21 to +38 | 99% / 69% | 75k / 68k |
+| hashicorp/agent-skills `terraform-style-guide` | **helps** | +26 | +11 to +54 | 100% / 74% | 73k / 37k |
+| getsentry/skills `pr-writer` | **helps** | +16 | +3 to +22 | 100% / 84% | 45k / 33k |
 | getsentry/skills `commit` | **helps** | +11 | +7 to +14 | 100% / 89% | 34k / 33k |
-| supabase/agent-skills `supabase-postgres-best-practices` | no clear effect | +4 | 0 to +8 | 98% / 94% | 61k / 35k |
-| vercel-labs/agent-skills `react-best-practices` | no clear effect | 0 | 0 to 0 | 100% / 100% | 72k / 45k |
-| anthropics/skills `brand-guidelines` | no clear effect | -3 | -8 to 0 | 97% / 100% | 40k / 32k |
+| remotion-dev/skills `remotion-best-practices` | no clear effect | +19 | +0 to +33 | 98% / 78% | 144k / 44k |
+| stripe/agent-toolkit `stripe-best-practices` | no clear effect | +10 | +0 to +17 | 100% / 90% | 92k / 43k |
+| cloudflare/skills `workers-best-practices` | no clear effect | +6 | +0 to +14 | 100% / 94% | 81k / 37k |
+| supabase/agent-skills `supabase-postgres-best-practices` | no clear effect | +4 | +0 to +8 | 98% / 94% | 61k / 35k |
+| vercel-labs/agent-skills `react-best-practices` | no clear effect | +0 | +0 to +0 | 100% / 100% | 72k / 45k |
+| anthropics/skills `brand-guidelines` | no clear effect | -3 | -8 to +0 | 97% / 100% | 40k / 32k |
+| trailofbits/skills `property-based-testing` | no clear effect | -4 | -13 to +0 | 96% / 100% | 60k / 52k |
 
 The skill loaded in 100% of with-skill runs. The pattern is clear: **skills that carry information the model cannot know help a lot, and best-practice skills for well-known technologies do not help a strong model.**
 
@@ -153,8 +160,9 @@ The skill loaded in 100% of with-skill runs. The pattern is clear: **skills that
 * Sentry's `commit` skill holds its commit conventions; without it some subjects ran past the 70-character limit.
 * The Supabase and React skills restate practices Claude Opus 5.5 already follows (the only Supabase miss without the skill was `gen_random_uuid()` primary keys instead of identity or UUIDv7). They also add 25-28k tokens per task, which is a cost with no measured benefit.
 * `brand-guidelines` describes Anthropic's public brand, which the model already knows.
+* The second batch confirms the pattern. `frontend-design` (+29) carries a specific visual style; HashiCorp's `terraform-style-guide` (+26) a file layout and naming rules; Sentry's `pr-writer` (+16) its PR format ("Fixes SENTRY-..." lines, no headings). Best-practice skills for Stripe (+10), Cloudflare Workers (+6) and Remotion (+19) lean positive, but their intervals touch zero, and they cost 39-100k extra tokens per task (Remotion: 144k against 44k). Trail of Bits' `property-based-testing` made no difference (-4): Claude Opus 5.5 already writes sound Hypothesis tests.
 
-Review before publishing found two unfair checks, fixed and rescored from the cache with no new runs: a React check expected a warning about `lucide-react` barrel imports, which Next.js now optimises by default, and a Supabase check accepted only one spelling of UUIDv7.
+Review before publishing found two unfair checks in each batch, fixed and rescored from the cache with no new runs: a React check expected a warning about `lucide-react` barrel imports, which Next.js now optimises by default, and a Supabase check accepted only one spelling of UUIDv7. In batch 2, a Stripe check failed code whose comment explained why `payment_method_types` was left out, and a property-based-testing check accepted only `slugify(slugify(x))`, not the same idempotence test written through a variable; a keyword check on a review was replaced by the blind judge.
 
 Caveats:
 - 3 tasks per skill, written by us, not by the skill authors. A different task set could move the numbers.

@@ -28,3 +28,6 @@ packages = ["skillguard", "skillguard.catalog"]
 
 [tool.setuptools.package-data]
 "skillguard.catalog" = ["data/*.json.gz", "data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

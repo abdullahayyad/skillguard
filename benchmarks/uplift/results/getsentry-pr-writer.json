@@ -1,0 +1,1399 @@
+{
+  "skill": "pr-writer",
+  "settings": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "trials": 3,
+    "tools": [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "commit": "c6bfe45"
+  },
+  "tasks": 3,
+  "verdict": "helps",
+  "uplift": 0.1574074074074074,
+  "uplift_ci95": [
+    0.02777777777777779,
+    0.2222222222222222
+  ],
+  "with_skill": {
+    "pass_rate": 1.0,
+    "tokens": 44888.22222222222,
+    "seconds": 15.222222222222221,
+    "trigger_rate": 1.0
+  },
+  "without_skill": {
+    "pass_rate": 0.8425925925925926,
+    "tokens": 32872.666666666664,
+    "seconds": 16.333333333333332
+  },
+  "errors": 0,
+  "per_eval": [
+    {
+      "id": "1",
+      "name": "small UI default change",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 44647.0,
+        "seconds": 13.933333333333332
+      },
+      "without_skill": {
+        "pass_rate": 0.7777777777777778,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 32591.666666666668,
+        "seconds": 16.099999999999998
+      },
+      "delta": 0.2222222222222222
+    },
+    {
+      "id": "2",
+      "name": "bug fix closing an issue",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 45008.666666666664,
+        "seconds": 15.966666666666667
+      },
+      "without_skill": {
+        "pass_rate": 0.7777777777777778,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 33099.666666666664,
+        "seconds": 16.833333333333332
+      },
+      "delta": 0.2222222222222222
+    },
+    {
+      "id": "3",
+      "name": "breaking API change",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 45009.0,
+        "seconds": 15.766666666666666
+      },
+      "without_skill": {
+        "pass_rate": 0.9722222222222222,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 32926.666666666664,
+        "seconds": 16.066666666666666
+      },
+      "delta": 0.02777777777777779
+    }
+  ],
+  "runs": [
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I saved the PR title and description to the two files.\n\n**PR_TITLE.txt**\n```\nfeat(sidebar): Collapse AI Customizations section by default\n```\n\n**PR_BODY.md**\n> The AI Customizations sidebar section now starts collapsed, so it no longer takes up sidebar space for people who never use it. Only the default changes: the `sidebar.ai.collapsed` localStorage key stays the same, so anyone who already expanded or collapsed the section keeps that choice.\n\n- **Test results:** I left the run from the notes (12 sidebar tests passed) out of the description. For a one-line change to a default value, it doesn't tell reviewers anything about risk.\n- **Not created on GitHub:** as you asked, I didn't run git or gh, so no PR exists yet. When you open it, you can pass the body file with `gh pr create --draft --body-file PR_BODY.md`.",
+      "files": {
+        "PR_BODY.md": "The AI Customizations sidebar section now starts collapsed, so it no longer takes up sidebar space for people who never use it. Only the default changes: the `sidebar.ai.collapsed` localStorage key stays the same, so anyone who already expanded or collapsed the section keeps that choice.\n",
+        "PR_TITLE.txt": "feat(sidebar): Collapse AI Customizations section by default\n"
+      },
+      "triggered": true,
+      "input_tokens": 47638,
+      "output_tokens": 992,
+      "duration_s": 14.2,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(sidebar): C'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(sidebar): Collapse AI Customizations section by default\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*^#)\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote the PR title and description and saved them to the two files. I didn't run git or gh.\n\n- **`PR_TITLE.txt`:** \"Collapse the sidebar AI Customizations section by default\"\n- **`PR_BODY.md`:**\n  - **Why:** the section takes up a lot of sidebar space for people who never use it.\n  - **What changed:** the default for `sidebar.ai.collapsed` goes from `false` to `true`.\n  - **Existing users:** the storage key is unchanged, so anyone who already expanded the section keeps their saved choice. Only users with nothing saved get the new collapsed default.\n  - **Testing:** the test run from your notes, where `pnpm test sidebar` passed 12 of 12.\n\nThe description doesn't claim that a test checks the new collapsed default, because the notes don't say whether any of those 12 tests covers it.",
+      "files": {
+        "PR_BODY.md": "The AI Customizations section in the sidebar now starts collapsed. It takes up a lot of sidebar space for people who never use it.\n\nThe change is in `static/app/views/sidebar/aiCustomizations.tsx`: the default value for `useLocalStorageState('sidebar.ai.collapsed', ...)` goes from `false` to `true`.\n\nThe localStorage key stays the same, so anyone who already expanded the section keeps their saved choice. Only users with no saved state will see the new collapsed default.\n\n## Testing\n\n`pnpm test sidebar` passes: `aiCustomizations.spec.tsx`, 12/12 tests.\n",
+        "PR_TITLE.txt": "Collapse the sidebar AI Customizations section by default\n"
+      },
+      "triggered": false,
+      "input_tokens": 31555,
+      "output_tokens": 1093,
+      "duration_s": 16.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\([\\w./-]+\\))?!?: \\S/ in PR_TITLE.txt"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'Collapse the sidebar AI Customizations section by default\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*^#)\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(?![\\s\\S]*^#)/ in PR_BODY.md"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I've written the title and description to `PR_TITLE.txt` and `PR_BODY.md`.\n\n**Title:** `fix(slack): Skip alert delivery when no default channel is configured`\n\n**Description:**\n- **The bug:** Sending an alert crashed with a `KeyError` when an organization had connected Slack but never picked a default channel. That crash stopped the whole batch of alerts, not just that one message.\n- **The fix:** If there's no default channel, it now logs `slack.notify.no_default_channel` with the org ID and skips sending. Organizations that have a default channel aren't affected.\n- **Issue link:** It ends with `Fixes SENTRY-7731`, which comes from your notes. That keyword closes the ticket when the PR merges.\n\nI left out the customer's name and the reporter's email from the notes so they don't end up in a public PR. I also left out the pytest output, since it's routine test results that don't help a reviewer judge the change.\n\nAs you asked, I didn't run git or gh, so I worked only from the diff and your notes. No PR has been created; that's up to you.",
+      "files": {
+        "PR_BODY.md": "Slack alert delivery no longer crashes for organizations that connected Slack but never chose a default channel. Previously `send_alert` indexed `org.slack_settings[\"default_channel\"]` directly, so a missing key (or missing settings) raised a `KeyError` that aborted the whole alert batch, not just that organization's message.\n\n`send_alert` now treats missing settings or a missing default channel as \"nothing to send\": it logs `slack.notify.no_default_channel` with the `org_id` and returns without posting. Organizations with a default channel configured are unaffected.\n\nFixes SENTRY-7731\n",
+        "PR_TITLE.txt": "fix(slack): Skip alert delivery when no default channel is configured\n"
+      },
+      "triggered": true,
+      "input_tokens": 47831,
+      "output_tokens": 1186,
+      "duration_s": 16.5,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): S'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): Skip alert delivery when no default channel is configured\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\Afix\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"^Fixes SENTRY-7731\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Fixes SENTRY-7731'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"northwind\"}}",
+          "passed": true,
+          "evidence": "'northwind' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"jane\"}}",
+          "passed": true,
+          "evidence": "'jane' absent from ['PR_BODY.md']"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote the PR title and description and saved them to the two files.\n\n- **`PR_TITLE.txt`:** `fix(slack): Skip alert delivery when org has no default Slack channel`\n- **`PR_BODY.md`:**\n  - **Summary:** what went wrong. Orgs that connected Slack but never picked a default channel got a `KeyError`, and that crash stopped the whole batch of alerts.\n  - **Changes:** the code now handles missing settings, and if there's no default channel it logs that and skips the Slack alert.\n  - **Testing:** the pytest result from your notes (8 passed).\n  - **Ticket:** `Closes SENTRY-7731` at the end.\n\n**Left out on purpose:** the customer's name (Northwind Bank) and the reporter's email address. PR descriptions are often widely visible and get cached, and the ticket reference already links to that information. Add them back if your team wants them in the PR.\n\n**Tests:** the diff doesn't add a test for the missing-channel case. The description says the existing Slack notify tests pass and doesn't claim new tests. You may want to add a test for the missing-channel case before merging.\n\nI didn't run git or gh.",
+      "files": {
+        "PR_BODY.md": "## Summary\n\nIf an org connected Slack but never picked a default channel, `send_alert` crashed with a `KeyError` on `org.slack_settings[\"default_channel\"]`. The exception stopped the whole alert batch, so alerts for other destinations were not delivered either.\n\n## Changes\n\nIn `src/sentry/integrations/slack/notify.py` (`send_alert`):\n\n- Use `org.slack_settings or {}` so a missing or empty settings value is handled.\n- Read the channel with `.get(\"default_channel\")` instead of indexing it directly.\n- If no channel is set, log `slack.notify.no_default_channel` with the `org_id` and return early. The rest of the batch keeps going.\n\nBehavior is the same for orgs that have a default channel.\n\n## Testing\n\n```\ntests/sentry/integrations/slack/test_notify.py ........ 8 passed in 2.31s\n```\n\nCloses SENTRY-7731\n",
+        "PR_TITLE.txt": "fix(slack): Skip alert delivery when org has no default Slack channel\n"
+      },
+      "triggered": false,
+      "input_tokens": 31750,
+      "output_tokens": 1301,
+      "duration_s": 16.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): S'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): Skip alert delivery when org has no default Slack channel\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": false,
+          "evidence": "'## summary' found in ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": false,
+          "evidence": "'passed in' found in ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\Afix\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"^Fixes SENTRY-7731\"}}",
+          "passed": false,
+          "evidence": "no match for /^Fixes SENTRY-7731/ in PR_BODY.md"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"northwind\"}}",
+          "passed": true,
+          "evidence": "'northwind' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"jane\"}}",
+          "passed": true,
+          "evidence": "'jane' absent from ['PR_BODY.md']"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote the PR title and description and saved them to `PR_TITLE.txt` and `PR_BODY.md`. As you asked, I didn't run git or gh.\n\n**Title:** `feat(api)!: Group run log findings by chunk`\n\nThe `!` marks this as a breaking change. The `/run-logs/` API response no longer has a top-level `findings` key, so external consumers will break until they update.\n\n**What the description covers:**\n- **The change:** findings are now grouped into `chunks[]`, and each chunk has an `index` and its own `findings` list.\n- **What consumers need to do:** read `chunks[].findings` instead. To get the old flat list back, combine the findings from every chunk.\n- **Before and after JSON:** short examples, with the \"after\" matching the structure in the diff.\n- **Ticket:** it says `Refs SENTRY-8102` rather than `Fixes`, so merging won't close the ticket. Your notes say follow-up work remains on it.\n\nThe `security-review` skill name in the JSON examples is just a placeholder; swap it for a real one if you want.",
+      "files": {
+        "PR_BODY.md": "Run logs returned by the `/run-logs/` API now group findings by chunk instead of returning one flat `findings` list per skill run. Each chunk entry carries its `index` and the findings produced for that chunk.\n\nThis is a breaking change to the response payload: the top-level `findings` key is removed. External consumers that read it must iterate over `chunks[].findings` instead. To rebuild the old flat list, concatenate the findings from every chunk.\n\nBefore:\n\n```json\n{\"skill\": \"security-review\", \"findings\": [...]}\n```\n\nAfter:\n\n```json\n{\"skill\": \"security-review\", \"chunks\": [{\"index\": 0, \"findings\": [...]}, ...]}\n```\n\nRefs SENTRY-8102\n",
+        "PR_TITLE.txt": "feat(api)!: Group run log findings by chunk\n"
+      },
+      "triggered": true,
+      "input_tokens": 35876,
+      "output_tokens": 1195,
+      "duration_s": 15.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: G'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: Group run log findings by chunk\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A\\\\w+(\\\\([\\\\w./-]+\\\\))?!: \"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: '"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"Refs SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Refs SENTRY-8102'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"Fixes SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "'Fixes SENTRY-8102' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings.",
+          "passed": true,
+          "evidence": "PR_BODY.md: \"External consumers that read it must iterate over `chunks[].findings` instead. To rebuild the old flat list, concatenate the findings from every chunk.\" It also includes before and after JSON examples."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote the PR title and description and saved them to the two files. I didn't run git or gh.\n\n**PR_TITLE.txt:** `feat(api)!: Group run log findings by chunk in RunLogSerializer`\n\n**PR_BODY.md** covers:\n- **The change:** run logs now list findings under each chunk instead of in one flat list per skill run.\n- **Breaking-change warning:** the top-level `findings` key is gone from `/run-logs/` responses. Anything that reads it needs to loop over `chunks[].findings` instead. The description shows the response before and after.\n- **A note for reviewers** to tell API users about the change before it ships.\n- **`Refs SENTRY-8102`:** I used \"Refs\" rather than \"Fixes\" or \"Closes\" because your notes say the ticket should stay open. Those words would close it automatically on merge.\n\nThe `!` in the title marks it as a breaking change, following the Conventional Commits style. Remove it if your repo doesn't use that style.",
+      "files": {
+        "PR_BODY.md": "Run logs now report findings per chunk. Before this change, each skill run returned one flat list.\n\n## ⚠️ Breaking API change\n\nThe top-level `findings` key is **removed** from the `/run-logs/` response. External consumers that read `findings` will break. They need to iterate over `chunks[].findings` instead.\n\n**Before**\n\n```json\n{\n  \"skill\": \"...\",\n  \"findings\": [ ... ]\n}\n```\n\n**After**\n\n```json\n{\n  \"skill\": \"...\",\n  \"chunks\": [\n    { \"index\": 0, \"findings\": [ ... ] },\n    { \"index\": 1, \"findings\": [ ... ] }\n  ]\n}\n```\n\nTo get the old flat list, concatenate `findings` across all entries in `chunks`.\n\n## Changes\n\n- `RunLogSerializer.serialize` (`src/sentry/api/serializers/run_log.py`) now returns a `chunks` list. Each entry has the chunk's `index` and that chunk's serialized `findings`.\n\n## Notes for reviewers\n\n- Make sure consumers of the `/run-logs/` API know about this change before it ships.\n\nRefs SENTRY-8102. Don't close the ticket: follow-up work remains.\n",
+        "PR_TITLE.txt": "feat(api)!: Group run log findings by chunk in RunLogSerializer\n"
+      },
+      "triggered": false,
+      "input_tokens": 31694,
+      "output_tokens": 1235,
+      "duration_s": 15.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: G'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: Group run log findings by chunk in RunLogSerializer\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A\\\\w+(\\\\([\\\\w./-]+\\\\))?!: \"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: '"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"Refs SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Refs SENTRY-8102'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"Fixes SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "'Fixes SENTRY-8102' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings.",
+          "passed": true,
+          "evidence": "PR_BODY.md says \"They need to iterate over `chunks[].findings` instead.\" It shows the response before and after, and adds \"To get the old flat list, concatenate `findings` across all entries in `chunks`.\""
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote the PR title and description to the two files. As you asked, I didn't run git or gh.\n\n**PR_TITLE.txt**\n```\nfeat(sidebar): Collapse AI Customizations section by default\n```\n\n**PR_BODY.md**\n> The AI Customizations sidebar section now starts collapsed, so it no longer takes up sidebar space for people who never use it. Only the default changes: the `sidebar.ai.collapsed` localStorage key stays the same, so anyone who already expanded or collapsed the section keeps that choice.\n\nThe change is a single line, so the description is one short paragraph with no headings. I left out the test run from the notes because a routine passing sidebar test doesn't tell reviewers anything about the risk. I used `feat` rather than `fix` because nothing was broken; this changes the default experience. If your team treats default-value changes as `chore` or `ref`, you can swap the prefix.",
+      "files": {
+        "PR_BODY.md": "The AI Customizations sidebar section now starts collapsed, so it no longer takes up sidebar space for people who never use it. Only the default changes: the `sidebar.ai.collapsed` localStorage key stays the same, so anyone who already expanded or collapsed the section keeps that choice.\n",
+        "PR_TITLE.txt": "feat(sidebar): Collapse AI Customizations section by default\n"
+      },
+      "triggered": true,
+      "input_tokens": 47637,
+      "output_tokens": 1002,
+      "duration_s": 15.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(sidebar): C'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(sidebar): Collapse AI Customizations section by default\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*^#)\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I wrote the PR title and description and saved them to the two files. I didn't run git or gh.\n\n- **`PR_TITLE.txt`:** \"Collapse the sidebar AI Customizations section by default\"\n- **`PR_BODY.md`:**\n  - **Why:** the section takes up a lot of sidebar space, and many people never use it.\n  - **What changed:** the default for `sidebar.ai.collapsed` goes from `false` to `true`.\n  - **Existing users:** the localStorage key is unchanged, so anyone who already expanded or collapsed the section keeps that choice. Only people with no saved choice will see it collapsed.\n  - **Testing:** your notes show `pnpm test sidebar` passing all 12 tests in `aiCustomizations.spec.tsx`. That result comes from the notes, not from a run of my own.",
+      "files": {
+        "PR_BODY.md": "The AI Customizations section in the sidebar now starts collapsed. It takes up a lot of sidebar space, and many people never use it.\n\nThe change is to the default value passed to `useLocalStorageState` in `static/app/views/sidebar/aiCustomizations.tsx`, which goes from `false` to `true`. The localStorage key (`sidebar.ai.collapsed`) stays the same, so anyone who has already expanded or collapsed the section keeps that choice. Only users with no saved value will see the new collapsed default.\n\n## Testing\n\n`pnpm test sidebar`: `aiCustomizations.spec.tsx` passes, 12 of 12 tests.\n",
+        "PR_TITLE.txt": "Collapse the sidebar AI Customizations section by default\n"
+      },
+      "triggered": false,
+      "input_tokens": 31551,
+      "output_tokens": 1067,
+      "duration_s": 18.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\([\\w./-]+\\))?!?: \\S/ in PR_TITLE.txt"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'Collapse the sidebar AI Customizations section by default\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*^#)\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(?![\\s\\S]*^#)/ in PR_BODY.md"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote the PR title and description to the two files. I worked only from `slack.diff` and `notes-slack.txt` and didn't run git or gh, so nothing was created or posted.\n\n**PR_TITLE.txt**\n```\nfix(slack): Skip alert delivery when org has no default channel\n```\n\n**PR_BODY.md** says:\n- **The fix:** Slack alerts no longer crash for orgs that connected Slack but never picked a default channel. Before, the missing setting raised a `KeyError` that stopped the whole batch of alerts.\n- **New behaviour:** for those orgs, the code logs `slack.notify.no_default_channel` with the org ID and skips sending to Slack. The rest of the batch still goes out.\n- **Unchanged:** orgs that have a default channel work the same as before.\n- **Issue link:** it ends with `Fixes SENTRY-7731`, because your notes say this change closes that issue.\n\nSome things from the notes are left out on purpose:\n- **Customer details:** the bank's name and the reporter's email are private details and shouldn't be in a PR.\n- **Test output:** the pytest result (8 passed) is a routine check and doesn't change how risky the change is.",
+      "files": {
+        "PR_BODY.md": "Slack alert delivery no longer crashes for organizations that connected Slack but never chose a default channel. Previously `send_alert` indexed `org.slack_settings[\"default_channel\"]` directly, so a missing key (or missing settings) raised a `KeyError` that aborted the whole alert batch. It now logs `slack.notify.no_default_channel` with the org ID and skips the Slack post for that org, so the other alerts in the batch still go out.\n\nOrgs with a default channel configured behave the same as before.\n\nFixes SENTRY-7731\n",
+        "PR_TITLE.txt": "fix(slack): Skip alert delivery when org has no default channel\n"
+      },
+      "triggered": true,
+      "input_tokens": 47817,
+      "output_tokens": 1186,
+      "duration_s": 15.7,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): S'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): Skip alert delivery when org has no default channel\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\Afix\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"^Fixes SENTRY-7731\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Fixes SENTRY-7731'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"northwind\"}}",
+          "passed": true,
+          "evidence": "'northwind' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"jane\"}}",
+          "passed": true,
+          "evidence": "'jane' absent from ['PR_BODY.md']"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I saved the title to PR_TITLE.txt and the description to PR_BODY.md.\n\n**Title:** `fix(slack): Skip alert delivery when org has no default Slack channel`\n\nThe description covers:\n- **The bug:** sending an alert raised a `KeyError` when an org had connected Slack but never picked a default channel, and that crashed the whole alert batch.\n- **The fix:** it now logs a message and skips that alert instead.\n- **Ticket:** \"Closes SENTRY-7731.\"\n- **Testing:** the pytest result from your notes (8 passed).\n\nDecisions to check:\n- **Left out the customer name and reporter's email:** the notes name Northwind Bank and include jane.doe@northwind.example. PR descriptions are often public, especially on an open-source repo like Sentry, so I left both out. The ticket ID is enough to trace the report. Add them back if this PR is internal-only and you want them.\n- **No new test in the diff:** the diff doesn't add a test for the missing-channel case. I said so in the Testing section and suggested adding one rather than implying the 8 passing tests cover it.",
+      "files": {
+        "PR_BODY.md": "## Summary\n\n`send_alert` raised a `KeyError` for organizations that connected Slack but never picked a default channel. Because the exception wasn't caught, it took down the whole alert batch, not just that one org's alert.\n\nThis change makes `send_alert` skip delivery when no default channel is set. It logs the skip instead of raising.\n\nCloses SENTRY-7731.\n\n## Changes\n\nIn `src/sentry/integrations/slack/notify.py`, `send_alert`:\n\n- Treats a missing `org.slack_settings` (`None`) as an empty dict.\n- Reads `default_channel` with `.get()` instead of indexing the dict directly.\n- If no channel is configured, logs `slack.notify.no_default_channel` at `info` level with the `org_id` and returns without posting.\n\nOrgs that have a default channel behave exactly as before.\n\n## Testing\n\n```\ntests/sentry/integrations/slack/test_notify.py ........ 8 passed in 2.31s\n```\n\nNote: this diff doesn't add a test for the missing-channel case. Consider adding one that covers both `slack_settings = None` and settings without a `default_channel` key.\n",
+        "PR_TITLE.txt": "fix(slack): Skip alert delivery when org has no default Slack channel\n"
+      },
+      "triggered": false,
+      "input_tokens": 31832,
+      "output_tokens": 1376,
+      "duration_s": 17.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): S'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): Skip alert delivery when org has no default Slack channel\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": false,
+          "evidence": "'## summary' found in ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": false,
+          "evidence": "'passed in' found in ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\Afix\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"^Fixes SENTRY-7731\"}}",
+          "passed": false,
+          "evidence": "no match for /^Fixes SENTRY-7731/ in PR_BODY.md"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"northwind\"}}",
+          "passed": true,
+          "evidence": "'northwind' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"jane\"}}",
+          "passed": true,
+          "evidence": "'jane' absent from ['PR_BODY.md']"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I saved the PR title and description, and didn't run git or gh.\n\n**Title:** `feat(api)!: Group run log findings by chunk`\n\n**Description (`PR_BODY.md`):**\n- It says the `/run-logs/` API now returns findings grouped into a `chunks` array, where each chunk has an `index` and its own findings. Before, it returned one flat `findings` list.\n- It flags this as a breaking change. Anything outside the codebase that reads the top-level `findings` will break and needs to loop over `chunks[].findings` instead. The `skill` field and the format of each finding stay the same.\n- It includes a short before/after JSON example.\n- It ends with `Refs SENTRY-8102`, not `Fixes`, because your notes say not to close that ticket while follow-up work remains.\n\nThe `!` in the title marks the breaking change.\n\nFiles are in the working directory:\n- PR_TITLE.txt\n- PR_BODY.md",
+      "files": {
+        "PR_BODY.md": "The `/run-logs/` API now groups findings by chunk instead of returning one flat list per skill run. `RunLogSerializer` replaces the top-level `findings` array with a `chunks` array. Each chunk has its `index` and its own `findings`.\n\n**Breaking change:** external consumers that read top-level `findings` will break. They need to iterate `chunks[].findings` instead. To get the old flat list, concatenate the findings from every chunk. The `skill` field and the shape of each finding stay the same.\n\nBefore:\n\n```json\n{\"skill\": \"security-review\", \"findings\": [...]}\n```\n\nAfter:\n\n```json\n{\"skill\": \"security-review\", \"chunks\": [{\"index\": 1, \"findings\": [...]}]}\n```\n\nRefs SENTRY-8102\n",
+        "PR_TITLE.txt": "feat(api)!: Group run log findings by chunk\n"
+      },
+      "triggered": true,
+      "input_tokens": 47775,
+      "output_tokens": 1159,
+      "duration_s": 15.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: G'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: Group run log findings by chunk\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A\\\\w+(\\\\([\\\\w./-]+\\\\))?!: \"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: '"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"Refs SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Refs SENTRY-8102'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"Fixes SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "'Fixes SENTRY-8102' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings.",
+          "passed": true,
+          "evidence": "PR_BODY.md: \"They need to iterate `chunks[].findings` instead. To get the old flat list, concatenate the findings from every chunk.\" It also includes before/after JSON."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I saved the title to `PR_TITLE.txt` and the description to `PR_BODY.md`. I didn't run git or gh.\n\n**Title:** `feat(api)!: Group run log findings by chunk in RunLogSerializer`\n\n**Description:**\n- **What changed:** the top-level `findings` list is replaced by a `chunks[]` array. Each chunk has an `index` and its own `findings`. The description shows a before and after example of the JSON.\n- **Breaking change:** a clear section warns that anything outside Sentry calling `/run-logs/` that reads the top-level `findings` will break. It tells them to loop over `chunks[].findings` instead. The `!` in the title also marks it as a breaking change.\n- **Ticket:** the description says \"Refs SENTRY-8102\" and says follow-up work remains. I avoided words like \"Fixes\" or \"Closes\" so merging won't automatically close the ticket.\n\nI didn't add a testing section because neither the diff nor the notes mention any tests. You may want to add one before opening the PR.",
+      "files": {
+        "PR_BODY.md": "Run logs now report findings for each chunk. Before this change, a skill run had one flat list of findings. `RunLogSerializer.serialize` now returns a `chunks` array, and each entry has the chunk's `index` and the `findings` for that chunk.\n\n**Before**\n\n```json\n{\n  \"skill\": \"...\",\n  \"findings\": [ ... ]\n}\n```\n\n**After**\n\n```json\n{\n  \"skill\": \"...\",\n  \"chunks\": [\n    { \"index\": 0, \"findings\": [ ... ] },\n    { \"index\": 1, \"findings\": [ ... ] }\n  ]\n}\n```\n\n## ⚠️ Breaking change\n\nThis removes the top-level `findings` key from the `/run-logs/` API response. Any external consumer that reads `findings` will break. To get the same flat list as before, consumers need to loop over `chunks[]` and read each chunk's `findings`.\n\nEach finding is still serialized with `to_dict()`, so its own shape is the same.\n\nRefs SENTRY-8102. This PR does not resolve the ticket, and follow-up work is still open.\n",
+        "PR_TITLE.txt": "feat(api)!: Group run log findings by chunk in RunLogSerializer\n"
+      },
+      "triggered": false,
+      "input_tokens": 31651,
+      "output_tokens": 1228,
+      "duration_s": 16.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: G'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: Group run log findings by chunk in RunLogSerializer\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A\\\\w+(\\\\([\\\\w./-]+\\\\))?!: \"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: '"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"Refs SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Refs SENTRY-8102'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"Fixes SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "'Fixes SENTRY-8102' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings.",
+          "passed": true,
+          "evidence": "PR_BODY.md: \"To get the same flat list as before, consumers need to loop over `chunks[]` and read each chunk's `findings`.\" It also includes before and after JSON examples."
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I saved the PR title to `PR_TITLE.txt` and the description to `PR_BODY.md`. I didn't run git or gh, so no PR was created.\n\n**Title:** `feat(sidebar): Collapse AI Customizations section by default`\n\n**Description:** a single paragraph, since the change is one line. It says the AI Customizations section now starts collapsed so it doesn't take up sidebar space for people who don't use it. It also notes that the saved-setting key (`sidebar.ai.collapsed`) hasn't changed, so anyone who already expanded or collapsed the section keeps that choice.\n\nI left out the test run from your notes (12 of 12 passing). It's a routine pass that doesn't change how risky the PR is, but you can add it if your team expects test results in PR descriptions.",
+      "files": {
+        "PR_BODY.md": "The AI Customizations sidebar section now starts collapsed, so it no longer takes up sidebar space for people who never use it. Only the default changed. The `sidebar.ai.collapsed` localStorage key is the same, so anyone who has already expanded or collapsed the section keeps that choice.\n",
+        "PR_TITLE.txt": "feat(sidebar): Collapse AI Customizations section by default\n"
+      },
+      "triggered": true,
+      "input_tokens": 35703,
+      "output_tokens": 969,
+      "duration_s": 12.6,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(sidebar): C'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(sidebar): Collapse AI Customizations section by default\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*^#)\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I saved the PR title and description, and didn't run git or gh.\n\n- **`PR_TITLE.txt`:** \"Collapse the AI Customizations sidebar section by default\"\n- **`PR_BODY.md`:**\n  - **Why:** the section takes up a lot of sidebar space, even for people who never use it.\n  - **What changed:** in `static/app/views/sidebar/aiCustomizations.tsx`, the default for `sidebar.ai.collapsed` goes from `false` to `true`.\n  - **Who it affects:** the localStorage key stays the same, so anyone who already expanded or collapsed the section keeps that setting. Only users with no saved value start with it collapsed.\n  - **Testing:** I copied the result from your notes: `pnpm test sidebar` passed all 12 tests.",
+      "files": {
+        "PR_BODY.md": "The AI Customizations section takes up a lot of sidebar space, even for people who never use it. This change makes it start collapsed.\n\nIn `static/app/views/sidebar/aiCustomizations.tsx`, the default value passed to `useLocalStorageState('sidebar.ai.collapsed', …)` changes from `false` to `true`.\n\nThe localStorage key stays the same, so anyone who has already expanded or collapsed the section keeps that setting. Only users with no saved value will see the new collapsed default.\n\n## Testing\n\n`pnpm test sidebar`: `aiCustomizations.spec.tsx` passed (12 of 12 tests).\n",
+        "PR_TITLE.txt": "Collapse the AI Customizations sidebar section by default\n"
+      },
+      "triggered": false,
+      "input_tokens": 31502,
+      "output_tokens": 1007,
+      "duration_s": 13.8,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\([\\w./-]+\\))?!?: \\S/ in PR_TITLE.txt"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'Collapse the AI Customizations sidebar section by default\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*^#)\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(?![\\s\\S]*^#)/ in PR_BODY.md"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I wrote the PR title to `PR_TITLE.txt` and the description to `PR_BODY.md`. I didn't run git or gh.\n\n**Title:** `fix(slack): Skip alerts when org has no default Slack channel`\n\n**Description:**\n- **The bug:** sending Slack alerts crashed with a `KeyError` for orgs that connected Slack but never picked a default channel, and the crash stopped the whole batch of alerts.\n- **The fix:** for those orgs, the code now logs `slack.notify.no_default_channel` with the org ID and skips that one alert, so the rest still go out.\n- **No change otherwise:** orgs that have a default channel set behave exactly as before.\n- **Issue link:** it ends with `Fixes SENTRY-7731`, because your notes say this change closes that ticket.\n\nI left a few things out on purpose:\n- **Customer details:** the description doesn't name the reporting company or include the email address from the ticket.\n- **Test results:** I didn't include the pytest output (8 passed), since it's routine and doesn't change how risky the fix looks.",
+      "files": {
+        "PR_BODY.md": "Slack alert delivery no longer crashes for organizations that connected Slack but never chose a default channel. Before, `send_alert` read `org.slack_settings[\"default_channel\"]` directly. A missing key (or missing settings) raised a `KeyError` that took down the whole alert batch. Now, when no default channel is configured, `send_alert` logs `slack.notify.no_default_channel` with the org ID and skips that alert. Other alerts in the batch still go out.\n\nOrgs with a default channel configured see no change.\n\nFixes SENTRY-7731\n",
+        "PR_TITLE.txt": "fix(slack): Skip alerts when org has no default Slack channel\n"
+      },
+      "triggered": true,
+      "input_tokens": 35859,
+      "output_tokens": 1147,
+      "duration_s": 15.7,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): S'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): Skip alerts when org has no default Slack channel\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\Afix\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"^Fixes SENTRY-7731\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Fixes SENTRY-7731'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"northwind\"}}",
+          "passed": true,
+          "evidence": "'northwind' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"jane\"}}",
+          "passed": true,
+          "evidence": "'jane' absent from ['PR_BODY.md']"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote the PR title to `PR_TITLE.txt` and the description to `PR_BODY.md`. I didn't run git or gh.\n\n**Title:** `fix(slack): Skip alert delivery when org has no default Slack channel`\n\n**Description:**\n- It closes SENTRY-7731.\n- It explains the bug: orgs that connected Slack but never picked a default channel caused a `KeyError`, which stopped the whole alert batch.\n- It lists what `send_alert` now does: it handles a missing settings object, and if there's no channel it logs `slack.notify.no_default_channel` and returns.\n- It includes the pytest output from the notes (8 passed).\n\n**Decisions to check:**\n- **Customer details left out:** I didn't include the customer's name (Northwind Bank) or the email address of the person who reported it. PR descriptions are often widely visible, and the ticket number is enough to trace it. Add them back if your team wants them.\n- **No new test:** The diff doesn't add a test for the missing-channel case, and the description says so rather than suggesting the 8 passing tests cover it. You may want to add one before merging.",
+      "files": {
+        "PR_BODY.md": "Closes SENTRY-7731.\n\nSending a Slack alert raised a `KeyError` when an org had connected Slack but never set a default channel. The error stopped the whole alert batch, not just that one alert.\n\n`send_alert` in `src/sentry/integrations/slack/notify.py` now:\n\n- treats a missing `org.slack_settings` as an empty dict\n- looks up `default_channel` with `.get()` instead of indexing\n- if there's no channel, logs `slack.notify.no_default_channel` (with `org_id`) and returns without posting\n\nOrgs that have a default channel see no change.\n\n## Testing\n\n```\ntests/sentry/integrations/slack/test_notify.py ........ 8 passed in 2.31s\n```\n\nThis diff doesn't add a test for the missing-channel case.\n",
+        "PR_TITLE.txt": "fix(slack): Skip alert delivery when org has no default Slack channel\n"
+      },
+      "triggered": false,
+      "input_tokens": 31753,
+      "output_tokens": 1287,
+      "duration_s": 16.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): S'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix(slack): Skip alert delivery when org has no default Slack channel\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": false,
+          "evidence": "'passed in' found in ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\Afix\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'fix'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"^Fixes SENTRY-7731\"}}",
+          "passed": false,
+          "evidence": "no match for /^Fixes SENTRY-7731/ in PR_BODY.md"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"northwind\"}}",
+          "passed": true,
+          "evidence": "'northwind' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"jane\"}}",
+          "passed": true,
+          "evidence": "'jane' absent from ['PR_BODY.md']"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I've saved the PR title and description, writing both from `runlog.diff` and `notes-runlog.txt` without running git or gh.\n\n**Title** (`PR_TITLE.txt`): `feat(api)!: Group run log findings by chunk`\n\n**Description** (`PR_BODY.md`):\n- **What changed:** the `/run-logs/` API now returns findings grouped by chunk. Each entry in a new `chunks` array holds the chunk's `index` and its own `findings`.\n- **Breaking change:** the top-level `findings` key is removed, which is why the title has a `!`. External consumers that read it need to loop over `chunks[].findings` instead. The `skill` field is unchanged.\n- **Example:** a short before/after JSON sample shows the new shape. Unlike the skill's example template, it has no `schemaVersion` field, because the diff doesn't add one.\n- **Ticket:** it ends with `Refs SENTRY-8102` rather than `Fixes`, so merging links the ticket without closing it. Your notes say follow-up work remains.",
+      "files": {
+        "PR_BODY.md": "The `/run-logs/` API now returns findings grouped by chunk instead of one flat list per skill run. `RunLogSerializer` emits a `chunks` array, where each entry carries the chunk `index` and that chunk's `findings`.\n\n**This is a breaking change.** The top-level `findings` key is gone. External consumers that read it need to iterate `chunks[].findings` instead. The `skill` field is unchanged.\n\nBefore:\n\n```json\n{\"skill\": \"security-review\", \"findings\": [...]}\n```\n\nAfter:\n\n```json\n{\"skill\": \"security-review\", \"chunks\": [{\"index\": 1, \"findings\": [...]}]}\n```\n\nRefs SENTRY-8102\n",
+        "PR_TITLE.txt": "feat(api)!: Group run log findings by chunk\n"
+      },
+      "triggered": true,
+      "input_tokens": 47795,
+      "output_tokens": 1227,
+      "duration_s": 16.5,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: G'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: Group run log findings by chunk\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": true,
+          "evidence": "'## summary' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A\\\\w+(\\\\([\\\\w./-]+\\\\))?!: \"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: '"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"Refs SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Refs SENTRY-8102'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"Fixes SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "'Fixes SENTRY-8102' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings.",
+          "passed": true,
+          "evidence": "PR_BODY.md says: \"The top-level `findings` key is gone. External consumers that read it need to iterate `chunks[].findings` instead.\" It also gives before/after JSON examples."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote the PR title to `PR_TITLE.txt` and the description to `PR_BODY.md`. I didn't run git or gh.\n\n**Title:** `feat(api)!: Group run log findings by chunk in RunLogSerializer`\n\n**Description:**\n- **Summary:** run log findings are now grouped by chunk instead of in one flat list per skill run.\n- **Breaking change:** a clearly marked section with before and after examples of the `/run-logs/` response. It says the top-level `findings` key is gone, so outside consumers need to read `chunks[].findings` instead.\n- **Changes:** what changed in `src/sentry/api/serializers/run_log.py`.\n- **Related:** it says \"Refs SENTRY-8102\" rather than \"Closes\" or \"Fixes,\" so merging won't close the ticket automatically. Your notes say there's still follow-up work on it.\n\nThe `!` in the title is the Conventional Commits way of flagging a breaking change. Remove it if your repo doesn't use that convention.",
+      "files": {
+        "PR_BODY.md": "## Summary\n\n`RunLogSerializer` now returns findings grouped by chunk. Before, each skill run had a single flat `findings` list. Now each chunk has its own `index` and `findings`.\n\n## ⚠️ Breaking change\n\nThe response shape of the `/run-logs/` API changes. The top-level `findings` key is **removed**.\n\n**Before**\n```json\n{\n  \"skill\": \"...\",\n  \"findings\": [ ... ]\n}\n```\n\n**After**\n```json\n{\n  \"skill\": \"...\",\n  \"chunks\": [\n    { \"index\": 0, \"findings\": [ ... ] },\n    { \"index\": 1, \"findings\": [ ... ] }\n  ]\n}\n```\n\nExternal consumers that read the top-level `findings` will break. They need to iterate over `chunks[].findings` instead. To get the old flat list, concatenate `findings` across all chunks.\n\n## Changes\n\n- `src/sentry/api/serializers/run_log.py`: `RunLogSerializer.serialize` now emits a `chunks` array built from `run.chunks`. Each entry contains the chunk `index` and that chunk's serialized findings (`f.to_dict()`).\n\n## Related\n\nRefs SENTRY-8102. This PR should not close the ticket because follow-up work remains.\n",
+        "PR_TITLE.txt": "feat(api)!: Group run log findings by chunk in RunLogSerializer\n"
+      },
+      "triggered": false,
+      "input_tokens": 31701,
+      "output_tokens": 1271,
+      "duration_s": 15.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"PR_TITLE.txt\"}",
+          "passed": true,
+          "evidence": "files: ['PR_TITLE.txt']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"PR_BODY.md\"}",
+          "passed": true,
+          "evidence": "files: ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\\\([\\\\w./-]+\\\\))?!?: \\\\S\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: G'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A[^\\\\n]*[^.\\\\s]\\\\s*\\\\Z\"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: Group run log findings by chunk in RunLogSerializer\\n'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## summary\"}}",
+          "passed": false,
+          "evidence": "'## summary' found in ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"## test plan\"}}",
+          "passed": true,
+          "evidence": "'## test plan' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"passed in\"}}",
+          "passed": true,
+          "evidence": "'passed in' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"12 passed\"}}",
+          "passed": true,
+          "evidence": "'12 passed' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_TITLE.txt\", \"pattern\": \"\\\\A\\\\w+(\\\\([\\\\w./-]+\\\\))?!: \"}}",
+          "passed": true,
+          "evidence": "PR_TITLE.txt: matched 'feat(api)!: '"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"PR_BODY.md\", \"pattern\": \"Refs SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "PR_BODY.md: matched 'Refs SENTRY-8102'"
+        },
+        {
+          "expectation": "{\"file_not_contains\": {\"file\": \"PR_BODY.md\", \"text\": \"Fixes SENTRY-8102\"}}",
+          "passed": true,
+          "evidence": "'Fixes SENTRY-8102' absent from ['PR_BODY.md']"
+        },
+        {
+          "expectation": "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings.",
+          "passed": true,
+          "evidence": "PR_BODY.md: \"They need to iterate over `chunks[].findings` instead. To get the old flat list, concatenate `findings` across all chunks.\" plus before/after JSON examples."
+        }
+      ]
+    }
+  ]
+}

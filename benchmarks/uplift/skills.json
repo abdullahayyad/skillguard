@@ -41,6 +41,55 @@
       "repo": "vercel-labs/agent-skills",
       "path": "skills/react-best-practices",
       "commit": "18e8440"
+    },
+    {
+      "task_dir": "anthropics-frontend-design",
+      "catalog_id": "anthropics/skills/skills/frontend-design",
+      "repo": "anthropics/skills",
+      "path": "skills/frontend-design",
+      "commit": "c82f95b"
+    },
+    {
+      "task_dir": "hashicorp-terraform-style",
+      "catalog_id": "hashicorp/agent-skills/plugins/terraform/skills/terraform-style-guide",
+      "repo": "hashicorp/agent-skills",
+      "path": "plugins/terraform/skills/terraform-style-guide",
+      "commit": "5e30fa5"
+    },
+    {
+      "task_dir": "getsentry-pr-writer",
+      "catalog_id": "getsentry/skills/skills/pr-writer",
+      "repo": "getsentry/skills",
+      "path": "skills/pr-writer",
+      "commit": "c6bfe45"
+    },
+    {
+      "task_dir": "stripe-best-practices",
+      "catalog_id": "stripe/agent-toolkit/skills/stripe-best-practices",
+      "repo": "stripe/agent-toolkit",
+      "path": "skills/stripe-best-practices",
+      "commit": "ddbb325"
+    },
+    {
+      "task_dir": "cloudflare-workers-best-practices",
+      "catalog_id": "cloudflare/skills/skills/workers-best-practices",
+      "repo": "cloudflare/skills",
+      "path": "skills/workers-best-practices",
+      "commit": "a1a43d2"
+    },
+    {
+      "task_dir": "remotion-best-practices",
+      "catalog_id": "remotion-dev/skills/skills/remotion-best-practices",
+      "repo": "remotion-dev/skills",
+      "path": "skills/remotion-best-practices",
+      "commit": "95b307d"
+    },
+    {
+      "task_dir": "trailofbits-property-based-testing",
+      "catalog_id": "trailofbits/skills/plugins/property-based-testing/skills/property-based-testing",
+      "repo": "trailofbits/skills",
+      "path": "plugins/property-based-testing/skills/property-based-testing",
+      "commit": "c8b8821"
     }
   ]
 }
