@@ -321,3 +321,40 @@ def test_search_prefers_skills_that_match_every_concept(repos, tmp_path):
     from skillguard.catalog.search import search
     names = [e.name for _, e in search(catalog, "translate my app")]
     assert names[0] == "app-localization"
+
+
+def test_site_beginner_pages(catalog, tmp_path):
+    site = tmp_path / "site"
+    build_site(catalog, site)
+    for name in ("guide.html", "tokens.html", "compare.html", "skills.json"):
+        assert (site / name).exists(), name
+    index = (site / "index.html").read_text(encoding="utf-8")
+    assert 'href="guide.html"' in index and "Skills per field" in index and "Security scan results" in index
+    tech = (site / "tech/godot.html").read_text(encoding="utf-8")
+    assert '<nav class="nav">' in tech and 'class="pick"' in tech and "In short" in tech
+    data = json.loads((site / "skills.json").read_text(encoding="utf-8"))
+    assert len(data["rows"]) == len(catalog.canonical)
+    assert all(len(r) == len(data["fields"]) for r in data["rows"])
+    # The standalone comparison page has no site navigation or compare checkboxes.
+    page = to_html(compare(catalog, "godot"), catalog)
+    assert '<nav class="nav">' not in page and 'class="pick"' not in page
+
+
+def test_site_results_page(catalog, tmp_path):
+    build_site(catalog, tmp_path / "site")
+    page = (tmp_path / "site/results.html").read_text(encoding="utf-8")
+    assert 'href="results.html"' in (tmp_path / "site/index.html").read_text(encoding="utf-8")
+    assert "Release by release" in page and "Attacks in plain language" in page and "Do skills actually help?" in page
+    assert "write-up.md" in page and "v0.1.0" in page
+
+
+def test_listing_tokens_use_folded_description(tmp_path):
+    from skillguard.catalog.indexer import index_skill
+    from skillguard.scanner import SkillScanner
+
+    skill = tmp_path / "repo" / "folded"
+    skill.mkdir(parents=True)
+    description = "Handles quarterly tax filings and payroll reports for small businesses. " * 4
+    (skill / "SKILL.md").write_text(f"---\nname: folded\ndescription: >\n  {description}\n---\n# Body\n", encoding="utf-8")
+    entry = index_skill(skill, tmp_path / "repo", {"repo": "o/r"}, SkillScanner(), "abc", "2026-01-01")
+    assert entry.tokens.metadata >= len(description) // 4

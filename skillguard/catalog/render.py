@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .compare import Comparison, budget, compare, technology_counts
 from .models import Catalog
+from . import site_pages
 from .taxonomy import DOMAINS, TECH_BY_ID
 
 VERDICT_ICON = {"pass": "✓", "review": "!", "block": "✕"}
@@ -125,7 +126,7 @@ color:var(--ink);min-width:360px}
 border-radius:999px;padding:4px 12px;font-size:13px}.chip b{color:var(--ink-2);font-weight:500;margin-left:6px}
 .note{color:var(--ink-2);font-size:12px;margin-top:40px;border-top:1px solid var(--grid);padding-top:16px}
 footer{margin-top:24px}
-"""
+""" + site_pages.SITE_CSS
 
 JS = """
 const tip=document.querySelector('.tip');
@@ -142,7 +143,7 @@ const hb=document.getElementById('hideBlocked');if(hb)hb.addEventListener('chang
 const q=document.getElementById('q');if(q)q.addEventListener('input',()=>{const v=q.value.toLowerCase().trim();
  document.querySelectorAll('.chip').forEach(c=>c.style.display=!v||c.dataset.s.includes(v)?'':'none');
  document.querySelectorAll('.domain').forEach(d=>d.style.display=[...d.querySelectorAll('.chip')].some(c=>c.style.display!=='none')?'':'none')});
-"""
+""" + site_pages.SITE_JS
 
 
 def _uplift_cell(u: dict | None) -> str:
@@ -213,7 +214,9 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
     tech = cmp.technology
     title = tech.label if tech else cmp.query
     domain = DOMAINS.get(tech.domain, "") if tech else ""
-    crumb = f'<div class="crumb"><a href="{site_root}index.html">All technologies</a> / {_e(domain)}</div>' if site_root is not None else ""
+    in_site = site_root is not None
+    crumb = (site_pages.nav(site_root) + f'<div class="crumb"><a href="{site_root}index.html">All technologies</a> / '
+             f'{_e(domain)}</div>') if in_site else ""
     shown = [a.entry for a in cmp.assessments]
     all_b = budget(shown)
     rec = cmp.recommended_entries
@@ -246,6 +249,8 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
                     f'<div class="rec">{"".join(cards)}</div>')
 
     max_tok = max([e.tokens.on_trigger + e.tokens.references for e in shown] + [1])
+    pick = (lambda e: f'<td class="pick"><input type="checkbox" value="{_e(e.id)}" aria-label="Compare {_e(e.name)}" '
+                      f'data-tip="Add to the side-by-side comparison"></td>') if in_site else (lambda e: "")
     rows = []
     for i, a in enumerate(cmp.assessments, 1):
         e = a.entry
@@ -256,7 +261,7 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
             f'<tr data-verdict="{e.security.verdict}" data-rank="{i}" data-name="{_e(e.name.lower())}" '
             f'data-q="{a.quality.total}" data-sec="{e.security.score}" data-list="{t.metadata}" '
             f'data-up="{round(100 * a.uplift["uplift"]) if a.uplift else -999}" data-trig="{t.on_trigger}" data-refs="{t.references}" data-upd="{_e(e.updated)}" data-pub="{e.publisher_type}">'
-            f'<td class="num">{i}</td><td><a href="#s-{i}">{_e(e.name)}</a><div class="sub" style="font-size:12px">'
+            f'{pick(e)}<td class="num">{i}</td><td><a href="#s-{i}">{_e(e.name)}</a><div class="sub" style="font-size:12px">'
             f'{_e(e.repo)}</div></td><td class="pub-{e.publisher_type}">{e.publisher_type}</td>'
             f'<td class="num" data-tip="{_e(", ".join(f"{k} {v}" for k, v in a.quality.parts.items()))}">'
             f'{a.quality.total}<span class="qbar"><i style="width:{a.quality.total}%"></i></span></td>'
@@ -270,7 +275,7 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
              f'<div class="legend"><span style="--c:var(--s1)">Listing, every turn</span><span style="--c:var(--s2)">'
              f'Body, when triggered</span><span style="--c:var(--s3)">References, only if opened</span></div>'
              f'<div class="card" style="overflow:auto;padding:4px 8px"><table class="sortable"><thead><tr>'
-             f'<th class="num" data-k="rank">#</th><th data-k="name">Skill</th><th data-k="pub">Publisher</th>'
+             f'{"<th></th>" if in_site else ""}<th class="num" data-k="rank">#</th><th data-k="name">Skill</th><th data-k="pub">Publisher</th>'
              f'<th class="num" data-k="q">Quality</th><th data-k="sec">Security</th><th class="num" data-k="up">Uplift</th><th class="num" data-k="list">Listing</th>'
              f'<th class="num" data-k="trig">On trigger</th><th class="num" data-k="refs">References</th>'
              f'<th>Token profile</th><th class="num">Scripts</th><th>License</th><th data-k="upd">Updated</th></tr></thead>'
@@ -309,8 +314,9 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
     body = (f'{crumb}<h1>{_e(title)} skills</h1><div class="sub">{_e(domain)}'
             f'{" · " if domain else ""}Catalog of {len(catalog.canonical):,} unique skills from '
             f'{len(catalog.sources)} repositories, built {_e(catalog.generated)}</div>'
-            f'{tiles}{empty}{rec_html}{table if cmp.assessments else ""}{coll_html}{_matrix(cmp)}'
-            f'{details if cmp.assessments else ""}{_method_note()}')
+            f'{tiles}{site_pages.tech_summary(cmp, site_root) if in_site else ""}{empty}{rec_html}{table if cmp.assessments else ""}{coll_html}{_matrix(cmp)}'
+            f'{details if cmp.assessments else ""}{_method_note()}'
+            f'{site_pages.compare_float(site_root) if in_site else ""}')
     return _page(f"{title} skills compared · SkillGuard", body,
                  f"{cmp.total_matches} agent skills for {title} compared side by side: security verdict, token cost, "
                  f"conflicts, pros and cons, and a recommended starter set.")
@@ -367,7 +373,7 @@ def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit
     canon = catalog.canonical
     blocked = sum(1 for e in canon if e.security.verdict == "block")
     mirrors = len(catalog.entries) - len(canon)
-    body = (f'<h1>Find and compare agent skills for any technology</h1>'
+    body = (f'{site_pages.nav("", "index.html")}<h1>Find and compare agent skills for any technology</h1>'
             f'<div class="sub">Pick a technology to see every matching skill side by side: pros and cons, '
             f'security verdict, token cost and which skills compete with each other.</div>'
             f'<div class="tiles"><div class="card tile"><div class="v">{len(canon):,}</div><div class="l">unique skills</div></div>'
@@ -375,8 +381,25 @@ def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit
             f'<div class="card tile"><div class="v">{len(catalog.sources)}</div><div class="l">source repositories</div></div>'
             f'<div class="card tile"><div class="v">{len(counts)}</div><div class="l">technologies covered</div></div>'
             f'<div class="card tile"><div class="v">{blocked:,}</div><div class="l">blocked by the security scan</div></div></div>'
-            f'<div class="controls" style="margin-top:28px"><input type="search" id="q" placeholder="Search a technology: '
+            f'{site_pages.home_intro(catalog)}<h2>Browse by technology</h2>'
+            f'<div class="controls"><input type="search" id="q" placeholder="Search a technology: '
             f'godot, figma, excel, k8s…" autofocus></div>{"".join(sections)}{_method_note()}{_site_footer(catalog)}')
     (out / "index.html").write_text(_page("SkillGuard skill catalog", body,
                                           "Find and compare agent skills for any technology."), encoding="utf-8")
-    return pages + 1
+
+    footer = _method_note() + _site_footer(catalog)
+    extra = {
+        "guide.html": ("Start here: agent skills explained · SkillGuard", site_pages.guide_body(catalog),
+                       "What agent skills are, what they cost in tokens, and how to pick and install safe ones."),
+        "tokens.html": ("Token costs of agent skills · SkillGuard", site_pages.tokens_body(catalog),
+                        "How many tokens agent skills use, by field and by skill, and whether they pay for them."),
+        "results.html": ("Results: how well SkillGuard works · SkillGuard", site_pages.results_body(catalog),
+                         "Benchmark scores for the skill security scanner, and measured uplift of popular skills."),
+        "compare.html": ("Compare agent skills side by side · SkillGuard",
+                         site_pages.compare_body(catalog, site_pages.compare_presets(catalog, [t.id for t, _ in counts])),
+                         "Pick up to four agent skills and compare security, quality, token cost and conflicts."),
+    }
+    for name, (title, body, desc) in extra.items():
+        (out / name).write_text(_page(title, site_pages.nav("", name) + body + footer, desc), encoding="utf-8")
+    (out / "skills.json").write_text(site_pages.skills_json(catalog), encoding="utf-8")
+    return pages + 1 + len(extra)

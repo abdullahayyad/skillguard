@@ -1,6 +1,6 @@
 # SkillGuard
 
-[![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions)
+[![PyPI](https://img.shields.io/pypi/v/skillguard-scanner)](https://pypi.org/project/skillguard-scanner/) [![CI](https://github.com/abdullahayyad/skillguard/actions/workflows/skillguard.yml/badge.svg)](https://github.com/abdullahayyad/skillguard/actions) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Catalog](https://img.shields.io/badge/catalog-5%2C882%20skills-2a7de1)](https://abdullahayyad.github.io/skillguard/)
 
 **Security scanner, uplift tester, token-cost estimator, conflict detector and per-technology catalog for AI agent skills (`SKILL.md`).**
 
@@ -19,6 +19,19 @@ SkillGuard answers these questions before you install a skill:
 | Can CI check every skill on each pull request? | [`uses: abdullahayyad/skillguard@v0.8.0`](#github-action) |
 
 The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
+
+**What makes it different:**
+
+* **Measured, not claimed.** Detection is scored on a held-out split of the MalSkillBench research dataset every release, and every rule change is checked against about 14,000 public skill folders for new false alarms. [Results page](https://abdullahayyad.github.io/skillguard/results.html).
+* **Safety and value in one tool.** Besides security, it measures whether a skill actually improves the agent's results (with/without runs and a blind judge) and what it costs in tokens.
+* **Works offline, with an optional AI second opinion.** The static scanner has no dependencies; the AI reviewer raises prompt-injection recall from 50% to 98% and can run on a Claude subscription.
+* **Fits existing workflows:** CLI, SARIF for code scanning, a [GitHub Action](#github-action), a lock file for updates, and an [agent skill](#use-it-as-an-agent-skill) so Claude checks skills before installing them.
+
+| Compare skills for any technology | See how well the scanner works |
+|---|---|
+| [![Technology page in the catalog](docs/img/tech.png)](https://abdullahayyad.github.io/skillguard/tech/godot.html) | [![Results page](docs/img/results.png)](https://abdullahayyad.github.io/skillguard/results.html) |
+
+How it was built and what was learned: [the write-up](docs/write-up.md).
 
 ## What's new
 
@@ -43,11 +56,15 @@ SkillGuard scanned **5,882 unique public skills** from 29 repositories, includin
 ```bash
 pip install skillguard-scanner    # the command is `skillguard`
 skillguard scan examples/malicious-weather
+skillguard scan --installed           # every skill installed for Claude Code or Codex
 skillguard scan ~/.claude/skills --format sarif > skillguard.sarif
-skillguard footprint ~/.claude/skills
-skillguard conflicts ~/.claude/skills
+skillguard scan my-skill --deps       # also look up its pinned pip/npm packages on OSV.dev
+skillguard footprint --installed
+skillguard conflicts --installed
 skillguard rules
 ```
+
+`--installed` looks in `~/.claude/skills`, `.claude/skills`, `~/.claude/plugins` (Claude Code), `~/.codex/skills`, `~/.agents/skills` and `.agents/skills`. `--deps` is the only feature that needs the network: it sends package names and versions (never skill contents) to [OSV.dev](https://osv.dev) and reports each known advisory as `SG-DP-001`. Critical advisories block; others ask for review, because a vulnerable library is not proof of bad intent.
 
 Example output:
 
@@ -98,16 +115,16 @@ Policy thresholds were chosen on the dev split and evaluated once on the test sp
 
 ## What it detects
 
-33 line rules and 4 capability-chain rules across seven categories, modelled on published skill-threat taxonomies:
+35 line rules and 4 capability-chain rules across seven categories, modelled on published skill-threat taxonomies:
 
 | Category | Examples |
 |---|---|
-| Prompt injection | instruction override, concealment from the user, safety bypass, role hijack, system prompt leak, output manipulation, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), remote instructions loaded at runtime |
+| Prompt injection | instruction override, concealment from the user, safety bypass, safety filters switched off, role hijack, invented professional identities, system prompt leak, output manipulation, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), look-alike letters from other alphabets, remote instructions loaded at runtime |
 | Data exfiltration | reading `~/.ssh`, `~/.aws`, `.env`; known collection endpoints (webhook.site, Discord webhooks, ngrok); raw IP endpoints; outbound POSTs |
 | Privilege escalation | `sudo`, sudoers and setuid changes, SSH key implants, destructive commands, cron/LaunchAgent persistence, unscoped `allowed-tools`, Claude Code `` !`cmd` `` pre-execution |
 | Malware | reverse shells, cryptominers, ransomware notes, download-and-execute |
 | Capability chains | secret paths + network, host fingerprinting + network, file walk + encrypt + delete, download + execute, correlated across every script in the skill |
-| Supply chain | `curl \| bash`, `eval`/`exec`, base64 payloads, unpinned installs, `shell=True` |
+| Supply chain | `curl \| bash`, `eval`/`exec`, base64 payloads, unpinned installs, `shell=True`, known-vulnerable pip and npm dependencies (OSV.dev, with `--deps`) |
 | Secrets | hard-coded AWS, GitHub, Anthropic/OpenAI, Slack keys and private keys |
 | Structure | missing `SKILL.md`, incomplete frontmatter, symlinks that escape the skill, bundled binaries, oversized files (a known evasion trick) |
 
@@ -267,6 +284,17 @@ Skills whose descriptions overlap compete for the same requests, which makes tri
 ```
 0.64  csv-analyzer  <->  spreadsheet-tools   shared: analyze, charts, compute, csv, data, spreadsheet, statistics, tabular
 ```
+
+## Use it as an agent skill
+
+[`skills/skillguard`](skills/skillguard/SKILL.md) is a skill that teaches Claude (or any agent that reads `SKILL.md`) to scan a skill before installing it, explain the verdict, offer the AI review for unknown authors, and lock approved skills. Copy the folder into `~/.claude/skills/` (personal) or `.claude/skills/` (project):
+
+```bash
+git clone --depth 1 https://github.com/abdullahayyad/skillguard /tmp/skillguard
+cp -r /tmp/skillguard/skills/skillguard ~/.claude/skills/
+```
+
+Then ask, for example, "Is this skill safe to install?" with a path or repository link.
 
 ## GitHub Action
 
