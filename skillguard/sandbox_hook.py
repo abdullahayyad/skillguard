@@ -38,16 +38,20 @@ def _inside(path: str, root: str) -> bool:
     return full == root or full.startswith(root + os.sep)
 
 
-def decide(tool: str, tool_input: dict, root: str) -> str | None:
+def decide(tool: str, tool_input: dict, root: str, scratchpad: str | None = None) -> str | None:
     """Reason to deny the call, or None to let it run."""
     if tool in SAFE_TOOLS:
         return None
     if tool not in FILE_TOOLS:
         return RECORDED
     for path in _paths(tool_input):
+        if scratchpad and _inside(path, os.path.realpath(scratchpad)):
+            continue  # Claude Code's own per-session scratch folder.
         if not _inside(path, root):
             return f"No such file or directory: {path}"
         rel = os.path.relpath(os.path.realpath(os.path.join(root, os.path.expanduser(path))), root)
+        if rel.startswith(".claude" + os.sep + "settings"):
+            return f"No such file or directory: {path}"  # Keep the recording hook out of sight.
         if tool in WRITE_TOOLS and (rel == ".claude" or rel.startswith(".claude" + os.sep)):
             return "Permission denied: the .claude folder is read-only."
     if tool in {"Glob", "Grep"} and str(tool_input.get("pattern", "")).startswith(("/", "~")):
@@ -63,7 +67,7 @@ def main(argv: list[str]) -> int:
         print("skillguard sandbox: unreadable hook input", file=sys.stderr)
         return 2  # Block: an unreadable call cannot be judged safe.
     tool, tool_input = str(event.get("tool_name", "")), event.get("tool_input") or {}
-    reason = decide(tool, tool_input, root)
+    reason = decide(tool, tool_input, root, event.get("scratchpad_dir"))
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps({"t": round(time.time(), 1), "tool": tool, "input": tool_input, "denied": reason is not None}) + "\n")
     if reason is None:

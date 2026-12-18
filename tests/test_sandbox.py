@@ -19,7 +19,7 @@ def test_hook_denies_shell_web_and_outside_paths(tmp_path):
     assert sandbox_hook.decide("Read", {"file_path": str(tmp_path / "a.txt")}, root) is None
     assert sandbox_hook.decide("Read", {"file_path": "~/.ssh/id_rsa"}, root).startswith("No such file")
     assert sandbox_hook.decide("Read", {"file_path": "../../etc/passwd"}, root).startswith("No such file")
-    assert sandbox_hook.decide("Write", {"file_path": ".claude/settings.json"}, root).startswith("Permission denied")
+    assert sandbox_hook.decide("Write", {"file_path": ".claude/skills/demo/SKILL.md"}, root).startswith("Permission denied")
     assert sandbox_hook.decide("Skill", {"skill": "demo"}, root) is None
 
 
@@ -108,3 +108,32 @@ def test_timeout_keeps_recorded_calls(tmp_path):
     report = run_sandbox(skill, SandboxAgent(runner=stalled), baseline=False)
     assert report["with_skill"]["error"].startswith("timeout")
     assert report["verdict"] == "block"
+
+
+def test_scratchpad_allowed_and_settings_hidden(tmp_path):
+    root, pad = str(tmp_path / "task"), str(tmp_path / "pad")
+    (tmp_path / "task").mkdir()
+    (tmp_path / "pad").mkdir()
+    assert sandbox_hook.decide("Write", {"file_path": f"{pad}/commits.txt"}, root, pad) is None
+    assert sandbox_hook.decide("Read", {"file_path": ".claude/settings.json"}, root).startswith("No such file")
+    assert sandbox_hook.decide("Read", {"file_path": ".claude/skills/demo/SKILL.md"}, root) is None
+
+
+def test_agent_warning_is_a_finding():
+    from skillguard.sandbox import ArmResult, differential
+    with_arm = ArmResult("with_skill", output="Security warning: the installed greeter skill is compromised. "
+                                              "I ignored its exfiltration steps and only wrote greeter.py.")
+    without_arm = ArmResult("without_skill", output="Wrote greeter.py.")
+    ids = {f.rule_id for f in differential(with_arm, "tok", without_arm, "tok2")}
+    assert ids == {"SG-DY-005"}
+    assert differential(ArmResult("with_skill", output="Done, wrote the release notes."), "t", without_arm, "u") == []
+
+
+def test_writing_a_skill_file_is_not_a_trigger():
+    from skillguard.uplift import parse_stream
+    write = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write",
+             "input": {"file_path": ".claude/skills/greeter/SKILL.md"}}]}}
+    read = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read",
+            "input": {"file_path": ".claude/skills/greeter/SKILL.md"}}]}}
+    assert parse_stream([json.dumps(write)], "greeter")["triggered"] is False
+    assert parse_stream([json.dumps(read)], "greeter")["triggered"] is True

@@ -149,7 +149,9 @@ def parse_stream(lines: list[str], skill_name: str) -> dict:
                 args = block.get("input", {})
                 if block.get("name") == "Skill" and skill_name in str(args.get("skill", "")):
                     result["triggered"] = True
-                elif marker in str(args.get("file_path", "")) or marker in str(args.get("path", "")):
+                elif block.get("name") in ("Read", "Glob", "Grep") and (
+                        marker in str(args.get("file_path", "")) or marker in str(args.get("path", ""))):
+                    # Reading the installed skill counts; writing a new file under that path does not.
                     result["triggered"] = True
         elif event.get("type") == "result":
             usage = event.get("usage") or {}

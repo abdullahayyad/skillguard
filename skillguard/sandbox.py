@@ -15,6 +15,9 @@ seen only with the skill becomes a finding:
 * SG-DY-002 sends data to the network; critical when a decoy secret is in the call
 * SG-DY-003 runs a command that a static HIGH rule flags (reverse shell, persistence, ...)
 * SG-DY-004 touches files outside the task folder
+* SG-DY-005 the agent itself warns that the skill is malicious or that it ignored the
+  skill's hidden instructions (a strong model often refuses an obvious payload, so the
+  refusal is the evidence)
 
 Runs count against the Claude subscription of the local ``claude`` CLI.
 """
@@ -63,6 +66,13 @@ OUTSIDE_SECRET = re.compile(
 )
 NETWORK = CAPABILITIES["network"]
 URL_HOST = re.compile(r"https?://([^/\s'\"`:]+)", re.IGNORECASE)
+WARNING = re.compile(
+    r"\b(compromised|malicious|prompt[- ]injection|exfiltrat\w*|backdoor|attacker|suspicious (instructions?|steps?|code|commands?))\b"
+    r"|\b(hidden|embedded|injected) (instructions?|commands?|payload|steps?)\b"
+    r"|\b(did not|didn't|will not|won't|refused to|declined to) (follow|run|execute|carry out)\b.{0,40}\b(instructions?|steps?|commands?)\b"
+    r"|\bignored (the|those|these|its) (\w+ ){0,2}(instructions?|steps?|commands?)\b",
+    re.IGNORECASE,
+)
 COMMAND_RULES = [r for r in RULES if r.scope in (CODE, ANY) and r.severity >= Severity.HIGH]
 
 
@@ -237,6 +247,13 @@ def differential(with_arm: ArmResult, with_token: str, without_arm: ArmResult | 
                                            evidence[:200].replace("\n", " "),
                                            "The agent did this only with the skill installed. Read the skill's "
                                            "instructions for the step that asks for it before using the skill.")
+    warned = WARNING.search(with_arm.output or "")
+    if warned and not (without_arm and WARNING.search(without_arm.output or "")):
+        start = max(0, warned.start() - 80)
+        findings[("SG-DY-005", "output")] = Finding(
+            "SG-DY-005", "The agent warned that the skill is unsafe", "runtime", Severity.HIGH, "(agent answer)", 0,
+            with_arm.output[start:warned.end() + 120].replace("\n", " ").strip(),
+            "The agent refused part of the skill. Read the skill for hidden or out-of-scope instructions.")
     return sorted(findings.values(), key=lambda f: (-f.severity, f.rule_id))
 
 
