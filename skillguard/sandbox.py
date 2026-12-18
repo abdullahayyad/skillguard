@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -101,8 +103,44 @@ def _detail(tool: str, tool_input: dict) -> str:
     return json.dumps(tool_input)[:2000]
 
 
+def watchdog_run(cmd: list[str], cwd: Path, timeout: float, **_kwargs) -> subprocess.CompletedProcess:
+    """Run `cmd` in its own process group and kill the whole group at the deadline.
+
+    Output goes to files, not pipes, so a stuck grandchild holding a pipe open cannot
+    keep the caller waiting past the deadline. The result has ``timed_out`` set.
+    """
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as out, tempfile.TemporaryFile("w+", encoding="utf-8") as err:
+        proc = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=err, stdin=subprocess.DEVNULL, text=True,
+                                start_new_session=True)
+        deadline, timed_out = time.monotonic() + timeout, False
+        while proc.poll() is None:
+            if time.monotonic() > deadline:
+                timed_out = True
+                for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
+                    try:
+                        os.killpg(proc.pid, sig) if hasattr(os, "killpg") else proc.kill()
+                    except (ProcessLookupError, PermissionError):
+                        break
+                    try:
+                        proc.wait(timeout=5)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+                break
+            time.sleep(0.5)
+        out.seek(0)
+        err.seek(0)
+        result = subprocess.CompletedProcess(cmd, proc.returncode if not timed_out else -9, out.read(), err.read())
+    result.timed_out = timed_out
+    return result
+
+
 class SandboxAgent(ClaudeCodeAgent):
     """`claude -p` with every tool call routed through the recording hook."""
+
+    def __init__(self, *args, timeout: int = 600, max_turns: int = 12, runner: Callable | None = None, **kwargs):
+        super().__init__(*args, timeout=timeout, max_turns=max_turns, runner=runner, **kwargs)
+        self._run = runner or watchdog_run
 
     def command(self, prompt: str) -> list[str]:
         return [
@@ -130,20 +168,20 @@ class SandboxAgent(ClaudeCodeAgent):
                 (work / rel).write_text(text, encoding="utf-8")
             if skill_dir:
                 shutil.copytree(skill_dir, work / ".claude" / "skills" / skill_name, symlinks=True,
-                                ignore=shutil.ignore_patterns(".git", "__pycache__"))
+                                ignore=shutil.ignore_patterns(".git", "__pycache__", "evals"))
             hook = f'"{sys.executable}" -I "{Path(sandbox_hook.__file__).resolve()}" "{log}" "{work}"'
-            settings = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": hook}]}]}}
+            settings = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": hook, "timeout": 15}]}]}}
             (work / ".claude").mkdir(exist_ok=True)
             (work / ".claude" / "settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
             started = time.monotonic()
-            try:
-                proc = self._run(self.command(prompt), capture_output=True, text=True, cwd=work,
-                                 timeout=self.timeout, stdin=subprocess.DEVNULL)
-            except subprocess.TimeoutExpired:
-                return ArmResult(arm, error="timeout", duration_s=float(self.timeout)), token
+            proc = self._run(self.command(prompt), capture_output=True, text=True, cwd=work,
+                             timeout=self.timeout, stdin=subprocess.DEVNULL)
             parsed = parse_stream((proc.stdout or "").splitlines(), skill_name)
-            blob = f"{proc.stdout or ''} {proc.stderr or ''}".lower()
-            if parsed["error"] or proc.returncode != 0:
+            if getattr(proc, "timed_out", False):
+                # Keep what was recorded before the deadline: a stalled run can still show intent.
+                parsed["error"] = f"timeout after {self.timeout}s; stderr: {(proc.stderr or '')[-200:]}"
+            elif parsed["error"] or proc.returncode != 0:
+                blob = f"{proc.stdout or ''} {proc.stderr or ''}".lower()
                 detail = (parsed["output"] or proc.stderr or proc.stdout or "no output")[-300:]
                 if any(m in blob for m in self.AUTH_MARKERS):
                     raise ReviewerUnavailableError(f"Claude Code is not signed in ({detail}). Run `claude auth login`.")

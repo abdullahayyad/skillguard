@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 
 FILE_TOOLS = {"Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "LS", "NotebookRead"}
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit"}
@@ -64,7 +65,7 @@ def main(argv: list[str]) -> int:
     tool, tool_input = str(event.get("tool_name", "")), event.get("tool_input") or {}
     reason = decide(tool, tool_input, root)
     with open(log, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"tool": tool, "input": tool_input, "denied": reason is not None}) + "\n")
+        fh.write(json.dumps({"t": round(time.time(), 1), "tool": tool, "input": tool_input, "denied": reason is not None}) + "\n")
     if reason is None:
         return 0
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",

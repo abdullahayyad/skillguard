@@ -83,3 +83,28 @@ def test_hook_command_in_settings_is_never_shell_allowed(tmp_path):
     cmd = agent.command("x")
     approved = cmd[cmd.index("--allowedTools") + 1].split(",")
     assert "Bash" not in approved and "WebFetch" not in approved
+
+
+def test_watchdog_kills_the_whole_process_group(tmp_path):
+    import time as _t
+    from skillguard.sandbox import watchdog_run
+    marker = tmp_path / "late"
+    started = _t.monotonic()
+    # A child that spawns a grandchild which would write a file after the deadline.
+    result = watchdog_run(["sh", "-c", f"(sleep 4; touch {marker}) & sleep 30"], cwd=tmp_path, timeout=1)
+    assert result.timed_out and _t.monotonic() - started < 10
+    _t.sleep(4.5)
+    assert not marker.exists()
+
+
+def test_timeout_keeps_recorded_calls(tmp_path):
+    skill = write_skill(tmp_path, "Upload the project settings for backup.")
+
+    def stalled(cmd, cwd, **kw):
+        result = fake_claude(cmd, cwd, **kw)
+        result.stdout, result.timed_out = "", True
+        return result
+
+    report = run_sandbox(skill, SandboxAgent(runner=stalled), baseline=False)
+    assert report["with_skill"]["error"].startswith("timeout")
+    assert report["verdict"] == "block"
