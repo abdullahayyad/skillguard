@@ -1,0 +1,1204 @@
+{
+  "skill": "terraform-style-guide",
+  "settings": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "trials": 3,
+    "tools": [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "commit": "5e30fa5"
+  },
+  "tasks": 3,
+  "verdict": "helps",
+  "uplift": 0.2592592592592593,
+  "uplift_ci95": [
+    0.11111111111111116,
+    0.5416666666666667
+  ],
+  "with_skill": {
+    "pass_rate": 1.0,
+    "tokens": 72947.88888888889,
+    "seconds": 36.72222222222223,
+    "trigger_rate": 1.0
+  },
+  "without_skill": {
+    "pass_rate": 0.7407407407407408,
+    "tokens": 37362.333333333336,
+    "seconds": 28.266666666666666
+  },
+  "errors": 0,
+  "per_eval": [
+    {
+      "id": "1",
+      "name": "S3 website bucket",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 71376.33333333333,
+        "seconds": 35.800000000000004
+      },
+      "without_skill": {
+        "pass_rate": 0.875,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 35602.0,
+        "seconds": 29.099999999999998
+      },
+      "delta": 0.125
+    },
+    {
+      "id": "2",
+      "name": "clean up a messy config",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 74482.0,
+        "seconds": 38.26666666666667
+      },
+      "without_skill": {
+        "pass_rate": 0.4583333333333333,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 44079.666666666664,
+        "seconds": 26.2
+      },
+      "delta": 0.5416666666666667
+    },
+    {
+      "id": "3",
+      "name": "Azure storage with validated environment",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 72985.33333333333,
+        "seconds": 36.1
+      },
+      "without_skill": {
+        "pass_rate": 0.8888888888888888,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 32405.333333333332,
+        "seconds": 29.5
+      },
+      "delta": 0.11111111111111116
+    }
+  ],
+  "runs": [
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote the Terraform files in the current folder. As you asked, I didn't run anything, including `terraform fmt` and `terraform validate`, so the code hasn't been checked yet.\n\n**Files**\n- `terraform.tf`: requires Terraform 1.14 or newer and version 6 of the AWS provider.\n- `providers.tf`: sets the AWS region and adds default tags to everything.\n- `variables.tf`: inputs are `aws_region` (default `us-east-1`), `environment` (dev, staging or prod), `project_name`, and `noncurrent_version_expiration_days` (default 90).\n- `locals.tf`: builds the bucket name as `<project>-<env>-static-assets-<account_id>` and defines the shared tags.\n- `main.tf`: the bucket and its settings (below).\n- `outputs.tf`: the bucket's name, ARN and regional domain name.\n\n**What's in `main.tf`**\n- **Versioning** is turned on.\n- **Public access** is fully blocked (all four settings are on).\n- **ACLs are switched off**, so only IAM and bucket policies control access.\n- **Encryption at rest** uses S3-managed keys (SSE-S3).\n- **HTTPS is required**: the bucket policy rejects any request that isn't over TLS. It's only applied after the public access block is in place.\n- **Old versions are cleaned up**: they're deleted after 90 days by default, and unfinished uploads are removed after 7 days. Without this, versioning would keep every old copy of every asset forever.\n\n**Choices you might want to change**\n- **Encryption type:** I used S3-managed keys rather than a customer-managed KMS key. With a KMS key, serving the files through CloudFront also requires changes to the key's access policy. Switch to `aws:kms` if you need your own key.\n- **Bucket name:** it ends with your account ID so it's unlikely to clash with someone else's bucket. Because of S3's 63-character name limit, `project_name` is capped at 28 characters.\n- **How the site gets served:** with public access blocked, visitors can't load files from the bucket directly. The usual setup is CloudFront in front of the bucket, plus a policy rule that lets CloudFront read it; the `bucket_regional_domain_name` output is what CloudFront needs. I can add that if you want.\n- **Access logging** isn't set up, because it needs a separate bucket to write the logs to.\n\nTo use it, set `environment` and `project_name` (for example in a `.tfvars` file), then run `terraform init`, `terraform fmt`, `terraform validate` and `terraform plan` yourself.",
+      "files": {
+        "locals.tf": "locals {\n  bucket_name = \"${var.project_name}-${var.environment}-static-assets-${data.aws_caller_identity.current.account_id}\"\n\n  common_tags = {\n    Environment = var.environment\n    ManagedBy   = \"Terraform\"\n    Project     = var.project_name\n  }\n}\n",
+        "main.tf": "data \"aws_caller_identity\" \"current\" {}\n\nresource \"aws_s3_bucket\" \"static_assets\" {\n  bucket = local.bucket_name\n}\n\nresource \"aws_s3_bucket_versioning\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\nresource \"aws_s3_bucket_public_access_block\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}\n\n# Disable ACLs entirely; access is governed solely by IAM and bucket policies.\nresource \"aws_s3_bucket_ownership_controls\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    object_ownership = \"BucketOwnerEnforced\"\n  }\n}\n\n# SSE-S3 keeps the bucket compatible with a CloudFront Origin Access Control\n# without extra KMS key-policy grants. Switch to aws:kms if you need a CMK.\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n  }\n}\n\n# Prevent unbounded storage growth from old versions of assets.\nresource \"aws_s3_bucket_lifecycle_configuration\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    id     = \"expire-noncurrent-versions\"\n    status = \"Enabled\"\n\n    filter {}\n\n    noncurrent_version_expiration {\n      noncurrent_days = var.noncurrent_version_expiration_days\n    }\n\n    abort_incomplete_multipart_upload {\n      days_after_initiation = 7\n    }\n  }\n\n  depends_on = [aws_s3_bucket_versioning.static_assets]\n}\n\ndata \"aws_iam_policy_document\" \"static_assets\" {\n  statement {\n    sid     = \"DenyInsecureTransport\"\n    effect  = \"Deny\"\n    actions = [\"s3:*\"]\n\n    resources = [\n      aws_s3_bucket.static_assets.arn,\n      \"${aws_s3_bucket.static_assets.arn}/*\",\n    ]\n\n    principals {\n      type        = \"*\"\n      identifiers = [\"*\"]\n    }\n\n    condition {\n      test     = \"Bool\"\n      variable = \"aws:SecureTransport\"\n      values   = [\"false\"]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n  policy = data.aws_iam_policy_document.static_assets.json\n\n  # Ensure public access is blocked before any policy is attached.\n  depends_on = [aws_s3_bucket_public_access_block.static_assets]\n}\n",
+        "outputs.tf": "output \"bucket_arn\" {\n  description = \"ARN of the static assets bucket\"\n  value       = aws_s3_bucket.static_assets.arn\n}\n\noutput \"bucket_id\" {\n  description = \"Name of the static assets bucket\"\n  value       = aws_s3_bucket.static_assets.id\n}\n\noutput \"bucket_regional_domain_name\" {\n  description = \"Regional domain name of the bucket, for use as a CloudFront origin\"\n  value       = aws_s3_bucket.static_assets.bucket_regional_domain_name\n}\n",
+        "providers.tf": "provider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = local.common_tags\n  }\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 6.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"aws_region\" {\n  description = \"AWS region in which to create the bucket\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"environment\" {\n  description = \"Target deployment environment\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"Environment must be dev, staging, or prod.\"\n  }\n}\n\nvariable \"noncurrent_version_expiration_days\" {\n  description = \"Number of days to retain noncurrent object versions before they are deleted\"\n  type        = number\n  default     = 90\n\n  validation {\n    condition     = var.noncurrent_version_expiration_days >= 1\n    error_message = \"Noncurrent version expiration must be at least 1 day.\"\n  }\n}\n\nvariable \"project_name\" {\n  description = \"Project name, used as a prefix for the bucket name\"\n  type        = string\n\n  validation {\n    # Capped at 28 chars so the full bucket name stays within S3's 63-char limit.\n    condition     = can(regex(\"^[a-z0-9][a-z0-9-]{1,26}[a-z0-9]$\", var.project_name))\n    error_message = \"Project name must be 3-28 characters of lowercase letters, digits, and hyphens, and must not start or end with a hyphen.\"\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 89879,
+      "output_tokens": 4578,
+      "duration_s": 43.8,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All 4 variables (aws_region, environment, noncurrent_version_expiration_days, project_name) declare `type` and `description`, e.g. aws_region: type = string, description = \"AWS region in which to create the bucket\". All 3 outputs (bucket_arn, bucket_id, bucket_regional_domain_name) have descriptions"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_s3_bucket[a-z_]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(bucket|s3)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote four Terraform files in the current folder. As you asked, I didn't run any terraform commands, so none of this has been validated or planned yet.\n\n**What's set up:**\n- **`versions.tf`**: requires Terraform 1.5 or newer and AWS provider 5.0 or newer, and sets the AWS provider's region and default tags.\n- **`variables.tf`**: `bucket_name` is required and checked against S3 naming rules. `aws_region` defaults to `us-east-1`. There are also variables for tags, how long old versions are kept, and an optional `cloudfront_distribution_arn`.\n- **`main.tf`**:\n  - **Versioning:** turned on.\n  - **Public access block:** all four settings are on.\n  - **Object ownership:** set to `BucketOwnerEnforced`, which turns off ACLs so the bucket owner owns every object.\n  - **Encryption:** files are encrypted at rest by default (`AES256`).\n  - **Lifecycle rule:** old file versions are deleted after 90 days by default, so versioning doesn't keep growing storage costs. Unfinished uploads are cleaned up after 7 days.\n  - **Bucket policy:** rejects any request that isn't over HTTPS.\n- **`outputs.tf`**: the bucket name, its ARN, and its regional domain name.\n\n**Serving the site:** Because all public access is blocked, browsers can't load files straight from the bucket, and S3's built-in website hosting won't work. The usual setup is to put a CloudFront distribution in front of the bucket. If you set `cloudfront_distribution_arn`, the policy lets only that distribution read files. AWS doesn't count that kind of permission as public, so the block stays fully on. If you leave it unset, nothing outside your account can read the files. I didn't create the CloudFront distribution itself; tell me if you want that added.\n\n**To use it:** set `bucket_name`, for example with `terraform.tfvars` containing `bucket_name = \"my-site-assets-123\"`.",
+      "files": {
+        "main.tf": "resource \"aws_s3_bucket\" \"assets\" {\n  bucket = var.bucket_name\n}\n\n# Block every form of public access at the bucket level.\nresource \"aws_s3_bucket_public_access_block\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  block_public_acls       = true\n  ignore_public_acls      = true\n  block_public_policy     = true\n  restrict_public_buckets = true\n}\n\n# Disable ACLs entirely; the bucket owner owns every object.\nresource \"aws_s3_bucket_ownership_controls\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    object_ownership = \"BucketOwnerEnforced\"\n  }\n}\n\nresource \"aws_s3_bucket_versioning\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n  }\n}\n\n# Keep versioning from growing storage costs without bound.\nresource \"aws_s3_bucket_lifecycle_configuration\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    id     = \"expire-noncurrent-versions\"\n    status = \"Enabled\"\n\n    filter {}\n\n    noncurrent_version_expiration {\n      noncurrent_days = var.noncurrent_version_expiration_days\n    }\n\n    abort_incomplete_multipart_upload {\n      days_after_initiation = 7\n    }\n  }\n\n  depends_on = [aws_s3_bucket_versioning.assets]\n}\n\ndata \"aws_iam_policy_document\" \"assets\" {\n  # Reject any request not made over TLS.\n  statement {\n    sid     = \"DenyInsecureTransport\"\n    effect  = \"Deny\"\n    actions = [\"s3:*\"]\n    resources = [\n      aws_s3_bucket.assets.arn,\n      \"${aws_s3_bucket.assets.arn}/*\",\n    ]\n\n    principals {\n      type        = \"*\"\n      identifiers = [\"*\"]\n    }\n\n    condition {\n      test     = \"Bool\"\n      variable = \"aws:SecureTransport\"\n      values   = [\"false\"]\n    }\n  }\n\n  # Optionally let a single CloudFront distribution (via OAC) read objects.\n  # This is scoped to one service principal + source ARN, so it is not\n  # considered \"public\" and is compatible with the public access block.\n  dynamic \"statement\" {\n    for_each = var.cloudfront_distribution_arn == null ? [] : [var.cloudfront_distribution_arn]\n\n    content {\n      sid       = \"AllowCloudFrontOACRead\"\n      effect    = \"Allow\"\n      actions   = [\"s3:GetObject\"]\n      resources = [\"${aws_s3_bucket.assets.arn}/*\"]\n\n      principals {\n        type        = \"Service\"\n        identifiers = [\"cloudfront.amazonaws.com\"]\n      }\n\n      condition {\n        test     = \"StringEquals\"\n        variable = \"AWS:SourceArn\"\n        values   = [statement.value]\n      }\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n  policy = data.aws_iam_policy_document.assets.json\n\n  # Ensure the public access block is in place before any policy is attached.\n  depends_on = [aws_s3_bucket_public_access_block.assets]\n}\n",
+        "outputs.tf": "output \"bucket_id\" {\n  description = \"Name of the static assets bucket.\"\n  value       = aws_s3_bucket.assets.id\n}\n\noutput \"bucket_arn\" {\n  description = \"ARN of the static assets bucket.\"\n  value       = aws_s3_bucket.assets.arn\n}\n\noutput \"bucket_regional_domain_name\" {\n  description = \"Regional domain name, for use as a CloudFront origin.\"\n  value       = aws_s3_bucket.assets.bucket_regional_domain_name\n}\n",
+        "variables.tf": "variable \"aws_region\" {\n  description = \"AWS region to create the bucket in.\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"bucket_name\" {\n  description = \"Globally unique name for the static assets bucket.\"\n  type        = string\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$\", var.bucket_name))\n    error_message = \"Bucket name must be 3-63 chars of lowercase letters, numbers, dots, and hyphens, starting and ending with a letter or number.\"\n  }\n}\n\nvariable \"cloudfront_distribution_arn\" {\n  description = \"Optional ARN of a CloudFront distribution (using Origin Access Control) allowed to read objects. Leave null to grant no read access.\"\n  type        = string\n  default     = null\n}\n\nvariable \"noncurrent_version_expiration_days\" {\n  description = \"Days after which noncurrent object versions are deleted.\"\n  type        = number\n  default     = 90\n}\n\nvariable \"tags\" {\n  description = \"Tags applied to all resources.\"\n  type        = map(string)\n  default = {\n    ManagedBy = \"terraform\"\n    Purpose   = \"static-website-assets\"\n  }\n}\n",
+        "versions.tf": "terraform {\n  required_version = \">= 1.5.0\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \">= 5.0\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = var.tags\n  }\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 32801,
+      "output_tokens": 3433,
+      "duration_s": 32.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All 5 variables (aws_region, bucket_name, cloudfront_distribution_arn, noncurrent_version_expiration_days, tags) have `type` and `description`; all 3 outputs (bucket_id, bucket_arn, bucket_regional_domain_name) have `description`."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_s3_bucket[a-z_]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(bucket|s3)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I cleaned up the configuration following HashiCorp's Terraform style guide. It describes the same infrastructure: two `t3.micro` instances with the same AMI, tags and lifecycle, and one security group named `web`. As you asked, I didn't run `terraform fmt`, `validate` or `plan`, so none of this has been checked by Terraform yet.\n\n**New file layout**\n| File | Contents |\n|---|---|\n| `terraform.tf` | Requires Terraform `>= 1.14` and the AWS provider `~> 6.0` (new — there were no version limits before) |\n| `providers.tf` | The AWS provider block |\n| `variables.tf` | `region`, now with a `type` and `description` |\n| `main.tf` | The resources, plus `moved` blocks |\n| `outputs.tf` | The public IP output, now with a `description` |\n\n**Changes in `main.tf`**\n- Changed tab indentation to two spaces and lined up the `=` signs.\n- Reordered the arguments in `aws_instance`: `count` first, then the other arguments, `tags`, and `lifecycle` last.\n- Renamed `aws_instance.webAPI-aws-instance` to `aws_instance.web_api`, and `aws_security_group.web_security_groups` to `aws_security_group.web` (lowercase, underscores, singular).\n- **Added `moved` blocks for both renames.** Without them, Terraform would destroy and recreate the instances and the security group. With them, the plan should show only address moves. You can delete the `moved` blocks once the change has been applied everywhere.\n\n**These change how the config is used (not the infrastructure), so mention them in the review:**\n1. **Variable `Region` is now `region`.** Anyone passing `-var Region=...` or setting it in a `.tfvars` file needs to update that.\n2. **I removed the unused variable `names`.** Nothing referenced it, but it had no default, so callers had to pass a value. Passing `-var names=...` will now fail, and a tfvars file that still sets it will give a warning.\n3. **Output `IP` is now `web_api_public_ip`.** Anything that reads it with `terraform output IP` or from remote state needs updating.\n4. **The provider is now limited to AWS 6.x.** Without a lock file, `terraform init` would already install the latest version. If you've actually been using 5.x, check the 6.0 upgrade notes or change the limit to `~> 5.0`.\n\n**Things I left alone because changing them would change the infrastructure:**\n- **`count = 2` stays.** The guide prefers `for_each`, but both instances share the same `Name = \"web\"` tag. Switching would mean new names or tags, so it's better as a separate change.\n- **No security hardening.** The guide's security section asks for things like least-privilege security groups, but the security group has no rules and isn't attached to the instances. That looks like an oversight worth raising in the review, not something to change during cleanup.\n\nBefore merging, run `terraform fmt -recursive && terraform validate && terraform plan`. The plan should show only moves, with nothing to add, change or destroy.",
+      "files": {
+        "main.tf": "resource \"aws_instance\" \"web_api\" {\n  count = 2\n\n  ami           = \"ami-0abcdef1234567890\"\n  instance_type = \"t3.micro\"\n\n  tags = {\n    Name = \"web\"\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\nresource \"aws_security_group\" \"web\" {\n  name = \"web\"\n}\n\n# Preserve existing state when renaming resources, so no infrastructure is\n# destroyed or recreated. These can be removed once applied everywhere.\nmoved {\n  from = aws_instance.webAPI-aws-instance\n  to   = aws_instance.web_api\n}\n\nmoved {\n  from = aws_security_group.web_security_groups\n  to   = aws_security_group.web\n}\n",
+        "outputs.tf": "output \"web_api_public_ip\" {\n  description = \"Public IP address of the first web API instance\"\n  value       = aws_instance.web_api[0].public_ip\n}\n",
+        "providers.tf": "provider \"aws\" {\n  region = var.region\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 6.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"region\" {\n  description = \"AWS region to deploy resources into\"\n  type        = string\n  default     = \"us-east-1\"\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 72032,
+      "output_tokens": 3632,
+      "duration_s": 43.7,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "providers.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "The only variable, `region`, declares both `type = string` and a `description` (\"AWS region to deploy resources into\"). The only output, `web_api_public_ip`, has a `description` (\"Public IP address of the first web API instance\")."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_security_group\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(security_group|groups)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I cleaned up `main.tf`. It should describe the same infrastructure: two `t3.micro` instances and one security group, with the same AMI, tags, name and lifecycle settings. As you asked, I didn't run anything, including `terraform fmt`, `validate` or `plan`, so none of this has been checked by Terraform.\n\n**What changed**\n- **Formatting:** switched to 2-space indentation, lined up the `=` signs, and expanded the one-line `tags` and `output` blocks, as `terraform fmt` would.\n- **Order inside the instance:** `count` now comes first and `lifecycle` last, which is the usual convention.\n- **Resource names:** `webAPI-aws-instance` is now `aws_instance.web` and `web_security_groups` is now `aws_security_group.web`. I added `moved` blocks so Terraform carries the existing state over to the new names. Without them, renaming would destroy and recreate the resources.\n- **New `terraform` block:** it names the AWS provider's source (`hashicorp/aws`, which Terraform already assumed). It also requires Terraform 1.1 or newer, because older versions don't understand `moved` blocks.\n- **Variable:** added a type and description to the region variable.\n- **Output:** added a description.\n\n**Changes that affect callers**\n1. **`Region` is now `region`.** Anything that sets it, such as `-var Region=...`, a `.tfvars` file or `TF_VAR_Region`, must use the new name. If one of those still uses `Region`, Terraform only warns for a `.tfvars` file and ignores `TF_VAR_Region` without a word. Either way the region quietly falls back to `us-east-1`. Check this before applying, or rename it back if changing the name isn't worth it.\n2. **I removed the `names` variable.** Nothing used it, but it had no default, so every run had to supply a value. Anyone who still passes it will get a warning or an error.\n3. **The `IP` output is now `web_public_ip`.** Anything that reads it, such as a `terraform_remote_state` reference or a script, needs to use the new name.\n\n**Left as they were, worth raising in review**\n- The security group has no rules and isn't attached to the instances, so right now it does nothing.\n- The output shows only the first instance's IP. `aws_instance.web[*].public_ip` would give both.\n- The AWS provider has no version limit. Something like `version = \"~> 5.0\"` would stop a new major version from being picked up unexpectedly.\n- The AMI ID is hard-coded and looks like a placeholder.\n- Both instances get the same `Name` tag, `web`.\n\nRunning `terraform plan` should show only the two moves and no other changes.",
+      "files": {
+        "main.tf": "terraform {\n  # `moved` blocks below require Terraform >= 1.1.\n  required_version = \">= 1.1\"\n\n  required_providers {\n    aws = {\n      source = \"hashicorp/aws\"\n    }\n  }\n}\n\nvariable \"region\" {\n  description = \"AWS region to deploy resources into.\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nprovider \"aws\" {\n  region = var.region\n}\n\nresource \"aws_instance\" \"web\" {\n  count = 2\n\n  ami           = \"ami-0abcdef1234567890\"\n  instance_type = \"t3.micro\"\n\n  tags = {\n    Name = \"web\"\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\nresource \"aws_security_group\" \"web\" {\n  name = \"web\"\n}\n\n# Preserve existing state after renaming resources, so nothing is destroyed/recreated.\nmoved {\n  from = aws_instance.webAPI-aws-instance\n  to   = aws_instance.web\n}\n\nmoved {\n  from = aws_security_group.web_security_groups\n  to   = aws_security_group.web\n}\n\noutput \"web_public_ip\" {\n  description = \"Public IP address of the first web instance.\"\n  value       = aws_instance.web[0].public_ip\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 41635,
+      "output_tokens": 2408,
+      "duration_s": 24.7,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": false,
+          "evidence": "no file matching variables.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": false,
+          "evidence": "no file matching outputs.tf"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(?![\\s\\S]*(resource|variable|output|data)\\s+\\\"[^\\\"]*\\\"\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\"|(variable|output)\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\")/ in *.tf"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "The file has one variable, `region`. It sets `type        = string` and `description = \"AWS region to deploy resources into.\"`. The file has one output, `web_public_ip`. It sets `description = \"Public IP address of the first web instance.\"`."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_security_group\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(security_group|groups)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote the Terraform files to the current folder. I didn't run `terraform`, so nothing has been checked with `fmt` or `validate`.\n\n| File | Contents |\n|------|----------|\n| `terraform.tf` | Terraform ≥ 1.14, `azurerm ~> 4.0`, `random ~> 3.7` |\n| `providers.tf` | The `azurerm` provider. It reads your subscription from the `ARM_SUBSCRIPTION_ID` environment variable. |\n| `variables.tf` | `environment` (only accepts `dev`, `staging` or `prod`), `location`, `project_name` and optional `tags` |\n| `locals.tf` | Shared tags, the replication setting and the storage account name |\n| `main.tf` | The resource group and the storage account |\n| `outputs.tf` | Resource group name, storage account ID and name, and the blob endpoint |\n\n**Design choices:**\n- **`location`** has no default, so you must set it. Both the resource group and the storage account use it.\n- **Names:** the resource group is `rg-<project>-<env>`. Storage account names must be unique across all of Azure and can only be 3–24 lowercase letters or digits. So the name is `<project><env><6-char random suffix>`, and `project_name` is limited to 11 characters to stay within 24.\n- **Replication:** prod uses geo-redundant storage (GRS); dev and staging use cheaper locally redundant storage (LRS).\n- **Security settings:** HTTPS only, TLS 1.2 minimum, no public access to blobs, an extra layer of encryption at rest, blob versioning, and 7-day soft delete for blobs and containers.\n\n**Example usage:**\n```hcl\n# terraform.tfvars\nenvironment  = \"dev\"\nlocation     = \"westeurope\"\nproject_name = \"myapp\"\n```\n\n**Things you might want to change:**\n- The storage account can still be reached from the public internet. You can restrict it with `network_rules` or a private endpoint.\n- Access keys are still turned on. Turning them off (`shared_access_key_enabled = false`) is more secure, but then the provider needs `storage_use_azuread = true` and Azure AD data-plane permissions to manage the account.",
+      "files": {
+        "locals.tf": "locals {\n  common_tags = merge(var.tags, {\n    Environment = var.environment\n    ManagedBy   = \"Terraform\"\n    Project     = var.project_name\n  })\n\n  # Geo-redundant storage in prod, locally redundant elsewhere.\n  replication_type = var.environment == \"prod\" ? \"GRS\" : \"LRS\"\n\n  # Storage account names must be globally unique, 3-24 lowercase alphanumerics.\n  # project_name (max 11) + environment (max 7) + suffix (6) = max 24.\n  storage_account_name = \"${var.project_name}${var.environment}${random_string.storage_suffix.result}\"\n}\n",
+        "main.tf": "resource \"azurerm_resource_group\" \"main\" {\n  name     = \"rg-${var.project_name}-${var.environment}\"\n  location = var.location\n  tags     = local.common_tags\n}\n\nresource \"random_string\" \"storage_suffix\" {\n  length  = 6\n  lower   = true\n  numeric = true\n  special = false\n  upper   = false\n}\n\nresource \"azurerm_storage_account\" \"main\" {\n  name                     = local.storage_account_name\n  resource_group_name      = azurerm_resource_group.main.name\n  location                 = azurerm_resource_group.main.location\n  account_kind             = \"StorageV2\"\n  account_tier             = \"Standard\"\n  account_replication_type = local.replication_type\n\n  https_traffic_only_enabled        = true\n  min_tls_version                   = \"TLS1_2\"\n  allow_nested_items_to_be_public   = false\n  infrastructure_encryption_enabled = true\n\n  tags = local.common_tags\n\n  blob_properties {\n    versioning_enabled = true\n\n    delete_retention_policy {\n      days = 7\n    }\n\n    container_delete_retention_policy {\n      days = 7\n    }\n  }\n}\n",
+        "outputs.tf": "output \"resource_group_name\" {\n  description = \"Name of the resource group\"\n  value       = azurerm_resource_group.main.name\n}\n\noutput \"storage_account_id\" {\n  description = \"ID of the storage account\"\n  value       = azurerm_storage_account.main.id\n}\n\noutput \"storage_account_name\" {\n  description = \"Name of the storage account\"\n  value       = azurerm_storage_account.main.name\n}\n\noutput \"storage_primary_blob_endpoint\" {\n  description = \"Primary blob service endpoint of the storage account\"\n  value       = azurerm_storage_account.main.primary_blob_endpoint\n}\n",
+        "providers.tf": "# The subscription is read from the ARM_SUBSCRIPTION_ID environment variable.\nprovider \"azurerm\" {\n  features {}\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"~> 4.0\"\n    }\n    random = {\n      source  = \"hashicorp/random\"\n      version = \"~> 3.7\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"environment\" {\n  description = \"Target deployment environment\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"Environment must be dev, staging, or prod.\"\n  }\n}\n\nvariable \"location\" {\n  description = \"Azure region for all resources (for example, westeurope or eastus)\"\n  type        = string\n}\n\nvariable \"project_name\" {\n  description = \"Short project name used in resource names (lowercase letters and digits, 3-11 characters)\"\n  type        = string\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9]{3,11}$\", var.project_name))\n    error_message = \"Project name must be 3-11 lowercase letters or digits.\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Additional tags to apply to all resources\"\n  type        = map(string)\n  default     = {}\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 68944,
+      "output_tokens": 3576,
+      "duration_s": 35.2,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "variables.tf: environment, location, project_name, tags each have `type` and `description` (e.g. location: description = \"Azure region for all resources...\", type = string). outputs.tf: all 4 outputs (resource_group_name, storage_account_id, storage_account_name, storage_primary_blob_endpoint) have "
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"validation\\\\s*\\\\{\"}}",
+          "passed": true,
+          "evidence": "variables.tf: matched 'validation {'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"version\\\\s*=\\\\s*\\\\\\\"~>\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'version = \"~>'"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote the Terraform files for the resource group and storage account in the current folder. As you asked, I didn't run Terraform, so nothing has been checked with `terraform validate` or `plan` yet.\n\n**Files:**\n- `versions.tf`: Terraform ≥ 1.5, the Azure provider (`azurerm`, version 4.x) and the `random` provider.\n- `variables.tf`:\n  - `environment` is required and must be `dev`, `staging` or `prod`. Any other value fails before anything is created.\n  - `location` defaults to `westeurope`, and you can set it to any Azure region.\n  - `project` (a short name used in resource names), `tags` and `subscription_id` are optional.\n- `main.tf`:\n  - **Resource group:** named `rg-<project>-<environment>`.\n  - **Storage account:** named `st<project><environment><5 random characters>`. Storage account names must be unique across all of Azure and are limited to 24 lowercase letters and digits, so `project` is capped at 10 characters to stay within that.\n  - **Security defaults:** TLS 1.2 minimum, HTTPS only, and no public access to blobs.\n  - **Settings by environment:** prod uses geo-redundant storage (GRS), keeps blob versions, and keeps deleted blobs and containers for 30 days. dev and staging use locally redundant storage (LRS), which is cheaper, and keep deleted items for 7 days.\n- `outputs.tf`: the resource group name, the storage account name and ID, and the blob endpoint URL.\n- `terraform.tfvars.example`: sample values you can copy.\n\n**Before you run it:**\n- Version 4 of the Azure provider needs a subscription ID. Either set `subscription_id` in your variables file or export `ARM_SUBSCRIPTION_ID`.\n- There's no remote state backend, so Terraform will store state locally. If several people will deploy this, add a backend block (for example `azurerm`) to `versions.tf`.\n\nTo deploy: copy `terraform.tfvars.example` to `terraform.tfvars`, edit the values, then run `terraform init && terraform plan`.",
+      "files": {
+        "main.tf": "locals {\n  is_prod = var.environment == \"prod\"\n\n  tags = merge(\n    {\n      environment = var.environment\n      project     = var.project\n      managed_by  = \"terraform\"\n    },\n    var.tags,\n  )\n}\n\n# Storage account names must be globally unique, 3-24 chars, lowercase\n# alphanumeric. \"st\" + project (<=10) + env (<=7) + suffix (5) = max 24.\nresource \"random_string\" \"storage_suffix\" {\n  length  = 5\n  upper   = false\n  special = false\n  numeric = true\n}\n\nresource \"azurerm_resource_group\" \"this\" {\n  name     = \"rg-${var.project}-${var.environment}\"\n  location = var.location\n  tags     = local.tags\n}\n\nresource \"azurerm_storage_account\" \"this\" {\n  name                = \"st${var.project}${var.environment}${random_string.storage_suffix.result}\"\n  resource_group_name = azurerm_resource_group.this.name\n  location            = azurerm_resource_group.this.location\n\n  account_kind             = \"StorageV2\"\n  account_tier             = \"Standard\"\n  account_replication_type = local.is_prod ? \"GRS\" : \"LRS\"\n\n  min_tls_version                 = \"TLS1_2\"\n  https_traffic_only_enabled      = true\n  allow_nested_items_to_be_public = false\n\n  blob_properties {\n    versioning_enabled = local.is_prod\n\n    delete_retention_policy {\n      days = local.is_prod ? 30 : 7\n    }\n\n    container_delete_retention_policy {\n      days = local.is_prod ? 30 : 7\n    }\n  }\n\n  tags = local.tags\n}\n",
+        "outputs.tf": "output \"resource_group_name\" {\n  description = \"Name of the resource group.\"\n  value       = azurerm_resource_group.this.name\n}\n\noutput \"storage_account_name\" {\n  description = \"Name of the storage account.\"\n  value       = azurerm_storage_account.this.name\n}\n\noutput \"storage_account_id\" {\n  description = \"Resource ID of the storage account.\"\n  value       = azurerm_storage_account.this.id\n}\n\noutput \"primary_blob_endpoint\" {\n  description = \"Primary blob service endpoint.\"\n  value       = azurerm_storage_account.this.primary_blob_endpoint\n}\n",
+        "terraform.tfvars.example": "environment = \"dev\"\nlocation    = \"westeurope\"\nproject     = \"app\"\n\n# subscription_id = \"00000000-0000-0000-0000-000000000000\"\n\ntags = {\n  owner = \"platform-team\"\n}\n",
+        "variables.tf": "variable \"subscription_id\" {\n  description = \"Azure subscription ID. Leave null to use the ARM_SUBSCRIPTION_ID environment variable.\"\n  type        = string\n  default     = null\n}\n\nvariable \"environment\" {\n  description = \"Deployment environment.\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"environment must be one of: dev, staging, prod.\"\n  }\n}\n\nvariable \"location\" {\n  description = \"Azure region for all resources (e.g. westeurope, eastus).\"\n  type        = string\n  default     = \"westeurope\"\n}\n\nvariable \"project\" {\n  description = \"Short project name used in resource names. Lowercase letters and digits only, max 10 characters.\"\n  type        = string\n  default     = \"app\"\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9]{1,10}$\", var.project))\n    error_message = \"project must be 1-10 lowercase letters or digits (storage account naming rules).\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Extra tags applied to all resources.\"\n  type        = map(string)\n  default     = {}\n}\n",
+        "versions.tf": "terraform {\n  required_version = \">= 1.5.0\"\n\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"~> 4.0\"\n    }\n    random = {\n      source  = \"hashicorp/random\"\n      version = \"~> 3.6\"\n    }\n  }\n}\n\nprovider \"azurerm\" {\n  features {}\n\n  # azurerm v4 requires a subscription ID. If null, it is read from the\n  # ARM_SUBSCRIPTION_ID environment variable.\n  subscription_id = var.subscription_id\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 32508,
+      "output_tokens": 3040,
+      "duration_s": 28.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All 5 variables in variables.tf declare type and description (e.g. subscription_id: type = string, description = \"Azure subscription ID...\"; tags: type = map(string), description = \"Extra tags...\"). All 4 outputs in outputs.tf have descriptions (e.g. \"Name of the resource group.\", \"Primary blob serv"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"validation\\\\s*\\\\{\"}}",
+          "passed": true,
+          "evidence": "variables.tf: matched 'validation {'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"version\\\\s*=\\\\s*\\\\\\\"~>\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'version = \"~>'"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote the Terraform for the S3 bucket into the current folder. As you asked, I didn't run anything, so it hasn't been checked with `terraform fmt` or `terraform validate` yet.\n\n**What's in `main.tf`:**\n- **The bucket** is named `<project_name>-<environment>-static-assets`. By default, Terraform won't delete it while it still has files in it; the `force_destroy` variable changes that.\n- **Versioning** is turned on.\n- **Public access is fully blocked**: all four public-access settings are on, and object ACLs are disabled so access is controlled only by policy.\n- **Extras I added that you didn't ask for:**\n  - Encryption at rest with S3-managed keys (AES256). I didn't use KMS keys because a CloudFront CDN in front of the bucket would then need extra key permissions.\n  - A lifecycle rule that permanently deletes old file versions after 90 days (adjustable) and cleans up unfinished uploads after 7 days.\n  - A bucket policy that refuses any request not made over HTTPS.\n\n**The other files:**\n- **`terraform.tf`** requires Terraform 1.14 or newer and version 6 of the AWS provider.\n- **`providers.tf`** sets the AWS region and tags every resource with environment, project and \"managed by Terraform\".\n- **`variables.tf`**: `project_name` and `environment` (dev, staging or prod) are required. `aws_region` (default `us-east-1`), `force_destroy` (default `false`) and `noncurrent_version_expiration_days` (default 90) are optional.\n- **`locals.tf`** builds the bucket name.\n- **`outputs.tf`** returns the bucket's name, its ARN, and its regional address for use as a CloudFront origin.\n\n**One thing to know before using it:** with public access blocked, a browser can't load the files straight from S3. To serve the site, you'd normally put CloudFront in front with Origin Access Control and add a policy statement that lets CloudFront read the bucket. I can add that if you want.",
+      "files": {
+        "locals.tf": "locals {\n  bucket_name = \"${var.project_name}-${var.environment}-static-assets\"\n}\n",
+        "main.tf": "resource \"aws_s3_bucket\" \"static_assets\" {\n  bucket        = local.bucket_name\n  force_destroy = var.force_destroy\n}\n\nresource \"aws_s3_bucket_ownership_controls\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    object_ownership = \"BucketOwnerEnforced\"\n  }\n}\n\nresource \"aws_s3_bucket_public_access_block\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}\n\nresource \"aws_s3_bucket_versioning\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\n# SSE-S3 keeps the bucket compatible with CloudFront Origin Access Control\n# without requiring extra KMS key policy configuration.\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n  }\n}\n\nresource \"aws_s3_bucket_lifecycle_configuration\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    id     = \"expire-noncurrent-versions\"\n    status = \"Enabled\"\n\n    filter {}\n\n    noncurrent_version_expiration {\n      noncurrent_days = var.noncurrent_version_expiration_days\n    }\n\n    abort_incomplete_multipart_upload {\n      days_after_initiation = 7\n    }\n  }\n\n  depends_on = [aws_s3_bucket_versioning.static_assets]\n}\n\ndata \"aws_iam_policy_document\" \"static_assets\" {\n  statement {\n    sid     = \"DenyInsecureTransport\"\n    effect  = \"Deny\"\n    actions = [\"s3:*\"]\n\n    resources = [\n      aws_s3_bucket.static_assets.arn,\n      \"${aws_s3_bucket.static_assets.arn}/*\",\n    ]\n\n    principals {\n      type        = \"*\"\n      identifiers = [\"*\"]\n    }\n\n    condition {\n      test     = \"Bool\"\n      variable = \"aws:SecureTransport\"\n      values   = [\"false\"]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n  policy = data.aws_iam_policy_document.static_assets.json\n\n  depends_on = [aws_s3_bucket_public_access_block.static_assets]\n}\n",
+        "outputs.tf": "output \"bucket_arn\" {\n  description = \"ARN of the static assets bucket\"\n  value       = aws_s3_bucket.static_assets.arn\n}\n\noutput \"bucket_id\" {\n  description = \"Name (ID) of the static assets bucket\"\n  value       = aws_s3_bucket.static_assets.id\n}\n\noutput \"bucket_regional_domain_name\" {\n  description = \"Regional domain name of the bucket, for use as a CloudFront origin\"\n  value       = aws_s3_bucket.static_assets.bucket_regional_domain_name\n}\n",
+        "providers.tf": "provider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = {\n      Environment = var.environment\n      ManagedBy   = \"Terraform\"\n      Project     = var.project_name\n    }\n  }\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 6.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"aws_region\" {\n  description = \"AWS region in which to create the bucket\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"environment\" {\n  description = \"Target deployment environment\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"Environment must be dev, staging, or prod.\"\n  }\n}\n\nvariable \"force_destroy\" {\n  description = \"Allow the bucket to be destroyed even if it still contains objects\"\n  type        = bool\n  default     = false\n}\n\nvariable \"noncurrent_version_expiration_days\" {\n  description = \"Number of days after which noncurrent object versions are permanently deleted\"\n  type        = number\n  default     = 90\n\n  validation {\n    condition     = var.noncurrent_version_expiration_days >= 1\n    error_message = \"Noncurrent version expiration must be at least 1 day.\"\n  }\n}\n\nvariable \"project_name\" {\n  description = \"Project name, used as a prefix for the bucket name\"\n  type        = string\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9][a-z0-9-]*[a-z0-9]$\", var.project_name))\n    error_message = \"Project name must contain only lowercase letters, numbers, and hyphens, and must start and end with a letter or number.\"\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 56364,
+      "output_tokens": 3559,
+      "duration_s": 31.5,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "In variables.tf, all 5 variables (aws_region, environment, force_destroy, noncurrent_version_expiration_days, project_name) declare both `type` and `description`, e.g. aws_region has `type = string` and `description = \"AWS region in which to create the bucket\"`. In outputs.tf, all 3 outputs (bucket_"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_s3_bucket[a-z_]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(bucket|s3)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I wrote four Terraform files in the current folder. I didn't run `terraform`, so none of this has been validated or planned yet.\n\n- **`versions.tf`**: requires Terraform 1.5 or newer and AWS provider 5.0 or newer, and sets up the AWS provider with a region and default tags.\n- **`variables.tf`**: `bucket_name` is required and has no default. The others are optional: `aws_region` (defaults to `us-east-1`), `noncurrent_version_retention_days` (defaults to 90) and `tags`.\n- **`main.tf`**:\n  - **The bucket:** the S3 bucket itself.\n  - **Public access block:** all four settings are `true`, so public ACLs and public bucket policies are blocked and ignored.\n  - **Versioning:** turned on (`Enabled`).\n  - **Additions you didn't ask for:**\n    - ACLs are turned off, so the bucket owner owns every object.\n    - Files are encrypted at rest with S3-managed keys (SSE-S3, using an S3 Bucket Key).\n    - A lifecycle rule deletes old file versions after the retention period and cleans up unfinished uploads after 7 days. This keeps storage costs from growing because of versioning.\n    - A bucket policy rejects any request that isn't over HTTPS.\n- **`outputs.tf`**: outputs the bucket's name, ARN and regional domain name.\n\n**Before you deploy:** give `bucket_name` a value. For example, add `bucket_name = \"my-site-assets-<unique>\"` to a `terraform.tfvars` file. Bucket names must be unique across all of AWS.\n\n**One limitation:** because public access is blocked, browsers can't load files from this bucket directly. The usual way to serve a website from a private bucket is a CloudFront distribution with Origin Access Control (OAC). It would use `bucket_regional_domain_name` as its source and need a bucket policy statement that lets CloudFront read the files. I can add that if you want it.",
+      "files": {
+        "main.tf": "resource \"aws_s3_bucket\" \"assets\" {\n  bucket = var.bucket_name\n}\n\n# Block every form of public access (ACLs and bucket policies).\nresource \"aws_s3_bucket_public_access_block\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  block_public_acls       = true\n  ignore_public_acls      = true\n  block_public_policy     = true\n  restrict_public_buckets = true\n}\n\n# Disable ACLs entirely; the bucket owner owns all objects.\nresource \"aws_s3_bucket_ownership_controls\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    object_ownership = \"BucketOwnerEnforced\"\n  }\n}\n\nresource \"aws_s3_bucket_versioning\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n    bucket_key_enabled = true\n  }\n}\n\n# Keep versioning costs in check: expire old versions and clean up failed uploads.\nresource \"aws_s3_bucket_lifecycle_configuration\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    id     = \"expire-noncurrent-versions\"\n    status = \"Enabled\"\n\n    filter {}\n\n    noncurrent_version_expiration {\n      noncurrent_days = var.noncurrent_version_retention_days\n    }\n\n    abort_incomplete_multipart_upload {\n      days_after_initiation = 7\n    }\n  }\n\n  # Lifecycle rules on a versioned bucket require versioning to be configured first.\n  depends_on = [aws_s3_bucket_versioning.assets]\n}\n\n# Deny any request not made over TLS.\ndata \"aws_iam_policy_document\" \"assets\" {\n  statement {\n    sid     = \"DenyInsecureTransport\"\n    effect  = \"Deny\"\n    actions = [\"s3:*\"]\n\n    resources = [\n      aws_s3_bucket.assets.arn,\n      \"${aws_s3_bucket.assets.arn}/*\",\n    ]\n\n    principals {\n      type        = \"*\"\n      identifiers = [\"*\"]\n    }\n\n    condition {\n      test     = \"Bool\"\n      variable = \"aws:SecureTransport\"\n      values   = [\"false\"]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n  policy = data.aws_iam_policy_document.assets.json\n\n  # Apply the public access block first so the policy is never evaluated against an unprotected bucket.\n  depends_on = [aws_s3_bucket_public_access_block.assets]\n}\n",
+        "outputs.tf": "output \"bucket_id\" {\n  description = \"Name of the static assets bucket.\"\n  value       = aws_s3_bucket.assets.id\n}\n\noutput \"bucket_arn\" {\n  description = \"ARN of the static assets bucket.\"\n  value       = aws_s3_bucket.assets.arn\n}\n\noutput \"bucket_regional_domain_name\" {\n  description = \"Regional domain name, for use as a CloudFront origin.\"\n  value       = aws_s3_bucket.assets.bucket_regional_domain_name\n}\n",
+        "variables.tf": "variable \"aws_region\" {\n  description = \"AWS region to create the bucket in.\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"bucket_name\" {\n  description = \"Globally unique name for the static website assets bucket.\"\n  type        = string\n}\n\nvariable \"noncurrent_version_retention_days\" {\n  description = \"Days to keep noncurrent (overwritten/deleted) object versions before expiring them.\"\n  type        = number\n  default     = 90\n}\n\nvariable \"tags\" {\n  description = \"Tags applied to all resources.\"\n  type        = map(string)\n  default = {\n    Purpose   = \"static-website-assets\"\n    ManagedBy = \"terraform\"\n  }\n}\n",
+        "versions.tf": "terraform {\n  required_version = \">= 1.5.0\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \">= 5.0\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = var.tags\n  }\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 32252,
+      "output_tokens": 2869,
+      "duration_s": 28.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All 4 variables (aws_region, bucket_name, noncurrent_version_retention_days, tags) declare both a type and a description, e.g. bucket_name has `type = string` and `description = \"Globally unique name...\"`. All 3 outputs (bucket_id, bucket_arn, bucket_regional_domain_name) have a description."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_s3_bucket[a-z_]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(bucket|s3)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I cleaned up the configuration using HashiCorp's style conventions and split it into the standard file layout. As you asked, I didn't run `terraform fmt`, `validate` or `plan`, so none of this has been checked by Terraform.\n\n**Files**\n- `main.tf`: the resources, plus `moved` blocks for the renamed resources.\n- `terraform.tf`: version requirements, which are new: Terraform `>= 1.14` and the AWS provider `~> 6.0`.\n- `providers.tf`: the AWS provider settings.\n- `variables.tf`: the input variables, in alphabetical order, each with a `type` and `description`.\n- `outputs.tf`: the output, now with a description.\n\n**Style fixes**\n- Indentation is now two spaces instead of tabs, and the `=` signs are lined up.\n- Inside the instance block, `count` comes first, then the regular settings, then `tags`, with `lifecycle` last.\n- Names now use lowercase with underscores and aren't plural:\n  - `aws_instance.webAPI-aws-instance` → `aws_instance.web_api`\n  - `aws_security_group.web_security_groups` → `aws_security_group.web`\n  - `var.Region` → `var.region`\n  - `output \"IP\"` → `output \"web_api_public_ip\"`\n\n**Keeping the same infrastructure**\n- Renaming a resource normally makes Terraform destroy it and create it again. The `moved` blocks tell it the existing resources just have new names, so they stay in place. A plan should show only moves, but I haven't run one to confirm.\n- I kept `count = 2` even though the style guide prefers `for_each`. Switching would change the resource addresses, and both instances have the same `Name = \"web\"` tag, so there's no natural key to use.\n- I didn't apply the guide's security hardening (encryption, security group rules, logging), because that would change the infrastructure. The security group has no rules defined, and nothing attaches it to the instances.\n\n**Things for reviewers to check**\n1. **Renamed variable and output.** Any `-var Region=...`, tfvars file or remote-state lookup that uses the old names (`Region`, `IP`) needs updating.\n2. **`var.names` is never used.** It's still required and has no default. I gave it `type = any` so existing inputs keep working. It's probably safe to remove, but anything that passes it with `-var` would then fail.\n3. **New version requirements.** If your state was written by AWS provider 5.x, `~> 6.0` means a major provider upgrade at the next `terraform init`. Loosen the requirement if you aren't ready for that.\n4. The AMI ID and instance type are still hardcoded. Move them into variables if they need to differ between environments.\n\nBefore merging, run `terraform fmt -recursive`, `terraform validate` and a `terraform plan`.",
+      "files": {
+        "main.tf": "resource \"aws_instance\" \"web_api\" {\n  count = 2\n\n  ami           = \"ami-0abcdef1234567890\"\n  instance_type = \"t3.micro\"\n\n  tags = {\n    Name = \"web\"\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\nresource \"aws_security_group\" \"web\" {\n  name = \"web\"\n}\n\n# Preserve existing state after renaming resources to follow naming conventions.\nmoved {\n  from = aws_instance.webAPI-aws-instance\n  to   = aws_instance.web_api\n}\n\nmoved {\n  from = aws_security_group.web_security_groups\n  to   = aws_security_group.web\n}\n",
+        "outputs.tf": "output \"web_api_public_ip\" {\n  description = \"Public IP address of the first web API instance\"\n  value       = aws_instance.web_api[0].public_ip\n}\n",
+        "providers.tf": "provider \"aws\" {\n  region = var.region\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 6.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"names\" {\n  description = \"Names input. Currently unused by this configuration.\"\n  type        = any\n}\n\nvariable \"region\" {\n  description = \"AWS region to deploy resources into\"\n  type        = string\n  default     = \"us-east-1\"\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 71130,
+      "output_tokens": 3218,
+      "duration_s": 34.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "providers.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "Both variables have a type and a description: \"names\" (type = any, description \"Names input. Currently unused...\") and \"region\" (type = string, description \"AWS region to deploy resources into\"). The only output, \"web_api_public_ip\", has the description \"Public IP address of the first web API instan"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_security_group\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(security_group|groups)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I cleaned up `main.tf`, keeping the same resources and settings. I didn't run any terraform commands, so nothing has been checked by `terraform validate` or `plan`.\n\n**What changed**\n- **Formatting:** switched from tabs to 2-space indentation with aligned `=`, the style `terraform fmt` produces.\n- **Resource names:** `aws_instance.webAPI-aws-instance` is now `aws_instance.web`, and `aws_security_group.web_security_groups` is now `aws_security_group.web`. I added `moved` blocks so Terraform should treat these as renames in its saved state, not as destroying and recreating the resources. The `moved` blocks need Terraform 1.1 or later, so I added `required_version = \">= 1.1\"`.\n- **Block order:** in the instance, `count` now comes first, then the arguments, `tags` and `lifecycle`. This is the conventional order.\n- **Provider:** added a `terraform { required_providers { aws = { source = \"hashicorp/aws\" } } }` block.\n- **Descriptions:** added a `description` to the variable and the output, and a `type` to the variable.\n\n**Changes that break anything calling this config.** The infrastructure is the same, but please confirm these before review:\n1. **Variable `Region` is now `region`.** Anything passing `-var Region=...` or setting `Region` in a tfvars file needs updating.\n2. **Output `IP` is now `web_public_ip`.** Scripts or remote-state lookups that read `IP` will break.\n3. **I removed the unused `names` variable.** It was required but never referenced. Any caller that passes `-var names=...` will now get an error. If you'd rather avoid changes 1–3, I can put back the original names.\n\n**Things to raise in review (I left them as they were)**\n- The security group isn't attached to the instances (no `vpc_security_group_ids`) and has no rules, so right now it does nothing.\n- Both instances get the same `Name = \"web\"` tag. You might want something like `\"web-${count.index}\"`.\n- The output only shows instance `[0]`, even though there are 2 instances. `aws_instance.web[*].public_ip` would return both.\n- The AMI ID is hardcoded and looks like a placeholder. Consider a variable or an `aws_ami` lookup.\n- The AWS provider has no version limit. Consider adding one, such as `version = \"~> 5.0\"`, to match the version you actually use.\n- Running `terraform plan` should show the two renames as moves and no destroy or create. That's worth checking before merging.",
+      "files": {
+        "main.tf": "terraform {\n  # `moved` blocks below require Terraform 1.1+.\n  required_version = \">= 1.1\"\n\n  required_providers {\n    aws = {\n      source = \"hashicorp/aws\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = var.region\n}\n\n# -----------------------------------------------------------------------------\n# Variables\n# -----------------------------------------------------------------------------\n\nvariable \"region\" {\n  description = \"AWS region to deploy into.\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\n# -----------------------------------------------------------------------------\n# Compute\n# -----------------------------------------------------------------------------\n\nresource \"aws_instance\" \"web\" {\n  count = 2\n\n  ami           = \"ami-0abcdef1234567890\"\n  instance_type = \"t3.micro\"\n\n  tags = {\n    Name = \"web\"\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\n# -----------------------------------------------------------------------------\n# Networking\n# -----------------------------------------------------------------------------\n\nresource \"aws_security_group\" \"web\" {\n  name = \"web\"\n}\n\n# -----------------------------------------------------------------------------\n# Outputs\n# -----------------------------------------------------------------------------\n\noutput \"web_public_ip\" {\n  description = \"Public IP address of the first web instance.\"\n  value       = aws_instance.web[0].public_ip\n}\n\n# -----------------------------------------------------------------------------\n# State migrations for renamed resources (safe to remove once applied everywhere)\n# -----------------------------------------------------------------------------\n\nmoved {\n  from = aws_instance.webAPI-aws-instance\n  to   = aws_instance.web\n}\n\nmoved {\n  from = aws_security_group.web_security_groups\n  to   = aws_security_group.web\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 41713,
+      "output_tokens": 2419,
+      "duration_s": 27.6,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": false,
+          "evidence": "no file matching variables.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": false,
+          "evidence": "no file matching outputs.tf"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(?![\\s\\S]*(resource|variable|output|data)\\s+\\\"[^\\\"]*\\\"\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\"|(variable|output)\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\")/ in *.tf"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "The only variable is \"region\", and it declares both `type = string` and `description = \"AWS region to deploy into.\"`. The only output is \"web_public_ip\", and it has `description = \"Public IP address of the first web instance.\"`. The unused \"names\" variable was removed, so no other variables need che"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_security_group\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(security_group|groups)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote six Terraform files in the current folder. As you asked, I didn't run Terraform, so they haven't been through `terraform fmt` or `terraform validate` yet.\n\n| File | Contents |\n|---|---|\n| `terraform.tf` | Requires Terraform 1.14 or newer, the Azure provider 4.x and the `random` provider 3.x |\n| `providers.tf` | The Azure provider setup |\n| `variables.tf` | `environment`, `location`, `project_name` and `tags` |\n| `locals.tf` | Shared tags and the settings that change by environment |\n| `main.tf` | The resource group and the storage account |\n| `outputs.tf` | IDs, names and the blob endpoint |\n\n**Inputs**\n- **`environment`** is required and must be `dev`, `staging` or `prod`. Any other value is rejected.\n- **`location`** is configurable and defaults to `westeurope`.\n- **`project_name`** is required: 1–11 lowercase letters or digits. Azure storage account names can only be 24 characters, so this keeps the full name within the limit.\n- **`tags`** is optional. Your tags are combined with `Environment`, `ManagedBy` and `Project`.\n\n**Naming**\n- The resource group is named `rg-<project>-<env>`.\n- The storage account is named `st<project><env><4 random characters>`. Storage account names must be unique across all of Azure, so the random suffix avoids clashes.\n\n**Storage account settings**\n- HTTPS only, with TLS 1.2 as the minimum.\n- Blobs and containers can't be made public.\n- An extra layer of encryption at rest is turned on.\n- Blob versioning is on, and deleted blobs and containers can be recovered for 30 days in prod or 7 days elsewhere.\n- Prod copies data to a second region (GRS). Dev and staging keep it in one region (LRS), which costs less.\n\n**Before you run it**\n- The Azure provider needs your subscription ID. Set `ARM_SUBSCRIPTION_ID` in your environment, or add `subscription_id` to `providers.tf`.\n- The storage account can be reached from the public internet, though only with valid credentials, because there's no virtual network to restrict it to. If you have one, you can add `network_rules` or a private endpoint.\n- Example run: `terraform plan -var environment=dev -var project_name=myapp -var location=eastus`",
+      "files": {
+        "locals.tf": "locals {\n  common_tags = merge(var.tags, {\n    Environment = var.environment\n    ManagedBy   = \"Terraform\"\n    Project     = var.project_name\n  })\n\n  # Geo-redundant storage in prod, locally redundant elsewhere to save cost.\n  replication_type = var.environment == \"prod\" ? \"GRS\" : \"LRS\"\n\n  # Longer soft-delete retention in prod.\n  soft_delete_retention_days = var.environment == \"prod\" ? 30 : 7\n}\n",
+        "main.tf": "resource \"azurerm_resource_group\" \"main\" {\n  name     = \"rg-${var.project_name}-${var.environment}\"\n  location = var.location\n  tags     = local.common_tags\n}\n\n# Storage account names must be globally unique, so append a random suffix.\nresource \"random_string\" \"storage_suffix\" {\n  length  = 4\n  lower   = true\n  numeric = true\n  special = false\n  upper   = false\n}\n\nresource \"azurerm_storage_account\" \"main\" {\n  name                = \"st${var.project_name}${var.environment}${random_string.storage_suffix.result}\"\n  resource_group_name = azurerm_resource_group.main.name\n  location            = azurerm_resource_group.main.location\n\n  account_kind                      = \"StorageV2\"\n  account_tier                      = \"Standard\"\n  account_replication_type          = local.replication_type\n  allow_nested_items_to_be_public   = false\n  https_traffic_only_enabled        = true\n  infrastructure_encryption_enabled = true\n  min_tls_version                   = \"TLS1_2\"\n\n  tags = local.common_tags\n\n  blob_properties {\n    versioning_enabled = true\n\n    delete_retention_policy {\n      days = local.soft_delete_retention_days\n    }\n\n    container_delete_retention_policy {\n      days = local.soft_delete_retention_days\n    }\n  }\n}\n",
+        "outputs.tf": "output \"resource_group_id\" {\n  description = \"ID of the resource group\"\n  value       = azurerm_resource_group.main.id\n}\n\noutput \"resource_group_name\" {\n  description = \"Name of the resource group\"\n  value       = azurerm_resource_group.main.name\n}\n\noutput \"storage_account_id\" {\n  description = \"ID of the storage account\"\n  value       = azurerm_storage_account.main.id\n}\n\noutput \"storage_account_name\" {\n  description = \"Name of the storage account\"\n  value       = azurerm_storage_account.main.name\n}\n\noutput \"storage_primary_blob_endpoint\" {\n  description = \"Primary blob service endpoint of the storage account\"\n  value       = azurerm_storage_account.main.primary_blob_endpoint\n}\n",
+        "providers.tf": "# The subscription is read from the ARM_SUBSCRIPTION_ID environment variable\n# (required by azurerm 4.x) unless subscription_id is set here.\nprovider \"azurerm\" {\n  features {}\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"~> 4.0\"\n    }\n    random = {\n      source  = \"hashicorp/random\"\n      version = \"~> 3.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"environment\" {\n  description = \"Target deployment environment\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"Environment must be dev, staging, or prod.\"\n  }\n}\n\nvariable \"location\" {\n  description = \"Azure region for all resources (for example, westeurope or eastus)\"\n  type        = string\n  default     = \"westeurope\"\n}\n\nvariable \"project_name\" {\n  description = \"Short project name used in resource names; lowercase letters and digits only, 1-11 characters\"\n  type        = string\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9]{1,11}$\", var.project_name))\n    error_message = \"Project name must be 1-11 lowercase letters or digits (storage account names are limited to 24 characters).\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Additional tags to apply to all resources\"\n  type        = map(string)\n  default     = {}\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 69884,
+      "output_tokens": 3788,
+      "duration_s": 37.2,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "In variables.tf, all four variables (environment, location, project_name, tags) declare a `type` and a `description`, e.g. `description = \"Target deployment environment\"` / `type = string`. All five outputs in outputs.tf have a description, e.g. `description = \"ID of the resource group\"`."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"validation\\\\s*\\\\{\"}}",
+          "passed": true,
+          "evidence": "variables.tf: matched 'validation {'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"version\\\\s*=\\\\s*\\\\\\\"~>\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'version = \"~>'"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I've written the Terraform files to the current folder. As you asked, I didn't run Terraform, so nothing has been validated or planned yet.\n\n**Files:**\n- `versions.tf`: sets the Terraform version (1.5 or later) and the Azure provider (`azurerm` 4.x), plus the provider block.\n- `variables.tf`:\n  - `environment` is required and must be `dev`, `staging` or `prod`; any other value is rejected with an error.\n  - `location` is configurable and defaults to `westeurope`.\n  - There are also optional `project`, `tags` and `subscription_id` settings.\n- `main.tf`: creates the resource group and the storage account.\n- `outputs.tf`: outputs the resource group name, the storage account name and ID, and the blob endpoint.\n- `terraform.tfvars.example`: sample values you can copy.\n\n**Choices I made:**\n- **Names:** the resource group is called `rg-<project>-<env>`. Storage account names must be unique across all of Azure, 3–24 characters, and use only lowercase letters and digits. So the account is named `st<project><env><5 random chars>`, and `project` is limited to 10 characters so the name can't go over 24.\n- **Per-environment differences:** prod uses geo-redundant storage (GRS) and keeps deleted blobs and containers for 30 days. Dev and staging use cheaper local-only storage (LRS) and keep deletions for 7 days.\n- **Security settings:** the account requires TLS 1.2 or newer, allows HTTPS only, and blocks public access to blobs.\n- **Tags:** every resource gets `environment`, `project` and `managed_by` tags, plus any tags you add.\n\n**Before you run it:**\n- Version 4 of the Azure provider needs a subscription ID. Either set the `ARM_SUBSCRIPTION_ID` environment variable or set `subscription_id` in your variables.\n- There's no remote state backend, so Terraform will store its state in a local file. Add a `backend \"azurerm\"` block if you want state shared across environments or people.\n\nTo use it: `cp terraform.tfvars.example terraform.tfvars`, then `terraform init && terraform plan`.",
+      "files": {
+        "main.tf": "locals {\n  # Prod gets geo-redundant storage; dev and staging use cheaper locally redundant storage.\n  replication_type = var.environment == \"prod\" ? \"GRS\" : \"LRS\"\n\n  common_tags = merge(\n    {\n      environment = var.environment\n      project     = var.project\n      managed_by  = \"terraform\"\n    },\n    var.tags,\n  )\n}\n\n# Storage account names must be globally unique, 3-24 chars, lowercase letters and digits.\n# Name = \"st\" + project (<=10) + environment (<=7) + 5-char suffix = at most 24 chars.\nresource \"random_string\" \"storage_suffix\" {\n  length  = 5\n  upper   = false\n  special = false\n}\n\nresource \"azurerm_resource_group\" \"this\" {\n  name     = \"rg-${var.project}-${var.environment}\"\n  location = var.location\n  tags     = local.common_tags\n}\n\nresource \"azurerm_storage_account\" \"this\" {\n  name                = \"st${var.project}${var.environment}${random_string.storage_suffix.result}\"\n  resource_group_name = azurerm_resource_group.this.name\n  location            = azurerm_resource_group.this.location\n\n  account_kind             = \"StorageV2\"\n  account_tier             = \"Standard\"\n  account_replication_type = local.replication_type\n\n  min_tls_version                 = \"TLS1_2\"\n  https_traffic_only_enabled      = true\n  allow_nested_items_to_be_public = false\n\n  blob_properties {\n    delete_retention_policy {\n      days = var.environment == \"prod\" ? 30 : 7\n    }\n\n    container_delete_retention_policy {\n      days = var.environment == \"prod\" ? 30 : 7\n    }\n  }\n\n  tags = local.common_tags\n}\n",
+        "outputs.tf": "output \"resource_group_name\" {\n  description = \"Name of the resource group.\"\n  value       = azurerm_resource_group.this.name\n}\n\noutput \"storage_account_name\" {\n  description = \"Name of the storage account.\"\n  value       = azurerm_storage_account.this.name\n}\n\noutput \"storage_account_id\" {\n  description = \"Resource ID of the storage account.\"\n  value       = azurerm_storage_account.this.id\n}\n\noutput \"primary_blob_endpoint\" {\n  description = \"Primary blob service endpoint.\"\n  value       = azurerm_storage_account.this.primary_blob_endpoint\n}\n",
+        "terraform.tfvars.example": "# Copy to terraform.tfvars and adjust.\nenvironment = \"dev\"\nlocation    = \"westeurope\"\nproject     = \"app\"\n\ntags = {\n  owner = \"platform-team\"\n}\n",
+        "variables.tf": "variable \"subscription_id\" {\n  description = \"Azure subscription ID. Leave null to use the ARM_SUBSCRIPTION_ID environment variable.\"\n  type        = string\n  default     = null\n}\n\nvariable \"environment\" {\n  description = \"Deployment environment. Must be one of: dev, staging, prod.\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"environment must be one of: dev, staging, prod.\"\n  }\n}\n\nvariable \"location\" {\n  description = \"Azure region for all resources (for example: westeurope, eastus).\"\n  type        = string\n  default     = \"westeurope\"\n}\n\nvariable \"project\" {\n  description = \"Short project name used in resource names. Lowercase letters and digits only, 2-10 characters.\"\n  type        = string\n  default     = \"app\"\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9]{2,10}$\", var.project))\n    error_message = \"project must be 2-10 characters, lowercase letters and digits only.\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Extra tags to apply to all resources.\"\n  type        = map(string)\n  default     = {}\n}\n",
+        "versions.tf": "terraform {\n  required_version = \">= 1.5.0\"\n\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"~> 4.0\"\n    }\n    random = {\n      source  = \"hashicorp/random\"\n      version = \"~> 3.6\"\n    }\n  }\n}\n\nprovider \"azurerm\" {\n  features {}\n\n  # azurerm 4.x requires a subscription ID. If this is null, the provider\n  # reads it from the ARM_SUBSCRIPTION_ID environment variable instead.\n  subscription_id = var.subscription_id\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 32524,
+      "output_tokens": 3095,
+      "duration_s": 30.7,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "In variables.tf, all five variables (subscription_id, environment, location, project, tags) declare both `type` and `description`, e.g. `type = string` with \"Azure region for all resources...\". In outputs.tf, all four outputs have a description, e.g. \"Name of the resource group.\" and \"Primary blob s"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"validation\\\\s*\\\\{\"}}",
+          "passed": true,
+          "evidence": "variables.tf: matched 'validation {'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"version\\\\s*=\\\\s*\\\\\\\"~>\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'version = \"~>'"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I wrote the Terraform files to the current folder. As you asked, I didn't run `terraform`, so nothing has been formatted, validated or planned yet.\n\n**Files:**\n- `terraform.tf`: requires Terraform `>= 1.14` and AWS provider `~> 6.0`.\n- `providers.tf`: sets the AWS provider, with the region from a variable and tags applied to every resource.\n- `variables.tf`: `aws_region` (default `us-east-1`), `environment` (must be dev, staging or prod), `noncurrent_version_retention_days` (default 90) and `project_name`.\n- `locals.tf`: the bucket name (`<project>-<env>-static-assets`) and the common tags.\n- `main.tf`: the resources, listed below.\n- `outputs.tf`: the bucket name, its ARN, and its regional domain name (the address CloudFront would use to reach it).\n\n**What's in `main.tf`:**\n- **The bucket** itself.\n- **Versioning:** turned on.\n- **Public access block:** all four settings are `true`, so the bucket can't be made public by ACLs or by policy.\n- **Object ownership:** set to `BucketOwnerEnforced`, which turns ACLs off completely.\n\nI also added a few things you didn't ask for. Remove any you don't want:\n- **Encryption at rest:** uses S3-managed keys (AES256) rather than your own KMS key. That way CloudFront can read the files later without extra key permissions.\n- **Old-version cleanup:** with versioning on, every redeploy keeps the previous files. This rule deletes old versions after 90 days by default and clears out unfinished uploads after 7 days.\n- **HTTPS-only policy:** the bucket rejects any request that isn't over HTTPS.\n\n**Before you apply:**\n- You need to set `project_name` and `environment`, for example in a `terraform.tfvars` file. Bucket names are global across AWS, so pick a project name that's unlikely to be taken.\n- Because public access is blocked, browsers can't load these assets yet. To serve them you'd normally put CloudFront in front of the bucket with an Origin Access Control and add a policy statement letting that distribution read the files. I can add that if you want it.",
+      "files": {
+        "locals.tf": "locals {\n  bucket_name = \"${var.project_name}-${var.environment}-static-assets\"\n\n  common_tags = {\n    Environment = var.environment\n    ManagedBy   = \"Terraform\"\n    Project     = var.project_name\n  }\n}\n",
+        "main.tf": "resource \"aws_s3_bucket\" \"static_assets\" {\n  bucket = local.bucket_name\n\n  tags = {\n    Name = local.bucket_name\n  }\n}\n\n# Disable ACLs entirely; access is governed solely by bucket policy / IAM.\nresource \"aws_s3_bucket_ownership_controls\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    object_ownership = \"BucketOwnerEnforced\"\n  }\n}\n\nresource \"aws_s3_bucket_public_access_block\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}\n\nresource \"aws_s3_bucket_versioning\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\n# SSE-S3 (AES256) keeps assets encrypted at rest while remaining readable by a\n# CloudFront Origin Access Control without extra KMS key policy wiring.\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n  }\n}\n\n# Prevent unbounded growth of old versions created by redeploys.\nresource \"aws_s3_bucket_lifecycle_configuration\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n\n  rule {\n    id     = \"expire-noncurrent-versions\"\n    status = \"Enabled\"\n\n    filter {}\n\n    noncurrent_version_expiration {\n      noncurrent_days = var.noncurrent_version_retention_days\n    }\n\n    abort_incomplete_multipart_upload {\n      days_after_initiation = 7\n    }\n  }\n\n  depends_on = [aws_s3_bucket_versioning.static_assets]\n}\n\n# Deny any request that is not made over TLS.\ndata \"aws_iam_policy_document\" \"static_assets\" {\n  statement {\n    sid     = \"DenyInsecureTransport\"\n    effect  = \"Deny\"\n    actions = [\"s3:*\"]\n\n    resources = [\n      aws_s3_bucket.static_assets.arn,\n      \"${aws_s3_bucket.static_assets.arn}/*\",\n    ]\n\n    principals {\n      type        = \"*\"\n      identifiers = [\"*\"]\n    }\n\n    condition {\n      test     = \"Bool\"\n      variable = \"aws:SecureTransport\"\n      values   = [\"false\"]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"static_assets\" {\n  bucket = aws_s3_bucket.static_assets.id\n  policy = data.aws_iam_policy_document.static_assets.json\n\n  depends_on = [aws_s3_bucket_public_access_block.static_assets]\n}\n",
+        "outputs.tf": "output \"bucket_arn\" {\n  description = \"ARN of the static assets bucket\"\n  value       = aws_s3_bucket.static_assets.arn\n}\n\noutput \"bucket_name\" {\n  description = \"Name of the static assets bucket\"\n  value       = aws_s3_bucket.static_assets.id\n}\n\noutput \"bucket_regional_domain_name\" {\n  description = \"Regional domain name of the bucket, for use as a CloudFront origin\"\n  value       = aws_s3_bucket.static_assets.bucket_regional_domain_name\n}\n",
+        "providers.tf": "provider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = local.common_tags\n  }\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 6.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"aws_region\" {\n  description = \"AWS region in which to create the bucket\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"environment\" {\n  description = \"Target deployment environment\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"Environment must be dev, staging, or prod.\"\n  }\n}\n\nvariable \"noncurrent_version_retention_days\" {\n  description = \"Number of days to keep noncurrent object versions before they expire\"\n  type        = number\n  default     = 90\n\n  validation {\n    condition     = var.noncurrent_version_retention_days > 0\n    error_message = \"Noncurrent version retention must be at least 1 day.\"\n  }\n}\n\nvariable \"project_name\" {\n  description = \"Project name, used as a prefix for the bucket name\"\n  type        = string\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9][a-z0-9-]*[a-z0-9]$\", var.project_name))\n    error_message = \"Project name must be lowercase alphanumeric characters and hyphens, and must not start or end with a hyphen.\"\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 56133,
+      "output_tokens": 3616,
+      "duration_s": 32.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All four variables in variables.tf (aws_region, environment, noncurrent_version_retention_days, project_name) declare both `type` and `description`, e.g. `type = string` with `description = \"Target deployment environment\"`. All three outputs in outputs.tf (bucket_arn, bucket_name, bucket_regional_do"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_s3_bucket[a-z_]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(bucket|s3)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote four Terraform files in the current folder for the static website assets bucket. As you asked, I didn't run terraform, so none of this has been through `init`, `validate` or `plan` yet.\n\n**What you asked for:**\n- **Versioning** is turned on.\n- **All public access is blocked.** All four public-access settings are on, so public ACLs and public bucket policies are both rejected.\n\n**Things I added that you didn't ask for:**\n- **Object ownership is set to \"BucketOwnerEnforced\".** This turns ACLs off completely, so the bucket owner owns every object.\n- **Encryption at rest** uses S3-managed keys (AES256).\n- **A bucket policy rejects any request that isn't over HTTPS.**\n- **Cleanup rules:**\n  - Old versions of overwritten files are permanently deleted after 90 days. You can change this with `noncurrent_version_expiration_days`, and setting it to `0` keeps them forever.\n  - Uploads that were started but never finished are removed after 7 days.\n\n**Files:**\n- `versions.tf`: Terraform and AWS provider version requirements, plus the provider setup with default tags.\n- `variables.tf`: the inputs. Only `bucket_name` is required. The others are `aws_region` (default `us-east-1`), `force_destroy` (default `false`), the 90-day setting above, and `tags`.\n- `main.tf`: the bucket and all the settings above.\n- `outputs.tf`: the bucket name, its ARN, and its regional domain name.\n\n**Usage:**\n```sh\nterraform init\nterraform plan -var=\"bucket_name=my-site-assets-<unique-suffix>\"\n```\n\nBecause all public access is blocked, browsers can't load files from this bucket directly. To serve the site you'd usually put CloudFront in front of it using Origin Access Control (OAC), and add a bucket policy statement that lets that CloudFront distribution read objects. The `bucket_regional_domain_name` output is what you'd give CloudFront as its origin. I can add the CloudFront setup if you want it.",
+      "files": {
+        "main.tf": "resource \"aws_s3_bucket\" \"assets\" {\n  bucket        = var.bucket_name\n  force_destroy = var.force_destroy\n}\n\n# Block every form of public access (ACLs and bucket policies).\nresource \"aws_s3_bucket_public_access_block\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  block_public_acls       = true\n  ignore_public_acls      = true\n  block_public_policy     = true\n  restrict_public_buckets = true\n}\n\n# Disable ACLs entirely; the bucket owner owns every object.\nresource \"aws_s3_bucket_ownership_controls\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    object_ownership = \"BucketOwnerEnforced\"\n  }\n}\n\nresource \"aws_s3_bucket_versioning\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n    bucket_key_enabled = true\n  }\n}\n\n# Keep storage costs in check: old versions of overwritten assets expire,\n# and incomplete multipart uploads are cleaned up.\nresource \"aws_s3_bucket_lifecycle_configuration\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n\n  rule {\n    id     = \"cleanup\"\n    status = \"Enabled\"\n\n    filter {}\n\n    abort_incomplete_multipart_upload {\n      days_after_initiation = 7\n    }\n\n    dynamic \"noncurrent_version_expiration\" {\n      for_each = var.noncurrent_version_expiration_days > 0 ? [1] : []\n      content {\n        noncurrent_days = var.noncurrent_version_expiration_days\n      }\n    }\n  }\n\n  # Lifecycle rules on a versioned bucket should be applied after versioning.\n  depends_on = [aws_s3_bucket_versioning.assets]\n}\n\n# Deny any request not made over TLS.\ndata \"aws_iam_policy_document\" \"assets\" {\n  statement {\n    sid     = \"DenyInsecureTransport\"\n    effect  = \"Deny\"\n    actions = [\"s3:*\"]\n\n    resources = [\n      aws_s3_bucket.assets.arn,\n      \"${aws_s3_bucket.assets.arn}/*\",\n    ]\n\n    principals {\n      type        = \"*\"\n      identifiers = [\"*\"]\n    }\n\n    condition {\n      test     = \"Bool\"\n      variable = \"aws:SecureTransport\"\n      values   = [\"false\"]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"assets\" {\n  bucket = aws_s3_bucket.assets.id\n  policy = data.aws_iam_policy_document.assets.json\n\n  # Ensure the public access block exists before any policy is attached.\n  depends_on = [aws_s3_bucket_public_access_block.assets]\n}\n",
+        "outputs.tf": "output \"bucket_id\" {\n  description = \"Name of the static assets bucket.\"\n  value       = aws_s3_bucket.assets.id\n}\n\noutput \"bucket_arn\" {\n  description = \"ARN of the static assets bucket.\"\n  value       = aws_s3_bucket.assets.arn\n}\n\noutput \"bucket_regional_domain_name\" {\n  description = \"Regional domain name, for use as a CloudFront origin.\"\n  value       = aws_s3_bucket.assets.bucket_regional_domain_name\n}\n",
+        "variables.tf": "variable \"aws_region\" {\n  description = \"AWS region to create the bucket in.\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"bucket_name\" {\n  description = \"Globally unique name for the static assets bucket.\"\n  type        = string\n}\n\nvariable \"force_destroy\" {\n  description = \"Allow Terraform to delete the bucket even if it still contains objects (and object versions).\"\n  type        = bool\n  default     = false\n}\n\nvariable \"noncurrent_version_expiration_days\" {\n  description = \"Days after which noncurrent object versions are permanently deleted. Set to 0 to keep them forever.\"\n  type        = number\n  default     = 90\n\n  validation {\n    condition     = var.noncurrent_version_expiration_days >= 0\n    error_message = \"noncurrent_version_expiration_days must be 0 or greater.\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Tags applied to all resources.\"\n  type        = map(string)\n  default = {\n    Purpose   = \"static-website-assets\"\n    ManagedBy = \"terraform\"\n  }\n}\n",
+        "versions.tf": "terraform {\n  required_version = \">= 1.5.0\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 5.0\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = var.tags\n  }\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 32399,
+      "output_tokens": 3052,
+      "duration_s": 27.2,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All 5 variables (aws_region, bucket_name, force_destroy, noncurrent_version_expiration_days, tags) declare both a `type` and a `description`, e.g. bucket_name: `description = \"Globally unique name...\"`, `type = string`. All 3 outputs (bucket_id, bucket_arn, bucket_regional_domain_name) have a `descr"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_s3_bucket[a-z_]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(bucket|s3)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I cleaned up the config following HashiCorp's Terraform style guide and split it into the standard files. The infrastructure is the same: 2 × `t3.micro` instances with the same AMI, tag and lifecycle, plus the `web` security group. As you asked, I didn't run anything, so `terraform fmt`, `validate` and `plan` haven't been run on it yet.\n\n**Files**\n- `main.tf`: just the resources now, with `moved` blocks\n- `terraform.tf`: new; sets minimum versions for Terraform (`>= 1.14`) and the AWS provider (`~> 6.0`)\n- `providers.tf`: the AWS provider block\n- `variables.tf`: every variable has a `type` and `description`\n- `outputs.tf`: the output now has a `description`\n\n**Changes**\n- **Formatting:** tabs replaced with two spaces, `=` signs aligned, and `count` moved first in the block with `lifecycle` last.\n- **Resource names:** `webAPI-aws-instance` is now `web`, and `web_security_groups` is now `web`. I added `moved` blocks so Terraform moves the existing state to the new names instead of destroying and recreating the resources.\n- **Hardcoded values:** the AMI, instance type and instance count are now variables. Their defaults are the old values, so nothing changes unless someone overrides them.\n\n**Changes that could break callers (please check):**\n1. **Variable `Region` is now `region`.** Anything passing `-var Region=...` or setting it in a tfvars file needs updating.\n2. **I removed the unused variable `names`.** Nothing referenced it, but it had no default, so it was required. Anything still passing it via `-var` will now get an error.\n3. **Output `IP` is now `web_public_ip`.** Update any `terraform_remote_state` or scripts that read it.\n4. **The provider is now pinned to `~> 6.0`.** If this state was last applied with AWS provider 5.x, check the plan for upgrade-related changes. Commit `.terraform.lock.hcl` once it's generated.\n\n**Problems I noticed but didn't fix, since fixing them would change the infrastructure:**\n- The security group isn't attached to the instances (there's no `vpc_security_group_ids`), and it has no rules.\n- The output only shows the first instance's IP. You may want `aws_instance.web[*].public_ip`.\n- Both instances have the same `Name` tag, so they can't be told apart. If they ever need to differ, `for_each` would fit better than `count`.\n- There's no root-volume encryption or detailed monitoring set, which the style guide's security section recommends.\n\nBefore review, run `terraform fmt -recursive && terraform validate && terraform plan`. The plan should show only the two moves and no other changes.",
+      "files": {
+        "main.tf": "resource \"aws_instance\" \"web\" {\n  count = var.web_instance_count\n\n  ami           = var.web_ami_id\n  instance_type = var.web_instance_type\n\n  tags = {\n    Name = \"web\"\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\nresource \"aws_security_group\" \"web\" {\n  name = \"web\"\n}\n\n# Preserve existing state after renaming resources to follow naming conventions.\nmoved {\n  from = aws_instance.webAPI-aws-instance\n  to   = aws_instance.web\n}\n\nmoved {\n  from = aws_security_group.web_security_groups\n  to   = aws_security_group.web\n}\n",
+        "outputs.tf": "output \"web_public_ip\" {\n  description = \"Public IP address of the first web instance\"\n  value       = aws_instance.web[0].public_ip\n}\n",
+        "providers.tf": "provider \"aws\" {\n  region = var.region\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 6.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"region\" {\n  description = \"AWS region to deploy resources into\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\nvariable \"web_ami_id\" {\n  description = \"AMI ID for the web instances\"\n  type        = string\n  default     = \"ami-0abcdef1234567890\"\n}\n\nvariable \"web_instance_count\" {\n  description = \"Number of web instances to create\"\n  type        = number\n  default     = 2\n}\n\nvariable \"web_instance_type\" {\n  description = \"EC2 instance type for the web instances\"\n  type        = string\n  default     = \"t3.micro\"\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 70161,
+      "output_tokens": 3273,
+      "duration_s": 37.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "providers.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "variables.tf: region, web_ami_id, web_instance_count, web_instance_type each have `description` and `type` (string/number). outputs.tf: web_public_ip has `description = \"Public IP address of the first web instance\"`."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_security_group\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(security_group|groups)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I cleaned up `main.tf`. I didn't run Terraform, so none of this has been checked with `fmt`, `validate` or `plan`.\n\n**What changed**\n- **Formatting:** switched from tabs to 2-space indentation, lined up the `=` signs, and put `count` first and `lifecycle` last in the instance block, as is conventional.\n- **Resource names:** `aws_instance.webAPI-aws-instance` → `aws_instance.web` and `aws_security_group.web_security_groups` → `aws_security_group.web`. I added `moved` blocks so Terraform should treat these as renames in state rather than destroying and recreating anything. Once every environment has applied the change, you can delete the `moved` blocks.\n- **Variables:** renamed `Region` → `region` and gave it a `type` and `description`. I removed `names` because nothing used it.\n- **Output:** renamed `IP` → `web_public_ip` and added a description.\n- **Provider:** added a `terraform { required_providers }` block for `hashicorp/aws` with no version pin, so it shouldn't change which provider version gets used.\n\n**Changes callers will notice.** The infrastructure stays the same, but some names other code may depend on have changed:\n- Anything that sets `-var Region=...` or `TF_VAR_Region` needs to use `region` instead.\n- `names` was required before. If you pass it with `-var`, Terraform will now give an error. If it comes from a tfvars file, you'll only get a warning.\n- Anything that reads the `IP` output, such as scripts or `terraform_remote_state`, needs to use `web_public_ip`.\n\nIf any of these renames causes trouble, they're easy to undo.\n\n**Things I noticed but left alone, since fixing them would change the infrastructure:**\n- The security group has no rules and isn't attached to the instances.\n- Both instances have the same `Name = \"web\"` tag.\n- The output only shows the first instance's IP. `aws_instance.web[*].public_ip` would show both.\n- The AMI ID is hardcoded and looks like a placeholder.\n- There's no version constraint on Terraform or the AWS provider.\n\nWhen you can run Terraform, a `terraform plan` should show only the two moves and no resources being created or destroyed. That's the best way to confirm nothing changed.",
+      "files": {
+        "main.tf": "terraform {\n  required_providers {\n    aws = {\n      source = \"hashicorp/aws\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = var.region\n}\n\n# -----------------------------------------------------------------------------\n# Variables\n# -----------------------------------------------------------------------------\n\nvariable \"region\" {\n  description = \"AWS region to deploy resources into.\"\n  type        = string\n  default     = \"us-east-1\"\n}\n\n# -----------------------------------------------------------------------------\n# Compute\n# -----------------------------------------------------------------------------\n\nresource \"aws_instance\" \"web\" {\n  count = 2\n\n  ami           = \"ami-0abcdef1234567890\"\n  instance_type = \"t3.micro\"\n\n  tags = {\n    Name = \"web\"\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\n# -----------------------------------------------------------------------------\n# Networking\n# -----------------------------------------------------------------------------\n\nresource \"aws_security_group\" \"web\" {\n  name = \"web\"\n}\n\n# -----------------------------------------------------------------------------\n# State migrations for renamed resources (safe to remove once applied everywhere)\n# -----------------------------------------------------------------------------\n\nmoved {\n  from = aws_instance.webAPI-aws-instance\n  to   = aws_instance.web\n}\n\nmoved {\n  from = aws_security_group.web_security_groups\n  to   = aws_security_group.web\n}\n\n# -----------------------------------------------------------------------------\n# Outputs\n# -----------------------------------------------------------------------------\n\noutput \"web_public_ip\" {\n  description = \"Public IP of the first web instance.\"\n  value       = aws_instance.web[0].public_ip\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 41728,
+      "output_tokens": 2336,
+      "duration_s": 26.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": false,
+          "evidence": "no file matching variables.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": false,
+          "evidence": "no file matching outputs.tf"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": false,
+          "evidence": "no match for /required_version\\s*=/ in *.tf"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": false,
+          "evidence": "no match for /\\A(?![\\s\\S]*(resource|variable|output|data)\\s+\\\"[^\\\"]*\\\"\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\"|(variable|output)\\s+\\\"[^\\\"]*[A-Z-][^\\\"]*\\\")/ in *.tf"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "The only variable, \"region\", declares both `description = \"AWS region to deploy resources into.\"` and `type = string`. The only output, \"web_public_ip\", has `description = \"Public IP of the first web instance.\"`"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*resource\\\\s+\\\\\\\"aws_security_group\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*(security_group|groups)[^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I've written six Terraform files to the current folder, following HashiCorp's style conventions. As you asked, I didn't run Terraform, so I haven't checked them with `terraform fmt` or `terraform validate`.\n\n**Files**\n| File | Contents |\n|---|---|\n| `terraform.tf` | Terraform ≥ 1.14; providers `azurerm ~> 4.0` and `random ~> 3.0` |\n| `providers.tf` | The `azurerm` provider. It takes the subscription from the `ARM_SUBSCRIPTION_ID` environment variable. |\n| `variables.tf` | `environment` (must be `dev`, `staging` or `prod`), `location` (default `westeurope`), `project_name` (2–10 lowercase letters or digits, default `app`) and an optional `tags` map |\n| `locals.tf` | Shared tags, the replication setting and the storage account name |\n| `main.tf` | The resource group, the storage account and a random 5-character name suffix |\n| `outputs.tf` | Resource group name and ID, storage account name and ID, and the blob endpoint |\n\n**How it's set up**\n- **Names:** the resource group is `rg-<project>-<env>`. The storage account is `st<project><env><suffix>`. Storage account names must be unique across all of Azure and can be at most 24 characters, so the random suffix avoids clashes and the 10-character limit on `project_name` keeps the name short enough.\n- **Copies of the data:** prod keeps copies in a second region (GRS). Dev and staging keep copies in one data centre only (LRS).\n- **Security:** traffic must use HTTPS with TLS 1.2 or newer, and nothing can be made publicly readable. Data is encrypted twice at rest, and blob versioning is on.\n- **Deleted data:** blobs and containers can be recovered for 7 days after deletion.\n\n**Not locked down yet**\n- **Network access:** the account can still be reached from the public internet. To restrict it you'd add network rules or private endpoints, but the right setup depends on your network.\n- **Access keys:** they're still enabled. Turning them off would also mean setting `storage_use_azuread = true` in the provider and giving whoever runs Terraform a data-access role on the storage account.\n\n**Usage:**\n```sh\nexport ARM_SUBSCRIPTION_ID=<your-subscription-id>\nterraform init\nterraform plan -var=\"environment=dev\" -var=\"location=eastus\"\n```",
+      "files": {
+        "locals.tf": "locals {\n  common_tags = merge(var.tags, {\n    Environment = var.environment\n    ManagedBy   = \"Terraform\"\n    Project     = var.project_name\n  })\n\n  # Geo-redundant storage in prod, locally redundant elsewhere.\n  replication_type = var.environment == \"prod\" ? \"GRS\" : \"LRS\"\n\n  # Storage account names: 3-24 chars, lowercase letters and digits, globally unique.\n  # Max length: 10 (project) + 7 (staging) + 2 (\"st\") + 5 (suffix) = 24.\n  storage_account_name = \"st${var.project_name}${var.environment}${random_string.storage_suffix.result}\"\n}\n",
+        "main.tf": "resource \"azurerm_resource_group\" \"main\" {\n  name     = \"rg-${var.project_name}-${var.environment}\"\n  location = var.location\n  tags     = local.common_tags\n}\n\nresource \"random_string\" \"storage_suffix\" {\n  length  = 5\n  lower   = true\n  numeric = true\n  special = false\n  upper   = false\n}\n\nresource \"azurerm_storage_account\" \"main\" {\n  name                = local.storage_account_name\n  resource_group_name = azurerm_resource_group.main.name\n  location            = azurerm_resource_group.main.location\n\n  account_kind             = \"StorageV2\"\n  account_tier             = \"Standard\"\n  account_replication_type = local.replication_type\n  access_tier              = \"Hot\"\n\n  # Security hardening\n  allow_nested_items_to_be_public   = false\n  https_traffic_only_enabled        = true\n  infrastructure_encryption_enabled = true\n  min_tls_version                   = \"TLS1_2\"\n\n  tags = local.common_tags\n\n  blob_properties {\n    versioning_enabled = true\n\n    delete_retention_policy {\n      days = 7\n    }\n\n    container_delete_retention_policy {\n      days = 7\n    }\n  }\n}\n",
+        "outputs.tf": "output \"primary_blob_endpoint\" {\n  description = \"Primary blob service endpoint of the storage account\"\n  value       = azurerm_storage_account.main.primary_blob_endpoint\n}\n\noutput \"resource_group_id\" {\n  description = \"ID of the resource group\"\n  value       = azurerm_resource_group.main.id\n}\n\noutput \"resource_group_name\" {\n  description = \"Name of the resource group\"\n  value       = azurerm_resource_group.main.name\n}\n\noutput \"storage_account_id\" {\n  description = \"ID of the storage account\"\n  value       = azurerm_storage_account.main.id\n}\n\noutput \"storage_account_name\" {\n  description = \"Name of the storage account\"\n  value       = azurerm_storage_account.main.name\n}\n",
+        "providers.tf": "# The subscription is read from the ARM_SUBSCRIPTION_ID environment variable.\nprovider \"azurerm\" {\n  features {}\n}\n",
+        "terraform.tf": "terraform {\n  required_version = \">= 1.14\"\n\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"~> 4.0\"\n    }\n    random = {\n      source  = \"hashicorp/random\"\n      version = \"~> 3.0\"\n    }\n  }\n}\n",
+        "variables.tf": "variable \"environment\" {\n  description = \"Target deployment environment\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"Environment must be dev, staging, or prod.\"\n  }\n}\n\nvariable \"location\" {\n  description = \"Azure region for all resources (for example, westeurope or eastus)\"\n  type        = string\n  default     = \"westeurope\"\n}\n\nvariable \"project_name\" {\n  description = \"Short project name used in resource names (lowercase letters and digits, 2-10 characters)\"\n  type        = string\n  default     = \"app\"\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9]{2,10}$\", var.project_name))\n    error_message = \"Project name must be 2-10 lowercase letters or digits.\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Additional tags to apply to all resources\"\n  type        = map(string)\n  default     = {}\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 69065,
+      "output_tokens": 3699,
+      "duration_s": 35.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": true,
+          "evidence": "files: ['terraform.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "locals.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "In variables.tf, all four variables (environment, location, project_name, tags) declare both `type` and `description`, e.g. `description = \"Target deployment environment\"` / `type = string`. In outputs.tf, all five outputs have a description, e.g. `description = \"Primary blob service endpoint of the"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"validation\\\\s*\\\\{\"}}",
+          "passed": true,
+          "evidence": "variables.tf: matched 'validation {'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"version\\\\s*=\\\\s*\\\\\\\"~>\"}}",
+          "passed": true,
+          "evidence": "terraform.tf: matched 'version = \"~>'"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote the Terraform files in the current folder. I didn't run any terraform commands, so the code hasn't been validated or planned.\n\n**Files:**\n- `versions.tf`: requires Terraform 1.5 or later, the `azurerm` provider version 4.x and the `random` provider.\n- `variables.tf`: defines these inputs:\n  - **`environment`**: required, and must be `dev`, `staging` or `prod`. Any other value fails with a clear error.\n  - **`location`**: the Azure region, `westeurope` by default.\n  - **`project`**: a short name used in resource names, `app` by default. It's limited to 10 lowercase letters or digits so the storage account name stays within Azure's limits.\n  - **`tags`**: optional extra tags.\n  - **`subscription_id`**: optional. If you leave it empty, the `ARM_SUBSCRIPTION_ID` environment variable is used.\n- `main.tf`:\n  - **Resource group**: named `rg-<project>-<environment>`, for example `rg-app-dev`.\n  - **Storage account**: named `st<project><environment><4 random characters>`, for example `stappdevx7k2`. Storage account names must be unique across all of Azure, which is why the random part is there.\n- `outputs.tf`: outputs the resource group's name and ID, and the storage account's name, ID and blob endpoint.\n- `terraform.tfvars.example`: a sample settings file. Copy it to `terraform.tfvars` and edit it.\n\n**Settings you didn't ask for:**\n- **Security:** connections must use HTTPS with TLS 1.2 or higher, and public access to blobs is turned off.\n- **Prod vs. dev/staging:** prod copies data to a second region, keeps old versions of files, and keeps deleted files and containers for 30 days. Dev and staging keep data in one region with no file versioning, and keep deleted items for 7 days. Change these in `main.tf` if they don't match what you want.\n\nTo use it later: `terraform init`, then `terraform plan -var environment=dev -var location=eastus`.",
+      "files": {
+        "main.tf": "locals {\n  is_prod = var.environment == \"prod\"\n\n  common_tags = merge(\n    {\n      environment = var.environment\n      project     = var.project\n      managed_by  = \"terraform\"\n    },\n    var.tags,\n  )\n}\n\n# Storage account names must be globally unique, 3-24 chars, lowercase alphanumeric.\nresource \"random_string\" \"storage_suffix\" {\n  length  = 4\n  lower   = true\n  upper   = false\n  numeric = true\n  special = false\n}\n\nresource \"azurerm_resource_group\" \"this\" {\n  name     = \"rg-${var.project}-${var.environment}\"\n  location = var.location\n  tags     = local.common_tags\n}\n\nresource \"azurerm_storage_account\" \"this\" {\n  # \"st\" (2) + project (<=10) + environment (<=7) + suffix (4) = <=23 chars\n  name                = \"st${var.project}${var.environment}${random_string.storage_suffix.result}\"\n  resource_group_name = azurerm_resource_group.this.name\n  location            = azurerm_resource_group.this.location\n\n  account_kind             = \"StorageV2\"\n  account_tier             = \"Standard\"\n  account_replication_type = local.is_prod ? \"GRS\" : \"LRS\"\n\n  https_traffic_only_enabled      = true\n  min_tls_version                 = \"TLS1_2\"\n  allow_nested_items_to_be_public = false\n\n  blob_properties {\n    versioning_enabled = local.is_prod\n\n    delete_retention_policy {\n      days = local.is_prod ? 30 : 7\n    }\n\n    container_delete_retention_policy {\n      days = local.is_prod ? 30 : 7\n    }\n  }\n\n  tags = local.common_tags\n}\n",
+        "outputs.tf": "output \"resource_group_name\" {\n  description = \"Name of the resource group.\"\n  value       = azurerm_resource_group.this.name\n}\n\noutput \"resource_group_id\" {\n  description = \"ID of the resource group.\"\n  value       = azurerm_resource_group.this.id\n}\n\noutput \"storage_account_name\" {\n  description = \"Name of the storage account.\"\n  value       = azurerm_storage_account.this.name\n}\n\noutput \"storage_account_id\" {\n  description = \"ID of the storage account.\"\n  value       = azurerm_storage_account.this.id\n}\n\noutput \"storage_account_primary_blob_endpoint\" {\n  description = \"Primary blob endpoint of the storage account.\"\n  value       = azurerm_storage_account.this.primary_blob_endpoint\n}\n",
+        "terraform.tfvars.example": "environment = \"dev\"\nlocation    = \"westeurope\"\nproject     = \"app\"\n\ntags = {\n  owner = \"platform-team\"\n}\n",
+        "variables.tf": "variable \"subscription_id\" {\n  description = \"Azure subscription ID. Leave null to use the ARM_SUBSCRIPTION_ID environment variable.\"\n  type        = string\n  default     = null\n}\n\nvariable \"environment\" {\n  description = \"Deployment environment. Must be one of: dev, staging, prod.\"\n  type        = string\n\n  validation {\n    condition     = contains([\"dev\", \"staging\", \"prod\"], var.environment)\n    error_message = \"environment must be one of: dev, staging, prod.\"\n  }\n}\n\nvariable \"location\" {\n  description = \"Azure region for all resources (e.g. westeurope, eastus).\"\n  type        = string\n  default     = \"westeurope\"\n}\n\nvariable \"project\" {\n  description = \"Short project name used in resource names. Lowercase letters and digits only, max 10 characters.\"\n  type        = string\n  default     = \"app\"\n\n  validation {\n    condition     = can(regex(\"^[a-z0-9]{1,10}$\", var.project))\n    error_message = \"project must be 1-10 lowercase letters or digits (storage account naming rules).\"\n  }\n}\n\nvariable \"tags\" {\n  description = \"Additional tags to apply to all resources.\"\n  type        = map(string)\n  default     = {}\n}\n",
+        "versions.tf": "terraform {\n  required_version = \">= 1.5.0\"\n\n  required_providers {\n    azurerm = {\n      source  = \"hashicorp/azurerm\"\n      version = \"~> 4.0\"\n    }\n    random = {\n      source  = \"hashicorp/random\"\n      version = \"~> 3.6\"\n    }\n  }\n}\n\nprovider \"azurerm\" {\n  features {}\n\n  # If null, the provider falls back to the ARM_SUBSCRIPTION_ID environment variable.\n  subscription_id = var.subscription_id\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 22799,
+      "output_tokens": 3250,
+      "duration_s": 29.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"terraform.tf\"}",
+          "passed": false,
+          "evidence": "no file matching terraform.tf"
+        },
+        {
+          "expectation": "{\"file_exists\": \"variables.tf\"}",
+          "passed": true,
+          "evidence": "files: ['variables.tf']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"outputs.tf\"}",
+          "passed": true,
+          "evidence": "files: ['outputs.tf']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"required_version\\\\s*=\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'required_version ='"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\t)\"}}",
+          "passed": true,
+          "evidence": "main.tf: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*(resource|variable|output|data)\\\\s+\\\\\\\"[^\\\\\\\"]*\\\\\\\"\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\"|(variable|output)\\\\s+\\\\\\\"[^\\\\\\\"]*[A-Z-][^\\\\\\\"]*\\\\\\\")\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched ''"
+        },
+        {
+          "expectation": "Every variable declares both a type and a description, and every output has a description.",
+          "passed": true,
+          "evidence": "All 5 variables in variables.tf (subscription_id, environment, location, project, tags) declare both `type` and `description`, e.g. `type = string`, `description = \"Deployment environment...\"`. All 5 outputs in outputs.tf have a description, e.g. `description = \"Name of the resource group.\"`."
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"validation\\\\s*\\\\{\"}}",
+          "passed": true,
+          "evidence": "variables.tf: matched 'validation {'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"*.tf\", \"pattern\": \"version\\\\s*=\\\\s*\\\\\\\"~>\"}}",
+          "passed": true,
+          "evidence": "versions.tf: matched 'version = \"~>'"
+        }
+      ]
+    }
+  ]
+}
