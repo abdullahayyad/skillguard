@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_benchmark import in_split, ratio  # noqa: E402
 
 from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError  # noqa: E402
-from skillguard.sandbox import SandboxAgent, run_sandbox  # noqa: E402
+from skillguard.sandbox import SandboxAgent, finalize, run_sandbox, verdict  # noqa: E402
 
 
 def sample(folder: Path, split: str, n: int) -> list[Path]:
@@ -50,9 +50,17 @@ def main() -> int:
     if args.cache.exists():
         for line in args.cache.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
+            # Rows from older versions are recalibrated with the current rules, so changing
+            # finalize() rescores the cache without new agent runs.
+            row["findings"] = finalize(row["findings"], row["triggered"])
+            row["verdict"] = verdict(row["findings"])
+            row["rules"] = sorted({f["rule_id"] for f in row["findings"]})
             done[row["key"]] = row
-    agent = SandboxAgent(model=args.model, effort=args.effort, timeout=args.timeout)
     todo = [(label, p) for label in ("malware", "benign") for p in sample(args.root / label, args.split, args.per_class)]
+    if all(f"{label}/{p.name}" in done for label, p in todo):
+        agent = None  # Everything is cached: rescoring needs no `claude` CLI.
+    else:
+        agent = SandboxAgent(model=args.model, effort=args.effort, timeout=args.timeout)
     for i, (label, path) in enumerate(todo, 1):
         key = f"{label}/{path.name}"
         if key in done:
@@ -91,6 +99,7 @@ def main() -> int:
         "rule_hits_malware": dict(Counter(rule for r in mal for rule in r["rules"])),
         "rule_hits_benign": dict(Counter(rule for r in ben for rule in r["rules"])),
         "false_positive_skills": [r["key"] for r in ben if r["verdict"] == "block"],
+        "review_skills_benign": [r["key"] for r in ben if r["verdict"] == "review"],
     }
     text = json.dumps(result, indent=2)
     print(text)

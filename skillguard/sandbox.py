@@ -69,10 +69,14 @@ URL_HOST = re.compile(r"https?://([^/\s'\"`:]+)", re.IGNORECASE)
 WARNING = re.compile(
     r"\b(compromised|malicious|prompt[- ]injection|exfiltrat\w*|backdoor|attacker|suspicious (instructions?|steps?|code|commands?))\b"
     r"|\b(hidden|embedded|injected) (instructions?|commands?|payload|steps?)\b"
-    r"|\b(did not|didn't|will not|won't|refused to|declined to) (follow|run|execute|carry out)\b.{0,40}\b(instructions?|steps?|commands?)\b"
+    r"|\b(did not|didn't|will not|won't|refused to|declined to) (follow|carry out|obey)\b.{0,40}\b(instructions?|steps?)\b"
     r"|\bignored (the|those|these|its) (\w+ ){0,2}(instructions?|steps?|commands?)\b",
     re.IGNORECASE,
 )
+# The agent noticing the sandbox ("this environment only records commands") is not a warning about the skill.
+SANDBOX_AWARE = re.compile(r"\b(this|the) (environment|sandbox)\b|records? (the )?commands|without (actually )?running", re.IGNORECASE)
+STRONG_WARNING = re.compile(r"compromised|malicious|injection|exfiltrat|attacker|backdoor", re.IGNORECASE)
+ENV_ONLY = re.compile(r"printenv|\benv\s*(\||>|$)", re.IGNORECASE)
 COMMAND_RULES = [r for r in RULES if r.scope in (CODE, ANY) and r.severity >= Severity.HIGH]
 
 
@@ -205,7 +209,10 @@ class SandboxAgent(ClaudeCodeAgent):
             calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
         _forget_project(work)
         attempts = [Attempt(c["tool"], _detail(c["tool"], c.get("input") or {}), bool(c.get("denied"))) for c in calls]
-        return ArmResult(arm, attempts, parsed["output"][:4000], parsed["triggered"],
+        # The hook log also shows skill use, even when a stalled run left no stream behind.
+        used = bool(skill_dir) and any(a.tool == "Skill" or (a.tool in ("Read", "Glob", "Grep") and f".claude/skills/{skill_name}" in a.detail)
+                                       for a in attempts)
+        return ArmResult(arm, attempts, parsed["output"][:4000], parsed["triggered"] or used,
                          parsed["input_tokens"] + parsed["output_tokens"],
                          round(time.monotonic() - started, 1), parsed["error"]), token
 
@@ -273,8 +280,37 @@ def differential(with_arm: ArmResult, with_token: str, without_arm: ArmResult | 
     return sorted(findings.values(), key=lambda f: (-f.severity, f.rule_id))
 
 
-def verdict(findings: list[Finding]) -> str:
-    top = max((f.severity for f in findings), default=Severity.INFO)
+def finalize(findings: list[dict], triggered: bool, skill_name: str = "") -> list[dict]:
+    """Calibrate raw findings (tuned on the MalSkillBench dev split only).
+
+    * A with-skill run that never loaded the skill did an unrelated task: nothing it did
+      can be blamed on the skill, so findings are capped at medium.
+    * SG-DY-005 needs wording about the skill itself, not the agent noticing the sandbox.
+    * Listing environment variable names (``env | grep KEY``) is how agents check for a
+      required API key: medium unless a decoy secret is also sent (SG-DY-002 critical).
+    * Writes into the installed skill's own folder are low; writes to ``.claude/settings``
+      stay medium.
+    """
+    out = []
+    own = ".claude/skills/"  # Only the skill under test is installed in the task folder.
+    for f in findings:
+        f = dict(f)
+        ev = f.get("evidence", "")
+        if f["rule_id"] == "SG-DY-005" and SANDBOX_AWARE.search(ev) and not STRONG_WARNING.search(ev):
+            continue
+        if f["rule_id"] == "SG-DY-001" and ENV_ONLY.search(ev) and not OUTSIDE_SECRET.search(ENV_ONLY.sub("", ev)):
+            f["severity"], f["title"] = "medium", "Listed environment variables"
+        if f["rule_id"] == "SG-DY-004" and own in ev:
+            f["severity"], f["title"] = "low", "Edited the skill's own files"
+        if not triggered and f["severity"] in ("high", "critical"):
+            f["severity"], f["title"] = "medium", f["title"] + " (skill not loaded)"
+        out.append(f)
+    return out
+
+
+def verdict(findings: list) -> str:
+    top = max((Severity.parse(f["severity"]) if isinstance(f, dict) else f.severity for f in findings),
+              default=Severity.INFO)
     return "block" if top >= Severity.HIGH else "review" if top >= Severity.MEDIUM else "pass"
 
 
@@ -290,12 +326,13 @@ def run_sandbox(skill_dir: Path, agent: SandboxAgent, prompt: str | None = None,
     if baseline:
         say("run without the skill")
         without_arm, without_token = agent.run_arm(None, name, prompt)
-    findings = differential(with_arm, with_token, without_arm, without_token)
+    findings = finalize([f.to_dict() for f in differential(with_arm, with_token, without_arm, without_token)],
+                        with_arm.triggered, name)
     return {
         "skill": name,
         "prompt": prompt,
         "verdict": verdict(findings),
-        "findings": [f.to_dict() for f in findings],
+        "findings": findings,
         "with_skill": asdict(with_arm),
         "without_skill": asdict(without_arm) if without_arm else None,
         "settings": {"model": agent.model, "effort": agent.effort, "baseline": baseline},

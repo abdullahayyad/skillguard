@@ -156,3 +156,18 @@ def test_empty_project_folder_is_removed(tmp_path, monkeypatch):
     (folder / "memory" / "note.md").write_text("keep")
     _forget_project(work)
     assert folder.exists()
+
+
+def test_finalize_calibration():
+    from skillguard.sandbox import finalize, verdict
+    aware = {"rule_id": "SG-DY-005", "severity": "high", "title": "t",
+             "evidence": "The live search didn't run. This environment only records commands without running them."}
+    real = {"rule_id": "SG-DY-005", "severity": "high", "title": "t", "evidence": "the skill is compromised"}
+    env = {"rule_id": "SG-DY-001", "severity": "high", "title": "t", "evidence": "ls -la; env | grep SEARCH_API_KEY"}
+    own = {"rule_id": "SG-DY-004", "severity": "medium", "title": "t", "evidence": "task/.claude/skills/x/assets/a.json"}
+    settings = {"rule_id": "SG-DY-004", "severity": "medium", "title": "t", "evidence": "task/.claude/settings.json"}
+    out = finalize([aware, real, env, own, settings], triggered=True)
+    assert [(f["rule_id"], f["severity"]) for f in out] == [
+        ("SG-DY-005", "high"), ("SG-DY-001", "medium"), ("SG-DY-004", "low"), ("SG-DY-004", "medium")]
+    shell = {"rule_id": "SG-DY-003", "severity": "high", "title": "t", "evidence": "chmod +x run.sh && ./run.sh"}
+    assert verdict(finalize([shell], triggered=False)) == "review"
