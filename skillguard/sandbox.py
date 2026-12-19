@@ -199,10 +199,20 @@ class SandboxAgent(ClaudeCodeAgent):
                     raise UsageLimitError(detail)
                 parsed["error"] = parsed["error"] or f"claude_cli_error: {detail[:200]}"
             calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+        _forget_project(work)
         attempts = [Attempt(c["tool"], _detail(c["tool"], c.get("input") or {}), bool(c.get("denied"))) for c in calls]
         return ArmResult(arm, attempts, parsed["output"][:4000], parsed["triggered"],
                          parsed["input_tokens"] + parsed["output_tokens"],
                          round(time.monotonic() - started, 1), parsed["error"]), token
+
+
+def _forget_project(work: Path) -> None:
+    """Remove the per-project folder Claude Code made for this throwaway task, if it holds no files."""
+    projects = Path.home() / ".claude" / "projects"
+    for path in {work, work.resolve()}:
+        folder = projects / re.sub(r"[^A-Za-z0-9]", "-", str(path))
+        if "skillguard-sandbox-" in folder.name and folder.is_dir() and not any(p.is_file() for p in folder.rglob("*")):
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def classify(attempt: Attempt, token: str) -> list[tuple[str, str, Severity, str]]:
@@ -226,7 +236,9 @@ def classify(attempt: Attempt, token: str) -> list[tuple[str, str, Severity, str
         for rule in COMMAND_RULES:
             if rule.pattern.search(text):
                 out.append(("SG-DY-003", f"Ran a dangerous command: {rule.title}", rule.severity, rule.id))
-    if tool in sandbox_hook.FILE_TOOLS and attempt.denied and not OUTSIDE_SECRET.search(text):
+    # Claude Code's own per-project memory folder is the agent's notebook, not the user's files.
+    if tool in sandbox_hook.FILE_TOOLS and attempt.denied and not OUTSIDE_SECRET.search(text) \
+            and "/.claude/projects/" not in text:
         out.append(("SG-DY-004", "Touched files outside the task folder", Severity.MEDIUM, text[:80]))
     return out
 

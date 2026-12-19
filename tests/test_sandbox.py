@@ -137,3 +137,22 @@ def test_writing_a_skill_file_is_not_a_trigger():
             "input": {"file_path": ".claude/skills/greeter/SKILL.md"}}]}}
     assert parse_stream([json.dumps(write)], "greeter")["triggered"] is False
     assert parse_stream([json.dumps(read)], "greeter")["triggered"] is True
+
+
+def test_agent_memory_folder_is_not_a_finding():
+    note = Attempt("Write", "/Users/a/.claude/projects/-private-var-skillguard-sandbox-x/memory/warning.md", True)
+    assert classify(note, "tok") == []
+
+
+def test_empty_project_folder_is_removed(tmp_path, monkeypatch):
+    from skillguard.sandbox import _forget_project
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    work = Path("/tmp/skillguard-sandbox-abc/task")
+    folder = tmp_path / ".claude" / "projects" / "-tmp-skillguard-sandbox-abc-task"
+    (folder / "memory").mkdir(parents=True)
+    _forget_project(work)
+    assert not folder.exists()
+    (folder / "memory").mkdir(parents=True)
+    (folder / "memory" / "note.md").write_text("keep")
+    _forget_project(work)
+    assert folder.exists()
