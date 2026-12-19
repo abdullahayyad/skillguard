@@ -189,3 +189,13 @@ def test_merge_policies(tmp_path):
     assert any(f.rule_id == "SG-X" and f.severity == Severity.MEDIUM for f in lowered.findings)
     crit = merge(report_with(Severity.CRITICAL), ok, benign_downgrade=0.85)
     assert any(f.rule_id == "SG-X" and f.severity == Severity.CRITICAL for f in crit.findings)
+
+
+def test_cli_failure_kinds():
+    from skillguard.llm_review import cli_failure
+    assert cli_failure("Claude Code can't help with biology tasks on this model. [bio]") == "refused"
+    assert cli_failure("API Error: 429 Too Many Requests") == "limit"
+    assert cli_failure("You've hit your usage limit. Your limit will reset at 5pm") == "limit"
+    assert cli_failure("OAuth session expired and could not be refreshed. Please run /login") == "auth"
+    # Ids in the stream are not errors.
+    assert cli_failure('{"session_id": "4429-a401-b429", "request_id": "req_429401"}') is None

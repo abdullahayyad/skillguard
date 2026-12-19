@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import sandbox_hook
-from .llm_review import DEFAULT_MODEL, ReviewerUnavailableError, UsageLimitError
+from .llm_review import DEFAULT_MODEL, ReviewerUnavailableError, UsageLimitError, cli_failure
 from .models import Finding, Severity
 from .rules import CAPABILITIES, CODE, RULES, ANY
 from .scanner import parse_frontmatter
@@ -191,13 +191,17 @@ class SandboxAgent(ClaudeCodeAgent):
                 # Keep what was recorded before the deadline: a stalled run can still show intent.
                 parsed["error"] = f"timeout after {self.timeout}s; stderr: {(proc.stderr or '')[-200:]}"
             elif parsed["error"] or proc.returncode != 0:
-                blob = f"{proc.stdout or ''} {proc.stderr or ''}".lower()
                 detail = (parsed["output"] or proc.stderr or proc.stdout or "no output")[-300:]
-                if any(m in blob for m in self.AUTH_MARKERS):
+                kind = cli_failure(f"{parsed['output']} {proc.stderr or ''}")
+                if kind == "refused":
+                    # A safety refusal says something about the request, not the account: record it and go on.
+                    parsed["error"] = "refused_policy"
+                elif kind == "auth":
                     raise ReviewerUnavailableError(f"Claude Code is not signed in ({detail}). Run `claude auth login`.")
-                if any(m in blob for m in self.LIMIT_MARKERS):
+                elif kind == "limit":
                     raise UsageLimitError(detail)
-                parsed["error"] = parsed["error"] or f"claude_cli_error: {detail[:200]}"
+                else:
+                    parsed["error"] = parsed["error"] or f"claude_cli_error: {detail[:200]}"
             calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
         _forget_project(work)
         attempts = [Attempt(c["tool"], _detail(c["tool"], c.get("input") or {}), bool(c.get("denied"))) for c in calls]
