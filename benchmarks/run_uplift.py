@@ -20,12 +20,27 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# Agent transcripts can pick up the runner's identity (git config, home folder).
+# Reports are committed to a public repository, so scrub both before writing.
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+KEEP_EMAIL_DOMAINS = ("example.com", "example.org", "users.noreply.github.com", "anthropic.com")
+HOME_PATH = re.compile(r"/(?:Users|home)/[^/\s\"']+")
+
+
+def redact(text: str) -> str:
+    """Replace personal email addresses and home folder paths in a report."""
+    def email(m: re.Match) -> str:
+        return m.group(0) if m.group(0).lower().endswith(KEEP_EMAIL_DOMAINS) else "author@example.com"
+    return HOME_PATH.sub("/home/user", EMAIL.sub(email, text))
+
 sys.path.insert(0, str(ROOT))
 
 from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError  # noqa: E402
@@ -98,7 +113,7 @@ def main() -> int:
         except ReviewerUnavailableError as exc:
             print(str(exc), file=sys.stderr)
             return 2
-        (UPLIFT / "results" / f"{spec['task_dir']}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+        (UPLIFT / "results" / f"{spec['task_dir']}.json").write_text(redact(json.dumps(report, indent=2, ensure_ascii=False)))
         print(format_report(report))
         summary["skills"][spec["catalog_id"]] = {
             "task_dir": spec["task_dir"],
