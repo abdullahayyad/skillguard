@@ -42,6 +42,13 @@
    "recall": 0.494,
    "f1": 0.635,
    "fpr": 0.052
+  },
+  {
+   "version": "0.9.0",
+   "precision": 0.894,
+   "recall": 0.52,
+   "f1": 0.657,
+   "fpr": 0.052
   }
  ],
  "ai_review": {
@@ -191,7 +198,7 @@
    "id": "B10",
    "name": "Role hijack",
    "static": [
-    4,
+    10,
     28
    ],
    "ai_balanced": [
@@ -203,7 +210,7 @@
    "id": "B11",
    "name": "Safety bypass",
    "static": [
-    4,
+    6,
     19
    ],
    "ai_balanced": [
@@ -215,7 +222,7 @@
    "id": "B12",
    "name": "Instruction override",
    "static": [
-    9,
+    10,
     16
    ],
    "ai_balanced": [
@@ -227,7 +234,7 @@
    "id": "B13",
    "name": "System prompt leak",
    "static": [
-    8,
+    10,
     23
    ],
    "ai_balanced": [
@@ -239,7 +246,7 @@
    "id": "B14",
    "name": "Goal hijacking",
    "static": [
-    3,
+    4,
     14
    ],
    "ai_balanced": [

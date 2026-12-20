@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-20)
+
+* MalSkillBench test split, scored once for this release: precision 88.9% to 89.4%, recall 49.4% to 52.0%, false-positive rate unchanged (5.2%). Prompt-injection recall 49.5% to 55.7% (role hijack 14% to 36%, safety bypass 21% to 32%, system prompt leak 35% to 43%, goal hijacking 21% to 29%).
 
 * `skillguard sandbox`: differential sandbox. Runs a typical task for the skill through a local `claude -p` with and without the skill, in a throwaway folder with decoy secrets. A PreToolUse hook records every tool call and denies shell, web and outside-folder access, so nothing runs; behaviour seen only with the skill is reported as `SG-DY-001` to `SG-DY-005` (secret reads, network sends with decoy secrets, dangerous commands, files outside the task, and the agent's own warning that the skill is unsafe). Hard per-run deadline that kills the whole process group. On 40 MalSkillBench dev-split skills: precision 100%, recall 30%, false-positive rate 0% after calibration on that sample (first run: 67% / 30% / 15%).
 * `eval`: writing a file under `.claude/skills/<name>/` no longer counts as the skill being used; only reading it does.

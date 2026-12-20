@@ -16,7 +16,9 @@ SkillGuard answers these questions before you install a skill:
 | Which skills exist for my technology, and which should I pick? | `skillguard catalog show <technology>` |
 | Has a skill changed since I approved it? | `skillguard lock <skills>`, then `skillguard diff` |
 | Does it actually make the agent better? | `skillguard eval <skill>` |
-| Can CI check every skill on each pull request? | [`uses: abdullahayyad/skillguard@v0.8.0`](#github-action) |
+| What does it really do when the agent uses it? | `skillguard sandbox <skill>` |
+| Do its pinned packages have known vulnerabilities? | `skillguard scan --deps <skill>` |
+| Can CI check every skill on each pull request? | [`uses: abdullahayyad/skillguard@v0.9.0`](#github-action) |
 
 The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
 
@@ -35,6 +37,7 @@ How it was built and what was learned: [the write-up](docs/write-up.md).
 
 ## What's new
 
+* **0.9.0:** **Watch a skill run**: `skillguard sandbox` runs a typical task with and without the skill through a local `claude -p`, in a throwaway folder with decoy secrets, records every tool call without running any of it, and reports behaviour that appears only with the skill ([details](#watch-it-run-differential-sandbox)). **Subtle manipulation**: look-alike package names one letter away from popular PyPI or npm packages (`pip install reqeusts`), custom package indexes, affiliate links, link swapping and hidden instructions. **Known-vulnerable dependencies**: `scan --deps` checks pinned packages against OSV.dev. `--installed` finds every skill installed for Claude Code or Codex. More reworded prompt injection is caught: held-out recall 49.4% to **52.0%** (prompt injection 49.5% to 55.7%) with false alarms unchanged at 5.2%. Also: uplift for 13 public skills, smarter catalog search, a [Results page](https://abdullahayyad.github.io/skillguard/results.html) and an [agent skill](#use-it-as-an-agent-skill).
 * **0.8.0:** **GitHub Action**: add `uses: abdullahayyad/skillguard@v0.8.0` to a workflow and every pull request gets a skill scan, a summary table on the job page and findings in code scanning, and fails when an approved skill changes for the worse ([setup](#github-action)). Also: the catalog is now a website: **[abdullahayyad.github.io/skillguard/](https://abdullahayyad.github.io/skillguard/)**, rebuilt on every change and re-indexed from the source repositories every week. The bundled catalog is refreshed with the current rules (blocked skills 310 to 197), and the official `claude-api` skill from Anthropic is no longer blocked (four false alarms fixed).
 * **0.7.0:** measured uplift for six popular public skills, now shown in the catalog as an Uplift column and in each skill's pros and cons. Skills that carry rules or data the model cannot know help a lot (`theme-factory` **+72 points**, `internal-comms` **+62**, Sentry `commit` **+11**). Best-practice skills for well-known technologies (Supabase Postgres, Vercel React) showed no clear benefit for Claude Opus 5.5 and added 25-28k tokens per task ([results](#does-the-skill-actually-help-uplift-eval)).
 * **0.6.0:** `skillguard eval` measures whether a skill helps by running its tasks with and without it. On the example skill it added **+62 points** (95% CI +50 to +70): 100% of checks passed with the skill, against 38% without ([details](#does-the-skill-actually-help-uplift-eval)). Also: fewer false alarms. Blocked skills in the 5,881-skill public catalog fell from 271 to 200.
@@ -98,9 +101,10 @@ Evaluated on a held-out split of [MalSkillBench](https://arxiv.org/abs/2606.0713
 | v0.5.0 | 87.7% | 49.6% | 63.4% | 5.9% |
 | v0.6.0 | 88.9% | 49.4% | 63.5% | 5.2% |
 | v0.7.0 | 88.9% | 49.4% | 63.5% | 5.2% |
-| **v0.8.0** | **88.9%** | **49.4%** | **63.5%** | **5.2%** |
+| v0.8.0 | 88.9% | 49.4% | 63.5% | 5.2% |
+| **v0.9.0** | **89.4%** | **52.0%** | **65.7%** | **5.2%** |
 
-Rules are tuned on the dev split only. The test split is scored once per release. v0.7.0 changed no scanner rules, so its score matches v0.6.0. The v0.8.0 rule fixes (dev split only) left the test score unchanged.
+Rules are tuned on the dev split only. The test split is scored once per release. v0.7.0 changed no scanner rules, so its score matches v0.6.0. The v0.8.0 rule fixes (dev split only) left the test score unchanged. v0.9.0 adds rules for reworded prompt injection, tuned on dev: test recall rose from 49.4% to 52.0% with the same false-positive rate.
 
 Strongest on reverse shells (84%), cryptominers (96%) and data exfiltration (67%). Paraphrased prompt injection is the main gap for static rules, and the [optional AI reviewer](#ai-review-optional) closes most of it. On the held-out prompt-injection samples (192) plus 200 benign skills:
 
@@ -352,7 +356,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: abdullahayyad/skillguard@v0.8.0
+      - uses: abdullahayyad/skillguard@v0.9.0
         with:
           path: .              # finds SKILL.md folders at any depth (.claude/skills, plugins/*/skills, ...)
           fail-on: high        # info | low | medium | high | critical | never
