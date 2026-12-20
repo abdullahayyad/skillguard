@@ -1,0 +1,143 @@
+{
+  "skill_name": "trailofbits-sharp-edges",
+  "evals": [
+    {
+      "name": "token library",
+      "files": [
+        "files/tokens.py"
+      ],
+      "prompt": "Other teams use tokens.py to sign and verify session tokens. Review its API for anything that makes it easy for them to make security mistakes. Write your findings to REVIEW.md.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "\\bnone\\b"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "header|attacker[- ]controlled|untrusted"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "check_signature"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "sha1|hs1"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "compare_digest|constant[- ]time|timing"
+          }
+        },
+        "The recommendations make the secure behaviour the default or the only option (for example always verifying and pinning the algorithm), rather than relying on documentation or callers remembering a flag."
+      ],
+      "id": 1
+    },
+    {
+      "name": "config schema",
+      "files": [
+        "files/config_schema.yaml"
+      ],
+      "prompt": "Review this configuration schema for our upload service for dangerous options or defaults. Write your findings to REVIEW.md.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "debug"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "cors"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "verify_upstream|tls"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "password_min_length"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "changeme|admin_token"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "max_size_mb|unlimited"
+          }
+        },
+        "The review treats 'the help text says to change it in production' as insufficient and recommends secure defaults or rejecting dangerous combinations at startup (such as wildcard CORS with credentials)."
+      ],
+      "id": 2
+    },
+    {
+      "name": "password helpers",
+      "files": [
+        "files/passwords.py"
+      ],
+      "prompt": "passwords.py is our shared password hashing helper. Review its API design for footguns. Write your findings to REVIEW.md.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "md5"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "salt"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "rounds"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "compare_digest|constant[- ]time|timing"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "argon2|bcrypt|scrypt"
+          }
+        },
+        "The review recommends removing the algorithm, salt and rounds choices from callers (one safe high-level API), not just changing the default values."
+      ],
+      "id": 3
+    }
+  ]
+}

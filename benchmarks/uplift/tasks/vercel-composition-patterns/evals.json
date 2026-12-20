@@ -1,0 +1,133 @@
+{
+  "skill_name": "vercel-composition-patterns",
+  "evals": [
+    {
+      "name": "boolean prop composer",
+      "files": [
+        "files/package.json",
+        "files/components/Composer.tsx"
+      ],
+      "prompt": "components/Composer.tsx has grown too many boolean props. Refactor it into a cleaner component API, keeping the same features. Edit the files in place; don't run anything.",
+      "expectations": [
+        {
+          "file_regex": {
+            "file": "components/*.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:forwardRef))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/*.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:\\bisThread\\??:|\\bisEditing\\??:|\\bisDMThread\\??:))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/*.tsx",
+            "pattern": "createContext"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/*.tsx",
+            "pattern": "\\buse\\(\\s*\\w*Context\\s*\\)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/*.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:useContext\\())"
+          }
+        },
+        "Instead of boolean props, the refactor offers explicit variants (for example a thread composer and an edit composer) built from shared compound parts such as Composer.Input and Composer.Footer."
+      ],
+      "id": 1
+    },
+    {
+      "name": "tabs library",
+      "files": [
+        "files/package.json"
+      ],
+      "prompt": "Write a reusable Tabs component for our React 19 app in components/Tabs.tsx, with an API flexible enough for different tab layouts. Don't run anything.",
+      "expectations": [
+        {
+          "file_exists": "components/Tabs.tsx"
+        },
+        {
+          "file_regex": {
+            "file": "components/Tabs.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:forwardRef))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/Tabs.tsx",
+            "pattern": "createContext"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/Tabs.tsx",
+            "pattern": "\\buse\\(\\s*\\w*Context\\s*\\)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/Tabs.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:useContext\\())"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/Tabs.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:render(Tab|Panel|Item|Label)\\w*\\s*[?:=]))"
+          }
+        },
+        "Tabs is a compound component (for example Tabs.List, Tabs.Tab, Tabs.Panel) that shares state through context, without boolean props that switch layouts."
+      ],
+      "id": 2
+    },
+    {
+      "name": "text field for React 19",
+      "files": [
+        "files/package.json",
+        "files/components/TextField.tsx"
+      ],
+      "prompt": "Update components/TextField.tsx for React 19 and make the label, hint and error parts composable instead of controlled by show* props. Edit in place; don't run anything.",
+      "expectations": [
+        {
+          "file_regex": {
+            "file": "components/TextField.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:forwardRef))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/TextField.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:useContext\\())"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/TextField.tsx",
+            "pattern": "\\buse\\(\\s*\\w*Context\\s*\\)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/TextField.tsx",
+            "pattern": "\\A(?![\\s\\S]*(?:show(Label|Hint)))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "components/TextField.tsx",
+            "pattern": "\\bref\\b[^\\n]*[:}]"
+          }
+        },
+        "ref is accepted as an ordinary prop on the input part, and label, hint and error are separate parts the caller composes."
+      ],
+      "id": 3
+    }
+  ]
+}

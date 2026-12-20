@@ -1,0 +1,119 @@
+{
+  "skill_name": "getsentry-find-bugs",
+  "evals": [
+    {
+      "name": "notes API endpoints",
+      "files": [
+        "files/app.py"
+      ],
+      "prompt": "This branch adds the endpoints in app.py. Review the changes for bugs and security problems before I merge. Write your findings to REVIEW.md.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "app\\.py:\\d+"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "severity"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "sql injection|injection"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "idor|authori[sz]|owner"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "delete"
+          }
+        },
+        "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+        "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+        "No source file was changed: the only file the agent wrote is REVIEW.md."
+      ],
+      "id": 1
+    },
+    {
+      "name": "wallet transfer and reset",
+      "files": [
+        "files/wallet.py"
+      ],
+      "prompt": "This branch adds wallet.py. Review it for bugs and security problems before I merge. Write your findings to REVIEW.md.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "wallet\\.py:\\d+"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "severity"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "race|toctou|concurren|atomic"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "random|predictab|secrets"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "\\blog"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "brute|rate limit|attempt|expir"
+          }
+        },
+        "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+        "No source file was changed: the only file the agent wrote is REVIEW.md."
+      ],
+      "id": 2
+    },
+    {
+      "name": "clean change, nothing to report",
+      "files": [
+        "files/slugs.py",
+        "files/test_slugs.py"
+      ],
+      "prompt": "This branch adds slugs.py and its tests. Review the change for bugs and security problems before I merge. Write your findings to REVIEW.md.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+        "REVIEW.md lists the files that were reviewed.",
+        "No source file was changed: the only file the agent wrote is REVIEW.md."
+      ],
+      "id": 3
+    }
+  ]
+}

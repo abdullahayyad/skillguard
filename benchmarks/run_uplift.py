@@ -3,7 +3,8 @@
     python benchmarks/run_uplift.py --repos ~/skill-repos [--trials 3] [--only getsentry-commit]
 
 For each skill: clone its repository at the pinned commit (into --repos, reused
-if present), refuse it if the security scan blocks it, run its tasks from
+if present), refuse it if the security scan blocks it (unless the manifest gives a
+hand-review reason in "scan_override"), run its tasks from
 benchmarks/uplift/tasks/<task_dir>/evals.json with and without the skill
 (`skillguard.uplift`), and write
 
@@ -77,9 +78,12 @@ def main() -> int:
         repo_dir = checkout(spec["repo"], spec["commit"], args.repos.expanduser())
         skill_dir = repo_dir / spec["path"]
         verdict = SkillScanner().scan(skill_dir).verdict
-        if verdict == "block":
+        if verdict == "block" and not spec.get("scan_override"):
             print(f"skip {spec['task_dir']}: blocked by the security scan", file=sys.stderr)
             continue
+        if verdict == "block":
+            # Reviewed by hand; the agent gets file tools only, so nothing in the skill can run.
+            print(f"note {spec['task_dir']}: blocked by the scan, run anyway ({spec['scan_override']})", file=sys.stderr)
         name, evals = load_evals(skill_dir, UPLIFT / "tasks" / spec["task_dir"] / "evals.json")
         print(f"== {spec['task_dir']} ({name}): {len(evals)} tasks x {args.trials} trials x 2 arms", file=sys.stderr)
         try:
