@@ -27,6 +27,7 @@ skillguard = "skillguard.cli:main"
 packages = ["skillguard", "skillguard.catalog"]
 
 [tool.setuptools.package-data]
+"skillguard" = ["data/*.json.gz"]
 "skillguard.catalog" = ["data/*.json.gz", "data/*.json"]
 
 [tool.pytest.ini_options]
