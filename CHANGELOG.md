@@ -4,6 +4,8 @@
 
 * `skillguard sandbox`: when the run with the skill never loads it, the run is repeated once with a prompt that names the skill (`--no-retry` turns this off). The run without the skill keeps the plain prompt. `benchmarks/run_sandbox.py --retry-untriggered` reruns cached skills that were never loaded.
 * Sandbox benchmark on 80 MalSkillBench dev-split skills (40 malicious, 40 benign): precision 100%, recall 32.5%, no false blocks; on the 40 skills never used for calibration, recall 30% with no false blocks. With the retry every skill was loaded.
+* Fewer false blocks on security teaching material: inside code blocks of reference docs (not `SKILL.md`), a match under a comment that labels it as a bad example (`# DANGEROUS:`, `// Attacker sends:`, `# vulnerable`, ...) is lowered to `review` instead of blocking, until a comment with a safe label (`# SAFE:`, `# Correct`). Trail of Bits `sharp-edges` and similar security skills move from block to review. Public catalog: blocked skill folders 441 to 428 of 14,052, no new blocks; MalSkillBench dev split unchanged (TP 879, FP 90).
+* Catalog website, easier for beginners: one search box for jobs and technologies on the home page, popular jobs ("Make slides", "Review code", "Write a resume") with their own pages, "Best picks for beginners" on every technology and job page with plain safety and cost labels and copy-paste install steps (download one skill at the indexed commit, scan it, install it), install steps in the compare tool, a common-questions section in the guide, and a phone-friendly layout.
 
 ## 0.9.1 (2026-12-20)
 
