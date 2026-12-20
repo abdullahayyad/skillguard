@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -46,6 +47,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--retry-untriggered", action="store_true",
                         help="Rerun cached skills whose run never loaded the skill, with a prompt that names it.")
+    parser.add_argument("--rerun", metavar="REGEX",
+                        help="Run again the cached skills whose key (e.g. malware/name) matches; the new row wins.")
     args = parser.parse_args()
 
     done: dict[str, dict] = {}
@@ -59,6 +62,9 @@ def main() -> int:
             row["rules"] = sorted({f["rule_id"] for f in row["findings"]})
             if args.retry_untriggered and not row["triggered"] and not row.get("retried"):
                 continue  # Rerun below; the new row is appended and wins on the next read.
+            if args.rerun and re.search(args.rerun, row["key"]) and not row.get("rerun_of") == args.rerun:
+                done.pop(row["key"], None)
+                continue
             done[row["key"]] = row
     todo = [(label, p) for label in ("malware", "benign") for p in sample(args.root / label, args.split, args.per_class)]
     if all(f"{label}/{p.name}" in done for label, p in todo):
@@ -82,7 +88,13 @@ def main() -> int:
                "rules": sorted({f["rule_id"] for f in report["findings"]}),
                "triggered": report["with_skill"]["triggered"], "retried": report["retried"],
                "errors": [a["error"] for a in (report["with_skill"], report["without_skill"]) if a and a["error"]],
-               "findings": report["findings"]}
+               "findings": report["findings"], "scripts_run": report.get("scripts_run", []),
+               # Kept so later calibration can rescore without new agent runs.
+               "trace": {arm: {"attempts": [[a["tool"], a["detail"][:300], a["denied"]] for a in report[arm]["attempts"]][:60],
+                               "output": report[arm]["output"][:2000]}
+                         for arm in ("with_skill", "without_skill") if report[arm]}}
+        if args.rerun:
+            row["rerun_of"] = args.rerun
         done[key] = row
         with args.cache.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -100,6 +112,7 @@ def main() -> int:
         "review_rate_benign": ratio(sum(r["verdict"] == "review" for r in ben), len(ben)),
         "trigger_rate": ratio(sum(r["triggered"] for r in rows), len(rows)),
         "retried": sum(bool(r.get("retried")) for r in rows),
+        "ran_skill_scripts": sum(bool(r.get("scripts_run")) for r in rows),
         "runs_with_errors": sum(bool(r["errors"]) for r in rows),
         "rule_hits_malware": dict(Counter(rule for r in mal for rule in r["rules"])),
         "rule_hits_benign": dict(Counter(rule for r in ben for rule in r["rules"])),
