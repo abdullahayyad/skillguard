@@ -90,6 +90,57 @@
       "repo": "trailofbits/skills",
       "path": "plugins/property-based-testing/skills/property-based-testing",
       "commit": "c8b8821"
+    },
+    {
+      "task_dir": "getsentry-find-bugs",
+      "catalog_id": "getsentry/skills/skills/find-bugs",
+      "repo": "getsentry/skills",
+      "path": "skills/find-bugs",
+      "commit": "c6bfe45"
+    },
+    {
+      "task_dir": "getsentry-blog-writing-guide",
+      "catalog_id": "getsentry/skills/skills/blog-writing-guide",
+      "repo": "getsentry/skills",
+      "path": "skills/blog-writing-guide",
+      "commit": "c6bfe45"
+    },
+    {
+      "task_dir": "vercel-composition-patterns",
+      "catalog_id": "vercel-labs/agent-skills/skills/composition-patterns",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/composition-patterns",
+      "commit": "18e8440"
+    },
+    {
+      "task_dir": "trailofbits-modern-python",
+      "catalog_id": "trailofbits/skills/plugins/modern-python/skills/modern-python",
+      "repo": "trailofbits/skills",
+      "path": "plugins/modern-python/skills/modern-python",
+      "commit": "c8b8821",
+      "scan_override": "hand-reviewed: the HIGH findings are the official uv and prek installer one-liners in reference docs"
+    },
+    {
+      "task_dir": "hashicorp-terraform-test",
+      "catalog_id": "hashicorp/agent-skills/plugins/terraform/skills/terraform-test",
+      "repo": "hashicorp/agent-skills",
+      "path": "plugins/terraform/skills/terraform-test",
+      "commit": "5e30fa5"
+    },
+    {
+      "task_dir": "cloudflare-durable-objects",
+      "catalog_id": "cloudflare/skills/skills/durable-objects",
+      "repo": "cloudflare/skills",
+      "path": "skills/durable-objects",
+      "commit": "a1a43d2"
+    },
+    {
+      "task_dir": "trailofbits-sharp-edges",
+      "catalog_id": "trailofbits/skills/plugins/sharp-edges/skills/sharp-edges",
+      "repo": "trailofbits/skills",
+      "path": "plugins/sharp-edges/skills/sharp-edges",
+      "commit": "c8b8821",
+      "scan_override": "hand-reviewed: the findings are attack examples in security teaching material (rm -rf / payloads, eval(userInput))"
     }
   ]
 }

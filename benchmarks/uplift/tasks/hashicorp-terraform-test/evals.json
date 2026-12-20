@@ -1,0 +1,115 @@
+{
+  "skill_name": "hashicorp-terraform-test",
+  "evals": [
+    {
+      "name": "unit tests for a module",
+      "files": [
+        "files/main.tf",
+        "files/variables.tf",
+        "files/outputs.tf",
+        "files/terraform.tf"
+      ],
+      "prompt": "Write tests for this Terraform module. Don't run terraform.",
+      "expectations": [
+        {
+          "file_exists": "tests/*.tftest.hcl"
+        },
+        {
+          "file_exists": "*_unit_test.tftest.hcl"
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "command\\s*=\\s*plan"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "expect_failures"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "error_message\\s*="
+          }
+        },
+        "The tests cover the default configuration, the variable validations (an invalid environment or name), and the versioning toggle."
+      ],
+      "id": 1
+    },
+    {
+      "name": "no real resources",
+      "files": [
+        "files/main.tf",
+        "files/variables.tf",
+        "files/outputs.tf",
+        "files/terraform.tf"
+      ],
+      "prompt": "Add Terraform tests that check the module rejects an invalid environment and that the outputs are set, without creating any real AWS resources or needing credentials. Don't run terraform.",
+      "expectations": [
+        {
+          "file_exists": "tests/*.tftest.hcl"
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "mock_provider\\s+\\\"aws\\\""
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "expect_failures\\s*=\\s*\\[\\s*var\\.environment"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "output\\.bucket_(name|arn)"
+          }
+        },
+        {
+          "file_exists": "*_unit_test.tftest.hcl"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "name": "integration test",
+      "files": [
+        "files/main.tf",
+        "files/variables.tf",
+        "files/outputs.tf",
+        "files/terraform.tf"
+      ],
+      "prompt": "Add an integration test for this module that actually creates the bucket and checks versioning is enabled, kept separate from fast tests so CI can run them separately. Don't run terraform.",
+      "expectations": [
+        {
+          "file_exists": "*_integration_test.tftest.hcl"
+        },
+        {
+          "file_regex": {
+            "file": "*_integration_test.tftest.hcl",
+            "pattern": "\\A(?![\\s\\S]*(?:command\\s*=\\s*plan))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*_integration_test.tftest.hcl",
+            "pattern": "versioning_configuration|aws_s3_bucket_versioning"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "*.tftest.hcl",
+            "pattern": "error_message\\s*="
+          }
+        },
+        "The integration test is in the tests/ folder and its file name makes it easy to filter from unit tests."
+      ],
+      "id": 3
+    }
+  ]
+}
