@@ -87,6 +87,26 @@ table.cmp .best{font-weight:600}table.cmp .best::after{content:" ★";color:var(
 .budget{height:14px;background:var(--grid);border-radius:4px;overflow:hidden;margin:8px 0 4px}
 .budget i{display:block;height:100%;background:var(--s1)}.budget.over i{background:var(--crit)}
 .inshort{margin-top:20px}.inshort p{margin:4px 0}
+.intro{padding:12px 0 4px}.intro h1{font-size:34px;line-height:1.15}.lead{font-size:17px;color:var(--ink-2);max-width:760px;margin:8px 0 18px}
+.bigsearch{display:flex;gap:8px;flex-wrap:wrap}.bigsearch input[type=search]{flex:1;min-width:240px;font-size:16px;padding:12px 16px;border-radius:10px}
+.bigsearch .btn{padding:12px 16px;font-size:14px;border-radius:10px}#qhint{margin:8px 0 0;font-size:13px}
+.tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.tasks .domain{margin:0}
+.tasks h3{font-size:13px;color:var(--ink-2);margin:0 0 8px;font-weight:600}.chip.task{font-weight:500}
+.techs .domain:first-child{margin-top:0}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}.pick-card p.d{margin:0 0 8px;font-size:13px;color:var(--ink-2)}
+.pick-card .proof{margin:0 0 8px;font-size:13px;color:var(--good-ink)}
+.badge.cost-light{color:var(--good-ink)}.badge.cost-heavy{color:var(--crit)}
+details.install{margin-top:8px;border-top:1px solid var(--grid);padding-top:8px}
+details.install summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--s1)}
+details.install ol{padding-left:18px;margin:8px 0 6px;font-size:13px}details.install pre{margin:0 0 6px;font-size:12px;white-space:pre}
+details.install p{font-size:12px;margin:0}
+.faq details{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin:8px 0}
+.faq summary{cursor:pointer;font-weight:600}.faq details p{margin:8px 0 2px}
+@media (max-width:640px){.wrap{padding:20px 14px 48px}.tiles{grid-template-columns:1fr 1fr}.tile .v{font-size:20px}
+.card{padding:14px}.intro h1{font-size:26px}.lead{font-size:15px}h1{font-size:24px}
+input[type=search]{min-width:0;width:100%}.bigsearch .btn{width:100%;text-align:center}
+.hbar{grid-template-columns:minmax(90px,130px) 1fr auto}.charts,.rec,.skills,.layers{grid-template-columns:1fr}
+.nav{margin-top:-4px}.nav .brand{width:100%;margin-bottom:4px}.cmpbar{left:14px;right:14px;text-align:center}}
 """
 
 SITE_JS = """
@@ -188,8 +208,8 @@ def _medians(entries: list[Entry]) -> dict[str, float]:
 
 # --------------------------------------------------------------------- home page
 
-def home_intro(catalog: Catalog) -> str:
-    """Beginner banner and overview charts placed above the technology list."""
+def home_intro(catalog: Catalog) -> tuple[str, str]:
+    """(how-to-pick steps, overview charts) for the home page."""
     canon = catalog.canonical
     med = _medians(canon)
     fits = int(LISTING_BUDGET // max(med["listing"], 1))
@@ -198,8 +218,8 @@ def home_intro(catalog: Catalog) -> str:
         '<div class="card"><div class="n">New here?</div><h3>What is a skill?</h3><p>A folder of instructions '
         '(and sometimes scripts) that teaches an AI agent such as Claude how to do one job well. '
         '<a href="guide.html">Read the 5-minute guide</a>.</p></div>'
-        '<div class="card"><div class="n">Step 1</div><h3>Find skills for your tool</h3><p>Search below for the '
-        'technology you use, for example Excel, Figma or Python, and open its page.</p></div>'
+        '<div class="card"><div class="n">Step 1</div><h3>Find skills for your job</h3><p>Pick a job or a tool above, '
+        'for example slides, Excel or Python. Each page starts with our best picks.</p></div>'
         '<div class="card"><div class="n">Step 2</div><h3>Compare before you install</h3><p>Check the security '
         'verdict, the quality score and what each skill costs in tokens. <a href="compare.html">Compare any '
         'skills side by side</a>.</p></div>'
@@ -211,7 +231,7 @@ def home_intro(catalog: Catalog) -> str:
     rows = [(DOMAINS.get(d, "Unclassified"), n, f"{n:,} skills in {DOMAINS.get(d, 'Unclassified')}")
             for d, n in by_domain.most_common()]
     charts = (
-        '<h2>The catalog at a glance</h2><div class="charts">'
+        '<div class="charts" style="margin-top:12px">'
         f'<div class="card"><h3>Skills per field</h3><p class="sub">How many unique skills exist in each field. '
         f'Hover a bar for the exact number.</p>{hbar_chart(rows, fmt=lambda n: f"{n:,.0f}")}</div>'
         '<div class="card"><h3>Security scan results</h3><p class="sub">Every skill is scanned for hidden '
@@ -223,41 +243,194 @@ def home_intro(catalog: Catalog) -> str:
         f'{token_histogram(canon)}<p class="sub" style="margin-top:12px">The listing budget of about '
         f'{LISTING_BUDGET:,} tokens fits roughly {fits} typical skills before descriptions start being cut.</p>'
         '</div></div>')
-    return steps + charts
+    return '<h2>How to pick a skill</h2>' + steps, charts
 
 
 # --------------------------------------------------------------------- technology pages
 
-def tech_summary(cmp, root: str = "../") -> str:
-    """Plain-language summary at the top of a technology page."""
-    if not cmp.assessments:
-        return ""
-    shown = [a.entry for a in cmp.assessments]
-    rec = cmp.recommended_entries
-    blocked = sum(1 for e in shown if e.security.verdict == "block")
-    lines = []
-    if rec:
-        names = ", ".join(f"<b>{_e(e.name)}</b>" for e in rec)
-        listing = sum(e.tokens.metadata for e in rec)
-        trig = sum(e.tokens.on_trigger for e in rec)
-        lines.append(f"<p>If you are new, start with {names}. Together they add about <b>{listing:,} tokens</b> to "
-                     f"every turn just by being installed, and up to <b>{trig:,} tokens</b> when all of them are used.</p>")
-    if blocked:
-        lines.append(f"<p>{blocked} of the skills below {'was' if blocked == 1 else 'were'} <b>blocked</b> by the "
-                     f"security scan. Do not install {'it' if blocked == 1 else 'them'}.</p>")
-    if cmp.overlaps:
-        lines.append(f"<p>{len(cmp.overlaps)} pair{'s' if len(cmp.overlaps) > 1 else ''} of skills compete for the "
-                     f"same requests. Installing both skills of a pair makes it hard to predict which one runs.</p>")
-    lines.append('<p class="sub">Tick the boxes in the table to compare any skills side by side.</p>')
-    button = ""
-    if len(rec) >= 2:
-        ids = ",".join(_e(e.id) for e in rec)
-        button = f'<a class="btn primary" href="{root}compare.html?ids={ids}">Compare the suggested set side by side</a>'
-    return f'<div class="card callout inshort"><h2 style="margin:0 0 6px">In short</h2>{"".join(lines)}{button}</div>'
-
-
 def compare_float(root: str = "../") -> str:
     return f'<a class="btn primary cmpbar" data-base="{root}compare.html" href="#">Compare</a>'
+
+
+# --------------------------------------------------------------------- beginner helpers
+
+# Popular jobs, in the words a newcomer would use. The query goes through the same
+# search as `skillguard catalog show`: a technology name opens its page, anything else
+# gets a task page under task/.
+TASKS: list[tuple[str, list[tuple[str, str]]]] = [
+    ("Documents and office", [("Make slides", "make slides"), ("Work with PDFs", "pdf"),
+                              ("Edit spreadsheets", "edit spreadsheets"), ("Write Word documents", "microsoft-word"),
+                              ("Take meeting notes", "meeting notes"), ("Write a resume", "write a resume")]),
+    ("Writing and marketing", [("Write blog posts", "blog writing"), ("Social media posts", "social-media"),
+                               ("Email marketing", "email marketing"), ("Fiction writing", "fiction-writing"),
+                               ("Do research", "do research")]),
+    ("Code", [("Review code", "review code"), ("Write tests", "write unit tests"),
+              ("Write commit messages", "git commit message"), ("Build a website", "build a website"),
+              ("Write SQL queries", "write sql queries"), ("Use Docker", "docker"),
+              ("Automate a browser", "automate the browser")]),
+    ("Design, data and media", [("Design in Figma", "figma"), ("Design a user interface", "ui design"),
+                                ("Analyze data", "data analysis"), ("Draw diagrams", "mermaid diagram"),
+                                ("Make a game", "game development"), ("Edit video", "video editing")]),
+]
+
+SAFETY = {
+    "pass": ("Safe to try", "No problems found by the security scan."),
+    "review": ("Check before installing", "The scan found something worth a look, such as broad permissions or "
+                                          "network calls. Read the skill first."),
+    "block": ("Do not install", "The scan found patterns used by malicious skills."),
+}
+LIGHT, HEAVY = 1000, 4000  # tokens loaded when used; the catalog median is about 1,600
+
+
+def task_slug(label: str) -> str:
+    return "".join(c if c.isalnum() else "-" for c in label.lower()).strip("-")
+
+
+def task_links(catalog: Catalog, tech_pages: set[str]) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """(group, [(label, href relative to the site root, query)]). Technology queries reuse their page."""
+    from .compare import find
+
+    out = []
+    for group, items in TASKS:
+        links = []
+        for label, query in items:
+            tech, matches = find(catalog, query)
+            if not matches:
+                continue
+            href = f"tech/{tech.id}.html" if tech and tech.id in tech_pages else f"task/{task_slug(label)}.html"
+            links.append((label, href, query))
+        if links:
+            out.append((group, links))
+    return out
+
+
+def safety_badge(verdict: str) -> str:
+    label, tip = SAFETY[verdict]
+    icon = {"pass": "✓", "review": "!", "block": "✕"}[verdict]
+    return f'<span class="badge {verdict}" data-tip="{_e(tip)}"><span class="ic">{icon}</span>{label}</span>'
+
+
+def cost_badge(e: Entry) -> str:
+    t = e.tokens.on_trigger
+    label = "Light" if t < LIGHT else "Medium" if t < HEAVY else "Heavy"
+    tip = (f"About {e.tokens.metadata:,} tokens on every message while installed, {t:,} tokens each time it is used. "
+           f"Light is under {LIGHT:,}, heavy is over {HEAVY:,}.")
+    return f'<span class="badge cost-{label.lower()}" data-tip="{_e(tip)}">{label} · {_fmt(t)} tokens</span>'
+
+
+def _folder(name: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_." else "-" for c in name.lower()).strip("-.") or "skill"
+
+
+def install_recipe(e: Entry) -> str:
+    """A copy-paste way to fetch one skill folder, scan it, and install it for Claude Code."""
+    folder = _folder(e.name)
+    source = f"{e.repo}/{e.path}" if e.path else e.repo
+    ref = f"#{e.commit}" if e.commit else ""
+    cmds = (f"npx degit {source}{ref} {folder}\n"
+            f"pip install skillguard-scanner && skillguard scan {folder}\n"
+            f"mkdir -p ~/.claude/skills && mv {folder} ~/.claude/skills/")
+    return (f'<details class="install"><summary>How to install</summary>'
+            f'<ol><li>Download only this skill (needs Node.js), check it with SkillGuard, then move it into '
+            f'Claude Code\'s skills folder:</li></ol><pre>{_e(cmds)}</pre>'
+            f'<p class="sub">Claude apps: zip the <code>{_e(folder)}</code> folder and upload it in the Skills section '
+            f'of the settings. Or <a href="{_e(e.url)}">open it on GitHub</a> and copy the files yourself. '
+            f'Start a new session afterwards so the agent sees it.</p></details>')
+
+
+def task_picks(cmp, pool: int = 6, size: int = 3) -> list[str]:
+    """Picks for a free-text page: the best quality among the most relevant results.
+
+    The general starter set ranks by quality alone, which suits a technology page where
+    every match is on topic, but on a free-text page it can pick a high-quality skill
+    that only mentions the words in passing."""
+    conflict = {(o.a, o.b) for o in cmp.overlaps} | {(o.b, o.a) for o in cmp.overlaps}
+    top = [a for a in cmp.assessments if a.entry.security.verdict != "block" and a.entry.tokens.body >= 50][:pool]
+    chosen: list[str] = []
+    # Each step down the search ranking costs 8 quality points, so relevance leads and quality breaks near-ties.
+    for _, a in sorted(enumerate(top), key=lambda r: -(r[1].quality.total - 8 * r[0])):
+        if not any((a.entry.id, c) in conflict for c in chosen):
+            chosen.append(a.entry.id)
+        if len(chosen) == size:
+            break
+    return chosen
+
+
+def beginner_picks(cmp, root: str = "../", lead: str = "") -> str:
+    """'Best picks' cards with plain labels and install steps, plus a one-paragraph summary."""
+    if not cmp.assessments:
+        return ""
+    by_id = {a.entry.id: a for a in cmp.assessments}
+    pick_ids = cmp.recommended if cmp.technology else task_picks(cmp)
+    rec = [by_id[i].entry for i in pick_ids]
+    shown = [a.entry for a in cmp.assessments]
+    blocked = sum(1 for e in shown if e.security.verdict == "block")
+    notes = []
+    if rec:
+        listing = sum(e.tokens.metadata for e in rec)
+        trig = sum(e.tokens.on_trigger for e in rec)
+        notes.append(f"Installing all {len(rec)} adds about <b>{listing:,} tokens</b> to every message, and up to "
+                     f"<b>{trig:,}</b> when all of them are used.")
+    if blocked:
+        notes.append(f"{blocked} skill{'s' if blocked > 1 else ''} on this page {'were' if blocked > 1 else 'was'} "
+                     f"<b>blocked</b> by the security scan: do not install {'them' if blocked > 1 else 'it'}.")
+    if cmp.overlaps:
+        notes.append(f"{len(cmp.overlaps)} pair{'s' if len(cmp.overlaps) > 1 else ''} of skills do the same job. "
+                     f"Install only one of each pair, or the agent may pick the wrong one.")
+    cards = []
+    for e in rec:
+        a = by_id[e.id]
+        up = a.uplift
+        proof = ""
+        if up and up["verdict"] == "helps":
+            proof = (f'<p class="proof">Tested: passed {100 * up["pass_rate_with"]:.0f}% of task checks with the '
+                     f'skill, {100 * up["pass_rate_without"]:.0f}% without.</p>')
+        who = {"official": "Official", "vendor": "Company-published", "community": "Community"}.get(
+            e.publisher_type, e.publisher_type)
+        cards.append(
+            f'<div class="card pick-card"><h3><a href="{_e(e.url)}">{_e(e.name)}</a></h3>'
+            f'<div class="sub" style="font-size:12px">{_e(e.repo)} · {who}</div>'
+            f'<div class="badges">{safety_badge(e.security.verdict)}{cost_badge(e)}'
+            f'<span class="badge" data-tip="Quality 0-100: security, clear description, size, publisher, packaging">'
+            f'Quality {a.quality.total}</span></div>'
+            f'<p class="d">{_e(e.description[:220])}{"…" if len(e.description) > 220 else ""}</p>{proof}'
+            f'{install_recipe(e)}</div>')
+    button = ""
+    if len(rec) >= 2:
+        ids = ",".join(_e(i) for i in pick_ids)
+        button = f'<a class="btn" href="{root}compare.html?ids={ids}">Compare these side by side</a>'
+    intro = lead or ("The safest, best-rated skills here that do not overlap with each other. Two or three focused "
+                     "skills work better than many.")
+    return (f'<h2>Best picks for beginners</h2><p class="sub">{intro}</p><div class="rec">{"".join(cards)}</div>'
+            f'<div class="callout inshort"><p>{" ".join(notes) or "No conflicts among these skills."}</p>'
+            f'<p class="sub">Want to look at others? Tick boxes in the table below to compare any skills.</p>{button}</div>')
+
+
+def home_top(catalog: Catalog, tasks: list[tuple[str, list[tuple[str, str, str]]]]) -> str:
+    """Hero, one search box for tasks and technologies, and popular jobs."""
+    canon = catalog.canonical
+    groups = "".join(
+        f'<div class="domain"><h3>{_e(g)}</h3><div class="chips">' + "".join(
+            f'<a class="chip task" href="{_e(h)}" data-s="{_e((label + " " + q).lower())}">{_e(label)}</a>'
+            for label, h, q in links) + '</div></div>' for g, links in tasks)
+    return (
+        '<div class="intro"><h1>Find safe, useful skills for your AI agent</h1>'
+        f'<p class="lead">A free catalog of {len(canon):,} skills for Claude and other AI agents. Every skill is checked '
+        'for security problems and measured for how many tokens it costs, so you can pick a few good ones.</p>'
+        '<div class="bigsearch"><input type="search" id="q" placeholder="What do you want to do? Try: slides, Excel, '
+        'code review…" autofocus autocomplete="off"><a class="btn primary" id="qall" href="compare.html">Search all '
+        'skills</a></div><p class="sub" id="qhint">Pick a job below, or type a tool or task.</p></div>'
+        f'<h2>Popular jobs</h2><div class="tasks">{groups}</div>')
+
+
+HOME_JS = """
+(function(){const q=document.getElementById('q'),all=document.getElementById('qall'),hint=document.getElementById('qhint');
+if(!q||!all)return;q.addEventListener('input',()=>{const v=q.value.trim();
+all.href='compare.html'+(v?'?q='+encodeURIComponent(v):'');all.textContent=v?'Search all skills for \\u201c'+v+'\\u201d':'Search all skills';
+const n=[...document.querySelectorAll('.chip')].filter(c=>c.style.display!=='none').length;
+hint.textContent=!v?'Pick a job below, or type a tool or task.':n?n+' matching jobs and technologies below.':
+'No job or technology matches. Use \\u201cSearch all skills\\u201d to search every skill description.'});})();
+"""
 
 
 # --------------------------------------------------------------------- guide
@@ -316,6 +489,26 @@ def guide_body(catalog: Catalog) -> str:
         '<p><b>Claude apps.</b> Zip the skill folder and upload it in the Skills section of the settings.</p>'
         '<p><b>Scan it first.</b> SkillGuard runs on your own machine:</p>'
         '<pre>pip install skillguard-scanner\nskillguard scan path/to/skill-folder</pre>'
+        '<h2>Common questions</h2><div class="faq">'
+        '<details><summary>Does this cost anything?</summary><p>No. The catalog and the SkillGuard scanner are free and '
+        'open source. Skills themselves are free files; what costs money is the tokens your AI agent uses.</p></details>'
+        '<details><summary>Which agents can use these skills?</summary><p>Claude (Claude Code and the Claude apps) and '
+        'other agents that read the same <code>SKILL.md</code> format, such as Codex. Each skill page links to its '
+        'source so you can check its instructions.</p></details>'
+        '<details><summary>How many skills should I install?</summary><p>Two or three for the work you do most. Every '
+        'installed skill costs tokens on every message, and skills that describe the same job confuse the agent. '
+        'Remove skills you no longer use.</p></details>'
+        '<details><summary>A skill is marked "Check before installing". Is it dangerous?</summary><p>Not necessarily. '
+        'It means the scan saw something that deserves a human look, such as a script that downloads files or broad '
+        'tool permissions. Open the skill, read what it does, and decide. Never install a skill marked "Do not '
+        'install".</p></details>'
+        '<details><summary>Can I check a skill that is not in the catalog?</summary><p>Yes. Install SkillGuard with '
+        '<code>pip install skillguard-scanner</code> and run <code>skillguard scan path/to/skill</code>. To check every '
+        'skill in a GitHub repository on each pull request, add the '
+        '<a href="https://github.com/marketplace/actions/skillguard-skill-scan">SkillGuard GitHub Action</a>.</p></details>'
+        '<details><summary>How fresh is the catalog?</summary><p>Every source repository is downloaded and scanned again '
+        'each week with the current rules.</p></details>'
+        '</div>'
         '<h2>Glossary</h2><dl class="gloss">'
         '<dt>Token</dt><dd>The unit a model reads and is billed for, about four characters of English.</dd>'
         f'<dt>Listing budget</dt><dd>The space reserved for the names and descriptions of installed skills, about '
@@ -469,7 +662,8 @@ def compare_presets(catalog: Catalog, tech_ids: list[str], limit: int = 8) -> li
 
 COMPARE_JS = r"""
 const STOP=new Set('a an and are as at be by can for from has have how i if in into is it its of on or that the their this to use used uses using when which while with you your skill skills claude user users file files any all also should will'.split(' '));
-const MAX=%d,VI={pass:'✓',review:'!',block:'✕'};let DATA=null,BY={},picked=[];
+const INTENT=new Set('make makes making create creating write writing build building generate help want need do get something good best better new my our me we please way easy simple quick tool tools agent agents set up work working edit editing'.split(' '));
+const MAX=%d,VI={pass:'✓',review:'!',block:'✕'},SAFE={pass:'Safe to try',review:'Check before installing',block:'Do not install'};let DATA=null,BY={},picked=[];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n).toLocaleString('en-US');
 const terms=t=>new Set((t.toLowerCase().match(/[a-z][a-z0-9+#.-]{2,}/g)||[]).map(w=>w.replace(/\.+$/,'')).filter(w=>!STOP.has(w)));
@@ -480,12 +674,16 @@ function add(id){if(!BY[id]||picked.includes(id)||picked.length>=MAX)return;pick
 function drop(id){picked=picked.filter(x=>x!==id);sync();search()}
 function search(){const q=document.getElementById('cq').value.toLowerCase().trim(),box=document.getElementById('cres');
  if(q.length<2){box.innerHTML='';box.style.display='none';return}
- const words=q.split(/\s+/),hits=[];for(const id in BY){const s=BY[id],n=s.name.toLowerCase(),h=(n+' '+s.repo+' '+s.description+' '+s.technologies.join(' ')).toLowerCase();
-  if(!words.every(w=>h.includes(w)))continue;hits.push([(n===q?100:n.includes(q)?50:0)+s.quality/10,s])}
+ let words=q.split(/[\s,]+/).filter(w=>w&&!STOP.has(w)&&!INTENT.has(w));if(!words.length)words=q.split(/\s+/);
+ words=words.map(w=>w.length>5?w.slice(0,Math.max(4,w.length-2)):w);const hits=[];for(const id in BY){const s=BY[id],n=s.name.toLowerCase(),h=(n+' '+s.repo+' '+s.description+' '+s.technologies.join(' ')).toLowerCase();
+  if(!words.every(w=>h.includes(w)))continue;hits.push([(n===q?100:n.includes(q)?50:0)+20*words.filter(w=>n.includes(w)).length+s.quality/10,s])}
  hits.sort((a,b)=>b[0]-a[0]);box.style.display=hits.length?'':'none';
  box.innerHTML=hits.slice(0,30).map(([_,s])=>`<div class="r"><div class="t"><b>${esc(s.name)}</b> <span class="badge ${s.verdict}"><span class="ic">${VI[s.verdict]}</span>${s.verdict}</span>
  <div>${esc(s.repo)} · quality ${s.quality} · ${fmt(s.trigger)} tokens when used · ${esc(s.description.slice(0,140))}</div></div>
  <button class="btn" data-add="${esc(s.id)}" ${picked.includes(s.id)||picked.length>=MAX?'disabled':''}>${picked.includes(s.id)?'Added':'Add'}</button></div>`).join('')}
+function install(s){const m=s.url.match(/github\.com\/([^/]+\/[^/]+)\/tree\/([^/]+)\/?(.*)$/);if(!m)return `<a href="${esc(s.url)}">Open on GitHub</a>`;
+ const dir=(s.name.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^[-.]+|[-.]+$/g,''))||'skill',src=m[1]+(m[3]?'/'+m[3]:'')+(m[2]!=='HEAD'?'#'+m[2]:'');
+ return `<details class="install"><summary>Show commands</summary><pre>${esc('npx degit '+src+' '+dir+'\npip install skillguard-scanner && skillguard scan '+dir+'\nmkdir -p ~/.claude/skills && mv '+dir+' ~/.claude/skills/')}</pre><p class="sub">Downloads only this skill, checks it, then installs it for Claude Code.</p></details>`}
 function bestIdx(vals,low){const ok=vals.filter(v=>v!=null);if(ok.length<2||new Set(ok).size<2)return -1;const b=low?Math.min(...ok):Math.max(...ok);
  return vals.filter(v=>v===b).length>1?-1:vals.indexOf(b)}
 function row(label,tip,sk,get,show,opts={}){const vals=sk.map(get),num=vals.every(v=>typeof v==='number'||v==null);
@@ -500,7 +698,7 @@ function render(){const out=document.getElementById('cout'),sk=picked.map(id=>BY
  sk.map(s=>`<th><a href="${esc(s.url)}">${esc(s.name)}</a><div class="sub" style="font-weight:400;font-size:12px">${esc(s.repo)}</div>
  <button class="btn" style="margin-top:6px;padding:2px 10px" data-drop="${esc(s.id)}">Remove</button></th>`).join('')+'</tr></thead><tbody>';
  t+=row('What it does','The skill description, as the agent sees it',sk,s=>s.description,v=>`<span style="font-size:13px">${esc(v.length>260?v.slice(0,260)+'…':v)}</span>`);
- t+=row('Security','Result of the SkillGuard static scan',sk,s=>s.verdict,(v,s)=>`<span class="badge ${v}"><span class="ic">${VI[v]}</span>${v}</span> <span class="sub">${s.security}/100</span>`);
+ t+=row('Safety','Result of the SkillGuard security scan',sk,s=>s.verdict,(v,s)=>`<span class="badge ${v}"><span class="ic">${VI[v]}</span>${SAFE[v]}</span> <span class="sub">${s.security}/100</span>`);
  t+=row('Quality','0-100: security 35, description 20, size 15, publisher 15, packaging 15',sk,s=>s.quality,v=>v,{bar:1,best:'high'});
  t+=row('Measured uplift','Checklist points gained on real tasks with the skill, where measured',sk,s=>s.uplift?Math.round(100*s.uplift.uplift):null,
   (v,s)=>v==null?'<span class="sub">not measured</span>':`${v>0?'+':''}${v} points <span class="sub">(${esc(s.uplift.verdict)})</span>`,{best:'high'});
@@ -513,6 +711,7 @@ function render(){const out=document.getElementById('cout'),sk=picked.map(id=>BY
  t+=row('Technologies','Technologies the skill is about',sk,s=>s.technologies.join(', ')||'-',v=>`<span style="font-size:13px">${esc(v)}</span>`);
  t+=row('License','Declared license',sk,s=>s.license||'none',v=>esc(v));
  t+=row('Last updated','Date of the indexed commit',sk,s=>s.updated,v=>esc(v));
+ t+=row('How to install','Copy-paste commands for Claude Code',sk,s=>s.url,(v,s)=>install(s));
  t+='</tbody></table></div>';
  const listing=sk.reduce((a,s)=>a+s.listing,0),trig=sk.reduce((a,s)=>a+s.trigger,0),B=DATA.listing_budget,share=listing/B;
  t+=`<div class="charts" style="margin-top:12px"><div class="card"><h3>If you install all of them</h3>
@@ -534,7 +733,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-add]'),d=e
 document.getElementById('cq').addEventListener('input',search);
 fetch('skills.json').then(r=>r.json()).then(d=>{DATA=d;d.rows.forEach(r=>{const s=rec(r);BY[s.id]=s});
  const ids=(new URL(location).searchParams.get('ids')||'').split(',').filter(id=>BY[id]);picked=ids.slice(0,MAX);
- document.getElementById('cload').remove();render()}).catch(()=>{document.getElementById('cload').textContent='Could not load the skill data. Open this page from the website, not as a local file.'});
+ document.getElementById('cload').remove();render();const q0=new URL(location).searchParams.get('q');
+ if(q0){const c=document.getElementById('cq');c.value=q0;search();c.focus()}}).catch(()=>{document.getElementById('cload').textContent='Could not load the skill data. Open this page from the website, not as a local file.'});
 """ % MAX_COMPARE
 
 
