@@ -1,5 +1,5 @@
 name: SkillGuard skill scan
-description: Scan AI agent skills (SKILL.md folders) for prompt injection, data exfiltration and supply-chain risks, and catch skills that changed after approval.
+description: Scan AI agent skills (SKILL.md) for prompt injection, data theft and supply-chain risks, and catch risky updates.
 author: Abdullah Ayyad
 branding:
   icon: shield

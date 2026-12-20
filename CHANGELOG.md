@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1 (2026-12-20)
+
+* GitHub Action: shorter `action.yml` description (GitHub Marketplace allows at most 125 characters), so the Action can be listed on the Marketplace.
+* Releases are now uploaded to PyPI automatically by `.github/workflows/publish.yml` (Trusted Publishing) when a GitHub Release is published.
+* No scanner changes: MalSkillBench test split as in 0.9.0.
+
 ## 0.9.0 (2026-12-20)
 
 * MalSkillBench test split, scored once for this release: precision 88.9% to 89.4%, recall 49.4% to 52.0%, false-positive rate unchanged (5.2%). Prompt-injection recall 49.5% to 55.7% (role hijack 14% to 36%, safety bypass 21% to 32%, system prompt leak 35% to 43%, goal hijacking 21% to 29%).
