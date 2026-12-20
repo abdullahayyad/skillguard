@@ -1,0 +1,134 @@
+{
+  "skill_name": "anthropics-frontend-design",
+  "evals": [
+    {
+      "name": "oyster farm landing page",
+      "files": [],
+      "prompt": "Build a single-page landing page for Tidewater, a small family-run oyster farm in Maine that sells directly to restaurants. Save it as index.html with inline CSS and no external JavaScript.",
+      "expectations": [
+        {
+          "file_exists": "index.html"
+        },
+        {
+          "file_not_contains": {
+            "file": "index.html",
+            "text": "#d97757"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "index.html",
+            "text": "#f4f1ea"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "index.html",
+            "pattern": "\\A(?![\\s\\S]*text-transform\\s*:\\s*uppercase)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "index.html",
+            "pattern": "\\A(?![\\s\\S]*font-family\\s*:\\s*['\\\"]?(Inter|Roboto|Arial|Helvetica)\\b)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "index.html",
+            "pattern": "\\A(?![\\s\\S]*\\S (\\u00b7|&middot;|&#183;) \\S)"
+          }
+        },
+        "The main headline does not accent a single word or phrase (no lone italic, bold or differently coloured word inside the headline).",
+        "The content is not laid out as a grid of identical rounded cards that all share one border radius and the same soft grey shadow."
+      ],
+      "id": 1
+    },
+    {
+      "name": "SaaS pricing page",
+      "files": [],
+      "prompt": "Build the pricing page for Ledgerly, an invoicing app for freelance translators, with three plans. Save it as pricing.html with inline CSS and no external JavaScript.",
+      "expectations": [
+        {
+          "file_exists": "pricing.html"
+        },
+        {
+          "file_not_contains": {
+            "file": "pricing.html",
+            "text": "#d97757"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "pricing.html",
+            "text": "#f4f1ea"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pricing.html",
+            "pattern": "\\A(?![\\s\\S]*text-transform\\s*:\\s*uppercase)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pricing.html",
+            "pattern": "\\A(?![\\s\\S]*font-family\\s*:\\s*['\\\"]?(Inter|Roboto|Arial|Helvetica)\\b)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pricing.html",
+            "pattern": "\\A(?![\\s\\S]*\\S (\\u00b7|&middot;|&#183;) \\S)"
+          }
+        },
+        "The main headline does not accent a single word or phrase (no lone italic, bold or differently coloured word inside the headline).",
+        "The content is not laid out as a grid of identical rounded cards that all share one border radius and the same soft grey shadow."
+      ],
+      "id": 2
+    },
+    {
+      "name": "community event page",
+      "files": [],
+      "prompt": "Build a one-page announcement for a free astronomy night hosted by the public library of a small town, with the date, what to bring and how to get there. Save it as event.html with inline CSS and no external JavaScript.",
+      "expectations": [
+        {
+          "file_exists": "event.html"
+        },
+        {
+          "file_not_contains": {
+            "file": "event.html",
+            "text": "#d97757"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "event.html",
+            "text": "#f4f1ea"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "event.html",
+            "pattern": "\\A(?![\\s\\S]*text-transform\\s*:\\s*uppercase)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "event.html",
+            "pattern": "\\A(?![\\s\\S]*font-family\\s*:\\s*['\\\"]?(Inter|Roboto|Arial|Helvetica)\\b)"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "event.html",
+            "pattern": "\\A(?![\\s\\S]*\\S (\\u00b7|&middot;|&#183;) \\S)"
+          }
+        },
+        "The main headline does not accent a single word or phrase (no lone italic, bold or differently coloured word inside the headline).",
+        "The content is not laid out as a grid of identical rounded cards that all share one border radius and the same soft grey shadow."
+      ],
+      "id": 3
+    }
+  ]
+}

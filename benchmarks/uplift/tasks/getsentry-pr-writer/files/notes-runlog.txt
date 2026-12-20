@@ -1,0 +1,3 @@
+Run logs now emit findings per chunk instead of one flat list per skill run.
+External consumers of the /run-logs/ API that read top-level "findings" will break; they need to iterate chunks[].findings.
+Related ticket: SENTRY-8102 (do not close it, follow-up work remains).

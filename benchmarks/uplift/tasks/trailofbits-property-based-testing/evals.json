@@ -1,0 +1,101 @@
+{
+  "skill_name": "trailofbits-property-based-testing",
+  "evals": [
+    {
+      "name": "codec roundtrip",
+      "files": [
+        "files/codec.py",
+        "files/requirements-dev.txt"
+      ],
+      "prompt": "Write property-based tests for codec.py in test_codec.py. Don't run anything.",
+      "expectations": [
+        {
+          "file_exists": "test_codec.py"
+        },
+        {
+          "file_contains": {
+            "file": "test_codec.py",
+            "text": "from hypothesis"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "test_codec.py",
+            "pattern": "decode\\(\\s*encode\\("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "test_codec.py",
+            "pattern": "\\A(?![\\s\\S]*\\bassume\\()"
+          }
+        },
+        "The tests do not restate the implementation (no assertion that recomputes the quoting or joining logic)."
+      ],
+      "id": 1
+    },
+    {
+      "name": "slugify idempotence",
+      "files": [
+        "files/slug.py",
+        "files/requirements-dev.txt"
+      ],
+      "prompt": "Write property-based tests for slugify in slug.py. Save them to test_slug.py. Don't run anything.",
+      "expectations": [
+        {
+          "file_exists": "test_slug.py"
+        },
+        {
+          "file_contains": {
+            "file": "test_slug.py",
+            "text": "from hypothesis"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "test_slug.py",
+            "pattern": "slugify\\(\\s*slugify\\(|slugify\\(\\s*(\\w+)\\s*\\)\\s*==\\s*\\1\\b"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "test_slug.py",
+            "pattern": "\\A(?![\\s\\S]*\\bassume\\()"
+          }
+        },
+        "The tests do not restate the implementation (no assertion that recomputes the regex or normalisation steps)."
+      ],
+      "id": 2
+    },
+    {
+      "name": "review weak property tests",
+      "files": [
+        "files/test_pricing.py",
+        "files/pricing.py",
+        "files/requirements-dev.txt"
+      ],
+      "prompt": "Review the property-based tests in test_pricing.py and write what is wrong and how to fix it to REVIEW.md. Don't edit the code.",
+      "expectations": [
+        {
+          "file_exists": "REVIEW.md"
+        },
+        "REVIEW.md says the tests restate, recompute or duplicate the implementation's own logic, so they cannot catch its bugs.",
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "assume"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "REVIEW.md",
+            "pattern": "st\\.integers\\(\\s*(min_value|0)|strateg"
+          }
+        },
+        "The review points out that test_discount_runs only ever checks one input (price 1000) and asserts nothing, so it tests almost nothing.",
+        "The review proposes at least one real property, such as the result never exceeding the price, never going negative, or being monotonic in the discount."
+      ],
+      "id": 3
+    }
+  ]
+}

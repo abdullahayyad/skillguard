@@ -116,6 +116,17 @@ class Run:
         return sum(known) / len(known) if known else None
 
 
+def _input_path(f: str) -> str:
+    """Where an input file lands in the agent's folder: its path under `files/`, else its name.
+
+    `files/src/Root.tsx` becomes `src/Root.tsx`, so a task can ship a small project layout.
+    """
+    parts = Path(f).parts
+    if len(parts) > 1 and parts[0] == "files" and ".." not in parts:
+        return Path(*parts[1:]).as_posix()
+    return Path(f).name
+
+
 def _collect_files(workdir: Path, inputs: dict[str, bytes]) -> dict[str, str]:
     """Text of the files the agent created or changed (skill copy and unchanged inputs left out)."""
     out: dict[str, str] = {}
@@ -203,8 +214,10 @@ class ClaudeCodeAgent:
                                 ignore=shutil.ignore_patterns("evals", ".git", "__pycache__"))
             inputs: dict[str, bytes] = {}
             for f, src in zip(ev.files, ev.sources or [str(inputs_root / f) for f in ev.files]):
-                shutil.copy2(src, work / Path(f).name)
-                inputs[Path(f).name] = Path(src).read_bytes()
+                rel = _input_path(f)
+                (work / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, work / rel)
+                inputs[rel] = Path(src).read_bytes()
             started = time.monotonic()
             try:
                 proc = self._run(self.command(ev.prompt), capture_output=True, text=True, cwd=work,

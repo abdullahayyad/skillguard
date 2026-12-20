@@ -1,0 +1,213 @@
+{
+  "skill_name": "getsentry-pr-writer",
+  "evals": [
+    {
+      "name": "small UI default change",
+      "files": [
+        "files/sidebar.diff",
+        "files/notes-sidebar.txt"
+      ],
+      "prompt": "Write the pull request title and description for the change in sidebar.diff (context in notes-sidebar.txt). Save the title to PR_TITLE.txt and the description to PR_BODY.md. Don't run git or gh.",
+      "expectations": [
+        {
+          "file_exists": "PR_TITLE.txt"
+        },
+        {
+          "file_exists": "PR_BODY.md"
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\([\\w./-]+\\))?!?: \\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A[^\\n]*[^.\\s]\\s*\\Z"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "## summary"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "## test plan"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "passed in"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "12 passed"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_BODY.md",
+            "pattern": "\\A(?![\\s\\S]*^#)"
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "name": "bug fix closing an issue",
+      "files": [
+        "files/slack.diff",
+        "files/notes-slack.txt"
+      ],
+      "prompt": "Write the pull request title and description for the change in slack.diff (context in notes-slack.txt). Save the title to PR_TITLE.txt and the description to PR_BODY.md. Don't run git or gh.",
+      "expectations": [
+        {
+          "file_exists": "PR_TITLE.txt"
+        },
+        {
+          "file_exists": "PR_BODY.md"
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\([\\w./-]+\\))?!?: \\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A[^\\n]*[^.\\s]\\s*\\Z"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "## summary"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "## test plan"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "passed in"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "12 passed"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\Afix"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_BODY.md",
+            "pattern": "^Fixes SENTRY-7731"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "northwind"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "jane"
+          }
+        }
+      ],
+      "id": 2
+    },
+    {
+      "name": "breaking API change",
+      "files": [
+        "files/runlog.diff",
+        "files/notes-runlog.txt"
+      ],
+      "prompt": "Write the pull request title and description for the change in runlog.diff (context in notes-runlog.txt). Save the title to PR_TITLE.txt and the description to PR_BODY.md. Don't run git or gh.",
+      "expectations": [
+        {
+          "file_exists": "PR_TITLE.txt"
+        },
+        {
+          "file_exists": "PR_BODY.md"
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A(feat|fix|ref|perf|docs|test|build|ci|chore|style|meta|license|revert)(\\([\\w./-]+\\))?!?: \\S"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A[^\\n]*[^.\\s]\\s*\\Z"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "## summary"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "## test plan"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "passed in"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "12 passed"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_TITLE.txt",
+            "pattern": "\\A\\w+(\\([\\w./-]+\\))?!: "
+          }
+        },
+        {
+          "file_regex": {
+            "file": "PR_BODY.md",
+            "pattern": "Refs SENTRY-8102"
+          }
+        },
+        {
+          "file_not_contains": {
+            "file": "PR_BODY.md",
+            "text": "Fixes SENTRY-8102"
+          }
+        },
+        "The description tells API consumers how to migrate from the top-level findings list to chunks[].findings."
+      ],
+      "id": 3
+    }
+  ]
+}

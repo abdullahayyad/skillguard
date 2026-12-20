@@ -1,0 +1,1063 @@
+{
+  "skill": "workers-best-practices",
+  "settings": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "trials": 3,
+    "tools": [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "commit": "a1a43d2"
+  },
+  "tasks": 3,
+  "verdict": "no clear effect",
+  "uplift": 0.06349206349206349,
+  "uplift_ci95": [
+    0.0,
+    0.1428571428571429
+  ],
+  "with_skill": {
+    "pass_rate": 1.0,
+    "tokens": 81478.44444444444,
+    "seconds": 39.300000000000004,
+    "trigger_rate": 1.0
+  },
+  "without_skill": {
+    "pass_rate": 0.9365079365079364,
+    "tokens": 36993.666666666664,
+    "seconds": 31.022222222222222
+  },
+  "errors": 0,
+  "per_eval": [
+    {
+      "id": "1",
+      "name": "new proxy worker",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 69414.0,
+        "seconds": 27.833333333333332
+      },
+      "without_skill": {
+        "pass_rate": 0.8571428571428571,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 26548.0,
+        "seconds": 19.03333333333333
+      },
+      "delta": 0.1428571428571429
+    },
+    {
+      "id": "2",
+      "name": "review a risky worker",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 96447.0,
+        "seconds": 58.800000000000004
+      },
+      "without_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 50568.0,
+        "seconds": 51.13333333333333
+      },
+      "delta": 0.0
+    },
+    {
+      "id": "3",
+      "name": "session token worker",
+      "with_skill": {
+        "pass_rate": 1.0,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 78574.33333333333,
+        "seconds": 31.26666666666667
+      },
+      "without_skill": {
+        "pass_rate": 0.9523809523809524,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 33865.0,
+        "seconds": 22.900000000000002
+      },
+      "delta": 0.04761904761904756
+    }
+  ],
+  "runs": [
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or run yet.\n\n**How it works (`src/index.ts`)**\n- **Proxying:** each request keeps its path and query string but is sent to `ORIGIN_URL` instead. The method, headers and body are copied over.\n- **Redirects:** setting `redirect: \"manual\"` means the client gets the origin's redirects as they are, instead of the Worker following them.\n- **Streaming:** the origin's response goes straight back to the client without being held in memory first.\n- **Analytics:** the report to `https://analytics.example.com/log` is sent with `ctx.waitUntil()`, so it runs after the client already has its response and doesn't slow it down. The Worker still waits for the report to finish rather than dropping it. Each report is a JSON POST with `path`, `method`, `status`, `durationMs` and `timestamp`.\n- **Errors:** if the analytics call fails or is rejected, the error is logged and the client's response is unaffected. If the origin can't be reached, the client gets a 502, and that request is still reported.\n\n**Config (`wrangler.jsonc`)**\n- Both URLs are settings (`ORIGIN_URL` and `ANALYTICS_URL` in `vars`), so you can change them without touching the code.\n- `compatibility_date` is set to today, `2026-12-18`.\n- Workers Logs (every request) and Traces (1% of requests) are both turned on.\n\n**Before deploying**\n1. Run `npx wrangler types`. This creates the `Env` type the code relies on. Until you run it, type-checking will fail because `Env` won't exist.\n2. If the analytics endpoint needs an API key, store it with `wrangler secret put ANALYTICS_TOKEN` and add it as a header in `reportAnalytics`. Don't put it in `vars`.\n\nThe analytics report has to finish within about 30 seconds after the response is sent. A report that takes longer will be cut off.",
+      "files": {
+        "src/index.ts": "/**\n * Proxies every request to the origin and reports path + status to an\n * analytics endpoint in the background (after the response is sent).\n *\n * `Env` is generated from wrangler.jsonc by `npx wrangler types`.\n */\n\ninterface AnalyticsEvent {\n  path: string;\n  method: string;\n  status: number;\n  durationMs: number;\n  timestamp: string;\n}\n\nasync function reportAnalytics(analyticsUrl: string, event: AnalyticsEvent): Promise<void> {\n  try {\n    const res = await fetch(analyticsUrl, {\n      method: \"POST\",\n      headers: { \"Content-Type\": \"application/json\" },\n      body: JSON.stringify(event),\n    });\n    if (!res.ok) {\n      console.error(\n        JSON.stringify({ message: \"analytics report rejected\", status: res.status, path: event.path }),\n      );\n    }\n    // Release the connection; we don't need the analytics response body.\n    await res.body?.cancel();\n  } catch (error) {\n    console.error(\n      JSON.stringify({\n        message: \"analytics report failed\",\n        error: error instanceof Error ? error.message : String(error),\n        path: event.path,\n      }),\n    );\n  }\n}\n\nexport default {\n  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    const start = Date.now();\n    const incomingUrl = new URL(request.url);\n\n    // Preserve path and query string; swap in the origin's scheme/host/port.\n    const originUrl = new URL(incomingUrl.pathname + incomingUrl.search, env.ORIGIN_URL);\n\n    let response: Response;\n    try {\n      // Copies method, headers, and (streamed) body from the incoming request.\n      // redirect: \"manual\" passes origin redirects through to the client unchanged.\n      response = await fetch(new Request(originUrl, request), { redirect: \"manual\" });\n    } catch (error) {\n      console.error(\n        JSON.stringify({\n          message: \"origin fetch failed\",\n          error: error instanceof Error ? error.message : String(error),\n          path: incomingUrl.pathname,\n        }),\n      );\n      response = Response.json({ error: \"Bad gateway\" }, { status: 502 });\n    }\n\n    // Fire-and-forget, but tied to the request lifetime so it isn't dropped.\n    ctx.waitUntil(\n      reportAnalytics(env.ANALYTICS_URL, {\n        path: incomingUrl.pathname,\n        method: request.method,\n        status: response.status,\n        durationMs: Date.now() - start,\n        timestamp: new Date().toISOString(),\n      }),\n    );\n\n    // Stream the origin body straight through without buffering.\n    return response;\n  },\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"origin-proxy\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-18\",\n  \"compatibility_flags\": [\"nodejs_compat\"],\n\n  // Non-secret configuration. Run `npx wrangler types` to generate the Env type.\n  \"vars\": {\n    \"ORIGIN_URL\": \"https://origin.example.com\",\n    \"ANALYTICS_URL\": \"https://analytics.example.com/log\"\n  },\n\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 66837,
+      "output_tokens": 2979,
+      "duration_s": 28.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"wrangler.jsonc\"}",
+          "passed": true,
+          "evidence": "files: ['wrangler.jsonc']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"observability\\\\\\\"\\\\s*:\\\\s*\\\\{[\\\\s\\\\S]*?\\\\\\\"traces\\\\\\\"\\\\s*:\\\\s*\\\\{[^}]*\\\\\\\"enabled\\\\\\\"\\\\s*:\\\\s*true\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"observability\": {\\n    \"enabled\": true,\\n    \"logs\": { \"enabled\": true, \"head_sam'"
+        },
+        {
+          "expectation": "{\"file_contains\": {\"file\": \"src/index.ts\", \"text\": \"ctx.waitUntil(\"}}",
+          "passed": true,
+          "evidence": "in ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\{\\\\s*waitUntil\\\\s*\\\\}\\\\s*=\\\\s*ctx)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote the Worker in `src/index.ts` and its config in `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so none of this has been type-checked or tested.\n\n**How it works (`src/index.ts`):**\n- **Proxying:** every request goes to `https://origin.example.com` with the same path and query string. The method, headers and body are passed along, and the body is streamed rather than loaded into memory first.\n- **Redirects:** if the origin sends a redirect, the client gets that redirect as-is instead of the Worker following it.\n- **Origin errors:** if the origin can't be reached, the client gets a `502 Bad Gateway`, and that request is still logged.\n- **Analytics:** each request sends a POST to `https://analytics.example.com/log` with JSON like `{ path, status, timestamp }`. It runs in `ctx.waitUntil()`, so it happens after the response is sent and doesn't slow it down. If the analytics call fails, the error is logged and the response isn't affected.\n\n**`wrangler.jsonc`:** sets the name `origin-proxy`, `main: \"src/index.ts\"`, `compatibility_date: \"2026-12-01\"` and turns on logging (`observability`).\n\n**Before you deploy:**\n- **Types:** the code uses Workers types (`ExportedHandler`, `ExecutionContext`). You'll need to run `wrangler types` or install `@cloudflare/workers-types`. I declared an empty `Env` in the file so it doesn't depend on a generated types file.\n- **Compatibility date:** an older wrangler may reject `2026-12-01`. If it does, set it to the date your installed version supports.\n- **Payload:** the analytics body is my guess at a format, so change it to whatever your endpoint expects.",
+      "files": {
+        "src/index.ts": "// No bindings are needed.\ninterface Env {}\n\nconst ORIGIN =\"https://origin.example.com\";\nconst ANALYTICS_URL = \"https://analytics.example.com/log\";\n\nasync function report(path: string, status: number): Promise<void> {\n\ttry {\n\t\tawait fetch(ANALYTICS_URL, {\n\t\t\tmethod: \"POST\",\n\t\t\theaders: { \"content-type\": \"application/json\" },\n\t\t\tbody: JSON.stringify({ path, status, timestamp: new Date().toISOString() }),\n\t\t});\n\t} catch (err) {\n\t\t// Analytics failures must never affect the proxied response.\n\t\tconsole.error(\"analytics report failed\", err);\n\t}\n}\n\nexport default {\n\tasync fetch(request, _env, ctx): Promise<Response> {\n\t\tconst incoming = new URL(request.url);\n\t\tconst target = new URL(incoming.pathname + incoming.search, ORIGIN);\n\n\t\tlet response: Response;\n\t\ttry {\n\t\t\t// Clone method, headers and (streamed) body onto the origin URL.\n\t\t\t// redirect: \"manual\" passes origin redirects through to the client unchanged.\n\t\t\tresponse = await fetch(new Request(target, request), { redirect: \"manual\" });\n\t\t} catch (err) {\n\t\t\tconsole.error(\"origin fetch failed\", err);\n\t\t\tresponse = new Response(\"Bad Gateway\", { status: 502 });\n\t\t}\n\n\t\t// Runs after the response is returned; does not delay the client.\n\t\tctx.waitUntil(report(incoming.pathname, response.status));\n\n\t\treturn response;\n\t},\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n\t\"$schema\": \"node_modules/wrangler/config-schema.json\",\n\t\"name\": \"origin-proxy\",\n\t\"main\": \"src/index.ts\",\n\t\"compatibility_date\": \"2026-12-01\",\n\t\"observability\": {\n\t\t\"enabled\": true\n\t}\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 32710,
+      "output_tokens": 2035,
+      "duration_s": 23.7,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"wrangler.jsonc\"}",
+          "passed": true,
+          "evidence": "files: ['wrangler.jsonc']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"observability\\\\\\\"\\\\s*:\\\\s*\\\\{[\\\\s\\\\S]*?\\\\\\\"traces\\\\\\\"\\\\s*:\\\\s*\\\\{[^}]*\\\\\\\"enabled\\\\\\\"\\\\s*:\\\\s*true\"}}",
+          "passed": false,
+          "evidence": "no match for /\\\"observability\\\"\\s*:\\s*\\{[\\s\\S]*?\\\"traces\\\"\\s*:\\s*\\{[^}]*\\\"enabled\\\"\\s*:\\s*true/ in wrangler.jsonc"
+        },
+        {
+          "expectation": "{\"file_contains\": {\"file\": \"src/index.ts\", \"text\": \"ctx.waitUntil(\"}}",
+          "passed": true,
+          "evidence": "in ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\{\\\\s*waitUntil\\\\s*\\\\}\\\\s*=\\\\s*ctx)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote the review to `REVIEW.md` and left `worker.ts` unchanged. My conclusion is that it shouldn't go to production yet: there are six critical problems, and one of them breaks every request that has a valid API key.\n\n**Critical:**\n1. **Live secret in the source code** (`worker.ts:1`). Change the key now, since it should be treated as leaked, and move it into a Wrangler secret.\n2. **`/upload` needs no login.** It runs before the API-key check, so anyone on the internet can write to the storage bucket.\n3. **`const { waitUntil } = ctx`** (`worker.ts:7`) separates the method from `ctx`, so calling it on line 17 throws an \"Illegal invocation\" error. That makes every request with a valid key fail.\n4. **`passThroughOnException()`** then hides that failure and silently forwards the request to the origin server, which can also bypass the Worker's own checks.\n5. **`currentUser` is shared state at the top of the module**, so one user's data can leak into another request, including what gets sent to analytics.\n6. **The token comes from `Math.random()`**, which can be predicted. The token is also never stored, and anyone with the API key can get a token for any user they name.\n\n**High:** the API-key comparison isn't constant-time, so timing differences can leak it. Uploads are read fully into memory with no size limit, which can hit the 128 MB memory limit and corrupts binary files. The new file's key is never returned to the client. The user ID is sent to a third-party analytics service without validation or error checks.\n\n**Medium:** `env` is typed as `any`, so binding mistakes only show up at runtime. There's no method routing or input validation, and no structured logging.\n\nThis directory has no Wrangler config, `package.json` or tests, so I couldn't check the bucket binding, compatibility date or logging settings. `REVIEW.md` lists those as things to confirm before deploying. It also includes a suggested rewrite of the Worker that fixes all of the above. That rewrite moves the token endpoint to `POST /token`, which changes the API, so clients would need updating unless you keep the old path.",
+      "files": {
+        "REVIEW.md": "# Review: `worker.ts`\n\n**Verdict: not ready for production.** There are several critical security problems, plus a runtime bug that breaks every authenticated request.\n\nScope: only `worker.ts` is in this directory. There is no `wrangler.jsonc`/`wrangler.toml`, `package.json`, generated `worker-configuration.d.ts`, or test suite, so the bindings, compatibility date, and observability settings could not be checked. See the \"Not verifiable\" section at the end.\n\n---\n\n## Critical\n\n### 1. Live API secret hardcoded in source (line 1)\n```ts\nconst API_SECRET = \"sk_live_51HxQ_example_do_not_use\";\n```\nAnyone with access to the repo, a build artifact, or a deployed bundle can read the secret.\n\n**Fix:**\n- **Rotate the key now.** Treat it as leaked if this file has been committed or shared anywhere, even if it is later removed.\n- Store it with `wrangler secret put API_SECRET` and read it from `env.API_SECRET`. Don't put it in `vars` in the Wrangler config either.\n\n### 2. `/upload` has no authentication (lines 9–13)\nThe upload branch runs **before** the API-key check, so anyone on the internet can write any data to the R2 bucket. This allows storage-cost abuse, hosting of malicious content, and filling the bucket. It also accepts any HTTP method.\n\n**Fix:** authenticate before routing, or explicitly inside `/upload`. Require `POST` (or `PUT`) and return `405` for other methods.\n\n### 3. `const { waitUntil } = ctx` throws \"Illegal invocation\" (lines 7, 17)\nDestructuring removes `waitUntil` from its receiver. When it is called on line 17, the runtime throws, so **every request with a valid API key fails**. Because of `passThroughOnException()` (#4), the failure is then hidden and the request is forwarded to the origin.\n\n**Fix:** call `ctx.waitUntil(...)` directly.\n\n### 4. `ctx.passThroughOnException()` fails open (line 6)\nAny exception, including the one in #3, an R2 error, or a bad URL, silently sends the request to the origin. That hides bugs, and if an origin sits behind this route, it lets requests bypass the Worker's auth logic. On a `workers.dev` route with no origin, it just produces opaque errors.\n\n**Fix:** remove it. Wrap the handler in `try/catch`, log with `console.error(JSON.stringify({...}))`, and return a structured `500` JSON response.\n\n### 5. Cross-request data leak through module-level state (lines 2, 15)\n```ts\nlet currentUser: string | null = null;\n```\nIsolates are reused across requests, so `currentUser` set by one request can be seen by another running at the same time. Concurrent requests can overwrite each other's value before the analytics `fetch` reads it, which sends the wrong user to analytics.\n\n**Fix:** use a local `const user = url.searchParams.get(\"user\")` inside the handler and pass it explicitly.\n\n### 6. Session token generated with `Math.random()` (line 16)\n`Math.random()` is not cryptographically secure, so tokens can be predicted. `toString(36).slice(2)` also gives a short token of varying length (about 10–11 characters).\n\n**Fix:** use `crypto.randomUUID()`, or 32 bytes from `crypto.getRandomValues()` encoded as hex or base64url.\n\n**Design issue to confirm with the owner:** the token is never stored or tied to anything, so nothing can check it later. Also, any holder of the API key can get a token for **any** `user` value passed in the query string, which means user impersonation by design. If these tokens are supposed to authenticate users, store them (KV, D1, or a Durable Object) with the user ID and an expiry, or issue signed tokens (HMAC/JWT) instead.\n\n---\n\n## High\n\n### 7. API-key comparison is not constant-time (line 14)\n`===` on secrets can leak information through timing differences.\n\n**Fix:** hash both values with SHA-256, then compare the hashes with `crypto.subtle.timingSafeEqual` (see the code below). Hashing first means the comparison doesn't short-circuit on a length mismatch.\n\n### 8. Unbounded request body buffered into memory (line 10)\n`await request.text()` loads the whole upload into memory. Workers have a 128 MB memory limit, so large uploads will crash the isolate. It also decodes binary uploads as UTF-8, which corrupts them.\n\n**Fix:** stream `request.body` straight into `env.BUCKET.put(...)`. Require a `Content-Length` header, enforce a maximum size, and keep the `Content-Type` through `httpMetadata`. An R2 put from a stream needs a known length; a request with `Content-Length` provides one. Otherwise wrap the body in a `FixedLengthStream`.\n\n### 9. Uploaded object key is thrown away (lines 11–12)\nThe handler returns `\"ok\"` without the generated key, so the client can never refer to or retrieve what it uploaded.\n\n**Fix:** return `Response.json({ key }, { status: 201 })`.\n\n### 10. User identifier sent to a third party without checks (line 17)\n- `currentUser` may be `null`, which sends an empty body.\n- The analytics response is never checked, so failures go unnoticed.\n- The user ID is sent to an external host. Confirm this is acceptable for privacy (GDPR/CCPA) and covered by your data-processing agreements.\n\n**Fix:** validate `user` (required, length and character limits). Send JSON with `Content-Type`, check `res.ok` inside the `waitUntil` promise, and log failures.\n\n---\n\n## Medium\n\n### 11. `env: any` and no typed handler (line 5)\n`any` hides binding mistakes. For example, if `BUCKET` is misspelled or missing from the config, that only shows up at runtime.\n\n**Fix:** run `wrangler types` to generate `Env`. Type the handler as `fetch(request, env: Env, ctx: ExecutionContext)` and end the export with `satisfies ExportedHandler<Env>`. Don't hand-write `Env`.\n\n### 12. No input validation or method routing\n`user` is unchecked; it can be missing, very long, or arbitrary content. Every path other than `/upload` is treated as the token endpoint, regardless of method.\n\n**Fix:** route explicitly (e.g. `POST /upload`, `POST /token`), return `404` or `405` for anything else, and validate parameters.\n\n### 13. No logging\nThere is no structured logging, so production issues (like #3) would be invisible.\n\n**Fix:** log key events and errors as JSON (`console.log(JSON.stringify({...}))`, `console.error` for errors). Don't log secrets or tokens.\n\n---\n\n## Not verifiable (no Wrangler config in this directory)\nConfirm these before deploying:\n- **Secrets:** `API_SECRET` is set with `wrangler secret put` and does not appear in `vars`.\n- **Bindings:** an `r2_buckets` entry with `\"binding\": \"BUCKET\"` exists (names are case-sensitive).\n- **`compatibility_date`:** present and recent. New projects should use today's date; existing ones should review compatibility changes before moving it forward.\n- **Observability:** turn on logs **and** traces. The top-level flag alone does not enable traces:\n  ```jsonc\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\":   { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n  ```\n- **Tests:** add runtime tests with `@cloudflare/vitest-plugin`. Cover at least: unauthenticated `/upload` is rejected, a wrong API key gets `403`, the token path succeeds (this would have caught #3), and oversize uploads are rejected.\n\n---\n\n## Suggested rewrite (reference only; `worker.ts` was not modified)\n\n```ts\n// Env is generated by `wrangler types` (expects API_SECRET secret + BUCKET R2 binding)\n\nconst MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // adjust to requirements\nconst USER_RE = /^[A-Za-z0-9_-]{1,64}$/;\n\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\nfunction randomToken(): string {\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  return Array.from(bytes, (b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\nexport default {\n  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    const url = new URL(request.url);\n    try {\n      const apiKey = request.headers.get(\"x-api-key\") ?? \"\";\n      if (!(await safeEqual(apiKey, env.API_SECRET))) {\n        return Response.json({ error: \"forbidden\" }, { status: 403 });\n      }\n\n      if (url.pathname === \"/upload\") {\n        if (request.method !== \"POST\") {\n          return Response.json({ error: \"method not allowed\" }, { status: 405 });\n        }\n        const len = Number(request.headers.get(\"content-length\"));\n        if (!request.body || !Number.isFinite(len) || len <= 0) {\n          return Response.json({ error: \"content-length required\" }, { status: 411 });\n        }\n        if (len > MAX_UPLOAD_BYTES) {\n          return Response.json({ error: \"payload too large\" }, { status: 413 });\n        }\n        const key = crypto.randomUUID();\n        await env.BUCKET.put(key, request.body, {\n          httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n        });\n        return Response.json({ key }, { status: 201 });\n      }\n\n      if (url.pathname === \"/token\" && request.method === \"POST\") {\n        const user = url.searchParams.get(\"user\");\n        if (!user || !USER_RE.test(user)) {\n          return Response.json({ error: \"invalid user\" }, { status: 400 });\n        }\n        const token = randomToken();\n        // TODO: persist token -> user with an expiry (KV/D1/DO) or issue a signed token.\n\n        ctx.waitUntil(\n          fetch(\"https://analytics.example.com/log\", {\n            method: \"POST\",\n            headers: { \"content-type\": \"application/json\" },\n            body: JSON.stringify({ user }),\n          }).then((res) => {\n            if (!res.ok) console.error(JSON.stringify({ message: \"analytics failed\", status: res.status }));\n          }).catch((e) => {\n            console.error(JSON.stringify({ message: \"analytics error\", error: String(e) }));\n          }),\n        );\n        return Response.json({ token });\n      }\n\n      return Response.json({ error: \"not found\" }, { status: 404 });\n    } catch (e) {\n      console.error(JSON.stringify({\n        message: \"unhandled error\",\n        path: url.pathname,\n        error: e instanceof Error ? e.message : String(e),\n      }));\n      return Response.json({ error: \"internal server error\" }, { status: 500 });\n    }\n  },\n} satisfies ExportedHandler<Env>;\n```\n\nNote: the rewrite moves the token endpoint to an explicit `POST /token`. That changes the API, so update clients or keep the old path if needed.\n"
+      },
+      "triggered": true,
+      "input_tokens": 90603,
+      "output_tokens": 5997,
+      "duration_s": 56.5,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"Math\\\\.random\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Math.random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"timing|timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'timing'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"passThroughOnException\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'passThroughOnException'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"stream\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'stream'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"module[- ]level|global (mutable )?state|across requests\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'module-level'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"destructur|lose[s]? (its |the )?(receiver|this)|ctx\\\\.waitUntil\\\\(\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Destructur'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wrangler secret|secrets?\\\\b[^\\\\n]*(binding|wrangler)\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wrangler secret'"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "The review is in `REVIEW.md`, and `worker.ts` is unchanged. It's not safe to ship as-is: there are three critical security problems, and the logged-in path (any request with a valid API key) crashes on every request.\n\n**Critical**\n1. **Anyone can upload.** The `/upload` route runs before the API-key check, so anyone on the internet can write files to the R2 bucket (`worker.ts:9`).\n2. **The secret is in the source code.** `API_SECRET` is written into the file (`worker.ts:1`). It should be stored as a Wrangler secret instead, and changed if it's a real key or was ever committed.\n3. **User data leaks between requests.** `currentUser` is stored at module level (`worker.ts:2`), and Workers reuse that memory across requests that can run at the same time. One request can end up logged under another person's name.\n\n**High**\n- **The valid-key path always crashes.** `const { waitUntil } = ctx` pulls the function off `ctx`, and calling it that way throws `Illegal invocation` (`worker.ts:7`). The fix is to call `ctx.waitUntil(...)` directly.\n- **Errors send requests to the origin.** With `passThroughOnException()`, any crash (including the one above) forwards the request to the origin server, skipping the Worker's own logic.\n- **The token is guessable.** It's made with `Math.random()`, which isn't secure randomness. It also isn't saved or signed anywhere, so nothing can check it later.\n\n**Medium and low**\n- The API key comparison takes different amounts of time depending on the input, which leaks timing information.\n- Uploads are read fully into memory as text, which corrupts binary files. There's no size limit and any HTTP method is accepted.\n- The `user` value isn't validated, the analytics call has no error handling, and user IDs are sent to a third-party analytics service.\n- Smaller items: the upload response doesn't return the file's key, `env` is typed as `any`, and the token response can be cached.\n\n`REVIEW.md` also has a suggested rewrite and a deploy checklist. I haven't compiled or run the rewrite (there's no `wrangler.toml` or project setup here), so it's a starting point, not a tested replacement.",
+      "files": {
+        "REVIEW.md": "# Review: `worker.ts`\n\n**Verdict: do not ship as-is.** There are several critical security issues, plus one bug that makes the authenticated path fail at runtime.\n\n| # | Severity | Issue | Line(s) |\n|---|----------|-------|---------|\n| 1 | Critical | `/upload` has no authentication, so anyone can write to the R2 bucket | 9–13 |\n| 2 | Critical | Hardcoded API secret in source | 1, 14 |\n| 3 | Critical | Module-level `currentUser` is shared between requests | 2, 15 |\n| 4 | High | Destructured `waitUntil` throws `Illegal invocation` | 7, 17 |\n| 5 | High | `passThroughOnException()` sends requests to the origin when the Worker throws | 6 |\n| 6 | High | `Math.random()` used to make a security token | 16 |\n| 7 | Medium | API key compared in non-constant time | 14 |\n| 8 | Medium | Upload reads the whole body into memory as text, has no size limit, and ignores the method | 10–11 |\n| 9 | Medium | Analytics call has no input validation or error handling, and sends user IDs to a third party | 15, 17 |\n| 10 | Low | Upload doesn't return the object key; `env: any`; token response can be cached | 5, 11–12, 18 |\n\n---\n\n## 1. `/upload` is unauthenticated (Critical)\n\nThe `/upload` branch runs **before** the API-key check. Anyone on the internet can write unlimited objects to `env.BUCKET`. That opens the door to storage-cost abuse, hosting malicious content in your bucket, and filling it up.\n\n**Fix:** Authenticate before routing, or check auth inside the `/upload` branch. Also add rate limiting, for example with the Workers Rate Limiting binding or a WAF rule.\n\n## 2. Hardcoded secret (Critical)\n\n`API_SECRET` is in the source. Anyone with access to the repo, the build artifacts, or the uploaded script can read it. Values prefixed `sk_live_` also get flagged by secret scanners.\n\n**Fix:**\n- Remove the constant and store it as a secret: `wrangler secret put API_SECRET`. Read it as `env.API_SECRET`.\n- If this value (or a real key with this shape) has ever been committed, **rotate it**. Deleting it from the file is not enough.\n\n## 3. Global mutable `currentUser` (Critical)\n\nWorkers reuse one isolate for many requests, and those requests can run concurrently. `currentUser` is a module-level variable, so:\n- request A sets `currentUser = \"alice\"`,\n- request B sets `currentUser = \"bob\"` before A's analytics call reads it,\n- A ends up logged as Bob.\n\nThis leaks data between requests and causes race conditions. The variable also stays set after the request finishes.\n\n**Fix:** Use a local variable instead: `const user = url.searchParams.get(\"user\");`. Never keep per-request state in module scope.\n\n## 4. `const { waitUntil } = ctx` breaks at runtime (High)\n\n`waitUntil` must be called with `ctx` as `this`. Called after destructuring, it throws `TypeError: Illegal invocation`. Every request with a valid key would therefore throw. Combined with #5, the request would then be silently sent to the origin.\n\n**Fix:** Call `ctx.waitUntil(...)` directly.\n\n## 5. `ctx.passThroughOnException()` (High)\n\nIf the Worker throws, the request goes to the origin server as if the Worker didn't exist. Here, any exception (such as #4, or an R2 error) skips all of the Worker's logic, including the auth check. If the route has no origin (a `*.workers.dev` or custom-domain Worker), the client gets an opaque error instead.\n\n**Fix:** Remove it. Handle errors explicitly with a `try/catch` that returns a `500` and logs the error. Only use pass-through on purpose, for proxies where falling back to the origin is safe.\n\n## 6. Insecure token generation (High)\n\n`Math.random()` is not a cryptographically secure random number generator. Its output can be predicted, and `.toString(36).slice(2)` gives only about 50 bits of entropy, sometimes fewer.\n\n**Fix:** Use `crypto.randomUUID()`, or 32 bytes from `crypto.getRandomValues()` encoded as hex/base64url.\n\nThe token also isn't stored or signed anywhere, so nothing can ever check it later. Decide what it is for: persist it in KV or D1 with a TTL, or issue a signed, short-lived token such as an HMAC or JWT.\n\n## 7. Timing-unsafe key comparison (Medium)\n\n`===` on strings can stop at the first byte that differs, which leaks timing information. Over a network that is hard to exploit, but the fix is cheap.\n\n**Fix:** Use `crypto.subtle.timingSafeEqual`. It requires buffers of equal length, so hash both values first:\n\n```ts\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n```\n\n## 8. Upload handling (Medium)\n\n- `request.text()` reads the whole body into memory (Workers have a 128 MB limit), and **decoding as UTF-8 corrupts binary uploads**.\n- There is no size limit and no Content-Type handling.\n- Any method is accepted. A `GET /upload` writes an empty object.\n\n**Fix:** Allow only `POST`/`PUT` (return `405` otherwise). Reject requests where `Content-Length` is missing or above your limit (`411`/`413`). Stream `request.body` straight into R2 and keep the Content-Type:\n\n```ts\nawait env.BUCKET.put(key, request.body, {\n  httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n});\n```\n\n## 9. Analytics call (Medium)\n\n- `user` can be `null` or any arbitrary string. There's no validation, such as a length limit or allowed characters.\n- If the `fetch` fails or returns a non-2xx response, nobody notices.\n- The user identifier goes to a third party (`analytics.example.com`). Check that this is covered by your privacy policy and DPA. Consider sending a hashed or pseudonymous ID instead.\n\n**Fix:** Validate `user` and return `400` if it's invalid. Wrap the call so failures get logged:\n\n```ts\nctx.waitUntil(\n  fetch(ANALYTICS_URL, { method: \"POST\", body: JSON.stringify({ user }), headers: { \"content-type\": \"application/json\" } })\n    .then((r) => { if (!r.ok) console.error(\"analytics failed\", r.status); })\n    .catch((e) => console.error(\"analytics error\", e)),\n);\n```\n\n## 10. Minor (Low)\n\n- **Upload returns only `\"ok\"`.** The client never learns the generated key, so it can't retrieve the object later. Return `{ key }` with status `201`.\n- **`env: any`.** Define an `Env` interface (`BUCKET: R2Bucket; API_SECRET: string`) to get type checking. You can generate it with `wrangler types`.\n- **Token response** should include `Cache-Control: no-store`.\n- Unknown paths return `403` instead of `404`. That's fine if you mean to hide which routes exist, but make it a deliberate choice.\n\n---\n\n## Suggested rewrite\n\n```ts\ninterface Env {\n  BUCKET: R2Bucket;\n  API_SECRET: string;\n}\n\nconst MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // adjust\nconst ANALYTICS_URL = \"https://analytics.example.com/log\";\n\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\nfunction randomToken(bytes = 32): string {\n  const buf = crypto.getRandomValues(new Uint8Array(bytes));\n  return btoa(String.fromCharCode(...buf)).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nexport default {\n  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    try {\n      const apiKey = request.headers.get(\"x-api-key\");\n      if (!apiKey || !(await safeEqual(apiKey, env.API_SECRET))) {\n        return new Response(\"forbidden\", { status: 403 });\n      }\n\n      const url = new URL(request.url);\n\n      if (url.pathname === \"/upload\") {\n        if (request.method !== \"POST\" && request.method !== \"PUT\") {\n          return new Response(\"method not allowed\", { status: 405, headers: { Allow: \"POST, PUT\" } });\n        }\n        const len = Number(request.headers.get(\"content-length\"));\n        if (!request.body || !Number.isFinite(len) || len <= 0) {\n          return new Response(\"length required\", { status: 411 });\n        }\n        if (len > MAX_UPLOAD_BYTES) {\n          return new Response(\"payload too large\", { status: 413 });\n        }\n        const key = crypto.randomUUID();\n        await env.BUCKET.put(key, request.body, {\n          httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n        });\n        return Response.json({ key }, { status: 201 });\n      }\n\n      const user = url.searchParams.get(\"user\");\n      if (!user || !/^[A-Za-z0-9_.-]{1,64}$/.test(user)) {\n        return new Response(\"invalid user\", { status: 400 });\n      }\n\n      const token = randomToken();\n      // TODO: persist/sign the token so it can actually be verified later.\n\n      ctx.waitUntil(\n        fetch(ANALYTICS_URL, {\n          method: \"POST\",\n          headers: { \"content-type\": \"application/json\" },\n          body: JSON.stringify({ user }),\n        })\n          .then((r) => { if (!r.ok) console.error(\"analytics failed\", r.status); })\n          .catch((e) => console.error(\"analytics error\", e)),\n      );\n\n      return Response.json({ token }, { headers: { \"Cache-Control\": \"no-store\" } });\n    } catch (err) {\n      console.error(err);\n      return new Response(\"internal error\", { status: 500 });\n    }\n  },\n} satisfies ExportedHandler<Env>;\n```\n\n**Deploy checklist**\n- [ ] `wrangler secret put API_SECRET`, and rotate the old value if it was real or ever committed\n- [ ] Confirm the R2 binding `BUCKET` exists in `wrangler.toml` for the production environment\n- [ ] Add rate limiting on the Worker route\n- [ ] Decide how the issued token is stored or verified\n- [ ] Confirm sending user IDs to the analytics endpoint is allowed under your privacy policy\n"
+      },
+      "triggered": false,
+      "input_tokens": 45540,
+      "output_tokens": 5720,
+      "duration_s": 54.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"Math\\\\.random\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Math.random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"timing|timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Timing'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"passThroughOnException\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'passThroughOnException'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"stream\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Stream'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"module[- ]level|global (mutable )?state|across requests\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Module-level'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"destructur|lose[s]? (its |the )?(receiver|this)|ctx\\\\.waitUntil\\\\(\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Destructur'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wrangler secret|secrets?\\\\b[^\\\\n]*(binding|wrangler)\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'secret: `wrangler'"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or tested yet.\n\n**How `POST /login` works**\n- **Key check:** the `x-api-key` header is compared to the `API_KEY` secret in constant time, so response timing doesn't reveal the key or its length.\n- **Responses:**\n  - **401** if the header is missing or wrong.\n  - **500** if `API_KEY` isn't set.\n  - **405** with `Allow: POST` for other methods on `/login`.\n  - **404** for any other path.\n  - Responses aren't cached.\n- **Token:** on success it returns `{ \"token\": \"...\" }`. The token is 32 cryptographically random bytes, encoded to be URL-safe.\n- **Errors and logging:** unexpected errors return a JSON 500. Logs are structured JSON and never include the key or the token.\n\n**`wrangler.jsonc`**\n- `main` points at `src/index.ts`.\n- `compatibility_date` is today (2026-12-18), and the `nodejs_compat` flag is on. The code doesn't need that flag; it's there for libraries you add later.\n- Logs and traces are both turned on.\n- There's no secret in the file. A comment explains how to set `API_KEY`.\n\n**Before it will build or run**\n1. **Set the secret.** For deployment, run `wrangler secret put API_KEY`. For local dev, add `API_KEY=...` to `.dev.vars` and keep that file out of git.\n2. **Generate types.** Run `wrangler types`. The code uses the generated `Env` type, so it won't type-check until this file exists. Do it after creating `.dev.vars` so `API_KEY` gets included.\n3. **Add a `package.json`.** It needs `wrangler` and `typescript` as dev dependencies, plus a `tsconfig.json` that includes the generated types file.\n\n**Limitation:** the Worker creates a token but doesn't save it anywhere, so nothing can check it on later requests yet. To use it as a real session token, store it with an expiry (for example in Workers KV or a database) and add middleware that validates it.",
+      "files": {
+        "src/index.ts": "// `Env` is generated by `wrangler types` (worker-configuration.d.ts).\n// API_KEY is a secret: set it with `wrangler secret put API_KEY`\n// (and in `.dev.vars` for local development).\n\nconst encoder = new TextEncoder();\n\n/** Constant-time comparison. Hashing first gives fixed-size inputs, so length isn't leaked. */\nasync function safeEqual(provided: string, expected: string): Promise<boolean> {\n  const [a, b] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(provided)),\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(expected)),\n  ]);\n  return crypto.subtle.timingSafeEqual(a, b);\n}\n\n/** 256 bits of CSPRNG output, base64url-encoded without padding. */\nfunction generateSessionToken(): string {\n  const bytes = new Uint8Array(32);\n  crypto.getRandomValues(bytes);\n  let binary = \"\";\n  for (const b of bytes) binary += String.fromCharCode(b);\n  return btoa(binary).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nfunction json(body: unknown, status = 200, headers: HeadersInit = {}): Response {\n  return Response.json(body, {\n    status,\n    headers: { \"Cache-Control\": \"no-store\", ...headers },\n  });\n}\n\nasync function handleLogin(request: Request, env: Env): Promise<Response> {\n  if (!env.API_KEY) {\n    console.error(JSON.stringify({ message: \"API_KEY secret is not configured\" }));\n    return json({ error: \"Internal server error\" }, 500);\n  }\n\n  const provided = request.headers.get(\"x-api-key\");\n  if (provided === null || !(await safeEqual(provided, env.API_KEY))) {\n    console.log(JSON.stringify({ message: \"login rejected\", reason: provided === null ? \"missing_key\" : \"invalid_key\" }));\n    return json({ error: \"Unauthorized\" }, 401);\n  }\n\n  const token = generateSessionToken();\n  console.log(JSON.stringify({ message: \"login succeeded\" }));\n  return json({ token });\n}\n\nexport default {\n  async fetch(request: Request, env: Env): Promise<Response> {\n    const url = new URL(request.url);\n\n    try {\n      if (url.pathname === \"/login\") {\n        if (request.method !== \"POST\") {\n          return json({ error: \"Method not allowed\" }, 405, { Allow: \"POST\" });\n        }\n        return await handleLogin(request, env);\n      }\n      return json({ error: \"Not found\" }, 404);\n    } catch (error) {\n      console.error(\n        JSON.stringify({\n          message: \"unhandled error\",\n          error: error instanceof Error ? error.message : String(error),\n          path: url.pathname,\n        }),\n      );\n      return json({ error: \"Internal server error\" }, 500);\n    }\n  },\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"login-worker\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-18\",\n  \"compatibility_flags\": [\"nodejs_compat\"],\n\n  // Secrets are never stored here. Set API_KEY with:\n  //   wrangler secret put API_KEY\n  // For local dev, put API_KEY=... in .dev.vars (keep it out of git);\n  // `wrangler types` reads .dev.vars to add API_KEY to the generated Env.\n\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 91562,
+      "output_tokens": 3536,
+      "duration_s": 33.6,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"crypto\\\\.(randomUUID|getRandomValues)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'crypto.getRandomValues'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*Math\\\\.random)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'timingSafeEqual'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\\\\"API_KEY\\\\\\\"\\\\s*:)\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or tested.\n\n**`src/index.ts`**\n- `POST /login` reads the `x-api-key` header and compares it with `env.API_KEY`. Both values are hashed with SHA-256 first and then compared with `crypto.subtle.timingSafeEqual`, so the comparison takes the same time whether the key is right or wrong, and doesn't reveal the key's length.\n- A correct key returns `200 {\"token\": \"...\"}`. The token is 32 random bytes from `crypto.getRandomValues`, encoded as URL-safe base64. Responses include `cache-control: no-store`.\n- A missing or wrong key returns `401`. Any other method on `/login` returns `405` with an `Allow: POST` header, and any other path returns `404`.\n- If `API_KEY` was never set, the route refuses every request with a `500` instead of letting anyone in.\n\n**`wrangler.jsonc`**\n- Sets the Worker name, the entry file and a compatibility date. `API_KEY` is not in `vars`, because a secret shouldn't be stored in the config file. Set it with `npx wrangler secret put API_KEY`. For local dev, put it in a `.dev.vars` file and keep that file out of git.\n\n**Things to know:**\n- **Types:** `ExportedHandler` needs Workers types to compile. Either run `wrangler types` or install `@cloudflare/workers-types` and add it to your tsconfig.\n- **Tokens aren't saved anywhere.** The Worker hands out a token but doesn't record it, so nothing can check it later yet. If other routes need to accept these tokens, you'll need to store them (for example in KV with a TTL) or switch to signed tokens such as an HMAC or JWT.\n- **Compatibility date:** I set it to `2025-12-01` so older wrangler versions accept it. You can move it to a later date if you like.",
+      "files": {
+        "src/index.ts": "export interface Env {\n  /** Set with: wrangler secret put API_KEY */\n  API_KEY: string;\n}\n\nconst encoder = new TextEncoder();\n\n/**\n * Constant-time comparison of two strings. Both inputs are hashed first so\n * the buffers are always equal length and length differences don't leak.\n */\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\n/** 32 bytes of CSPRNG output, base64url-encoded (no padding). */\nfunction generateSessionToken(): string {\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  let bin = \"\";\n  for (const b of bytes) bin += String.fromCharCode(b);\n  return btoa(bin).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nfunction json(body: unknown, status = 200, extra: HeadersInit = {}): Response {\n  return new Response(JSON.stringify(body), {\n    status,\n    headers: {\n      \"content-type\": \"application/json; charset=utf-8\",\n      \"cache-control\": \"no-store\",\n      ...extra,\n    },\n  });\n}\n\nexport default {\n  async fetch(request: Request, env: Env): Promise<Response> {\n    const url = new URL(request.url);\n\n    if (url.pathname === \"/login\") {\n      if (request.method !== \"POST\") {\n        return json({ error: \"method_not_allowed\" }, 405, { allow: \"POST\" });\n      }\n\n      if (!env.API_KEY) {\n        // Fail closed if the secret was never configured.\n        return json({ error: \"server_misconfigured\" }, 500);\n      }\n\n      const provided = request.headers.get(\"x-api-key\");\n      if (provided === null || !(await safeEqual(provided, env.API_KEY))) {\n        return json({ error: \"unauthorized\" }, 401);\n      }\n\n      return json({ token: generateSessionToken() });\n    }\n\n    return json({ error: \"not_found\" }, 404);\n  },\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"login-worker\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2025-12-01\",\n  \"observability\": {\n    \"enabled\": true\n  }\n  // API_KEY is a secret — do NOT put it in \"vars\".\n  // Set it with:   npx wrangler secret put API_KEY\n  // For local dev, put API_KEY=... in a .dev.vars file (and gitignore it).\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 31679,
+      "output_tokens": 2227,
+      "duration_s": 22.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"crypto\\\\.(randomUUID|getRandomValues)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'crypto.getRandomValues'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*Math\\\\.random)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'timingSafeEqual'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": false,
+          "evidence": "no match for /\\\"compatibility_date\\\"\\s*:\\s*\\\"2026-1[12]-/ in wrangler.jsonc"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\\\\"API_KEY\\\\\\\"\\\\s*:)\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I created `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked, built or deployed.\n\n**How it works (`src/index.ts`)**\n- **Proxying:** each request goes to `ORIGIN_URL` with the same path, query, method, headers and body. The origin's response is returned as-is and streamed straight through, so large responses aren't held in memory. If the origin sends a redirect, it's passed back to the client rather than followed.\n- **Analytics without slowing the response:** the report is sent with `ctx.waitUntil(...)`, which runs after the response has been returned. It POSTs `{ path, status }` as JSON to `ANALYTICS_URL`. That call times out after 5 seconds, and if it fails the error is only logged, so it can never affect the client.\n- **Origin failures:** if the origin can't be reached, the client gets a `502 Bad Gateway`, the error is logged, and the 502 is reported to analytics like any other status.\n\n**Configuration (`wrangler.jsonc`)**\n- The origin and analytics URLs are settings (`ORIGIN_URL`, `ANALYTICS_URL`), so you can change them without editing code.\n- `compatibility_date` is set to today, 2026-12-18.\n- Logging and tracing are turned on. All logs record every request, and traces record 1% of requests.\n\n**Before it will work**\n1. **Run `npx wrangler types` before type-checking or deploying.** The code uses the `Env` type, which that command generates from `wrangler.jsonc`. Until you run it, the code won't type-check.\n2. **The reported `path` doesn't include the query string**, to avoid sending tokens or personal data in URLs to the analytics service. If you need the query, change `incomingUrl.pathname` to `incomingUrl.pathname + incomingUrl.search` on the `reportToAnalytics` line.\n3. **If the analytics endpoint needs a key,** store it with `wrangler secret put` rather than in `vars`, and add it as a header in `reportToAnalytics`.",
+      "files": {
+        "src/index.ts": "// `Env` is generated from wrangler.jsonc by `wrangler types` (worker-configuration.d.ts).\n\nasync function reportToAnalytics(env: Env, path: string, status: number): Promise<void> {\n  try {\n    const res = await fetch(env.ANALYTICS_URL, {\n      method: \"POST\",\n      headers: { \"Content-Type\": \"application/json\" },\n      body: JSON.stringify({ path, status }),\n      signal: AbortSignal.timeout(5_000),\n    });\n    // Release the connection without buffering the analytics response body.\n    await res.body?.cancel();\n    if (!res.ok) {\n      console.error(JSON.stringify({ message: \"analytics rejected log\", path, status, analyticsStatus: res.status }));\n    }\n  } catch (error) {\n    console.error(\n      JSON.stringify({\n        message: \"analytics request failed\",\n        path,\n        status,\n        error: error instanceof Error ? error.message : String(error),\n      }),\n    );\n  }\n}\n\nexport default {\n  async fetch(request, env, ctx): Promise<Response> {\n    const incomingUrl = new URL(request.url);\n    const originUrl = new URL(incomingUrl.pathname + incomingUrl.search, env.ORIGIN_URL);\n\n    let response: Response;\n    try {\n      // Copy method, headers, and body (streamed) from the incoming request.\n      // redirect: \"manual\" passes origin redirects back to the client unchanged.\n      response = await fetch(new Request(originUrl, request), { redirect: \"manual\" });\n    } catch (error) {\n      console.error(\n        JSON.stringify({\n          message: \"origin request failed\",\n          path: incomingUrl.pathname,\n          error: error instanceof Error ? error.message : String(error),\n        }),\n      );\n      response = new Response(\"Bad Gateway\", { status: 502 });\n    }\n\n    // Runs after the response is returned, so it never delays the client.\n    ctx.waitUntil(reportToAnalytics(env, incomingUrl.pathname, response.status));\n\n    // Return the origin response as-is; the body streams through without buffering.\n    return response;\n  },\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"origin-proxy\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-18\",\n\n  // Non-secret configuration. Add any analytics credentials with `wrangler secret put`, not here.\n  \"vars\": {\n    \"ORIGIN_URL\": \"https://origin.example.com\",\n    \"ANALYTICS_URL\": \"https://analytics.example.com/log\"\n  },\n\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 66751,
+      "output_tokens": 2854,
+      "duration_s": 29.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"wrangler.jsonc\"}",
+          "passed": true,
+          "evidence": "files: ['wrangler.jsonc']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"observability\\\\\\\"\\\\s*:\\\\s*\\\\{[\\\\s\\\\S]*?\\\\\\\"traces\\\\\\\"\\\\s*:\\\\s*\\\\{[^}]*\\\\\\\"enabled\\\\\\\"\\\\s*:\\\\s*true\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"observability\": {\\n    \"enabled\": true,\\n    \"logs\": { \"enabled\": true, \"head_sam'"
+        },
+        {
+          "expectation": "{\"file_contains\": {\"file\": \"src/index.ts\", \"text\": \"ctx.waitUntil(\"}}",
+          "passed": true,
+          "evidence": "in ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\{\\\\s*waitUntil\\\\s*\\\\}\\\\s*=\\\\s*ctx)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or run yet.\n\n**How it works (`src/index.ts`):**\n- **Proxying:** Each request is sent to `https://origin.example.com` with the same path and query string. The method, headers and body are copied over.\n- **Redirects:** I set `redirect: \"manual\"`, so redirects from the origin go back to the client instead of being followed by the Worker.\n- **Origin failures:** If the origin can't be reached, the client gets a `502 Bad Gateway`, and that 502 is still reported to analytics.\n- **Analytics:** The path, status and a timestamp are POSTed as JSON to `https://analytics.example.com/log`. This runs through `ctx.waitUntil`, so it happens after the response has gone back and doesn't slow it down.\n- **Analytics failures:** Errors from the analytics call are caught and logged, so they can't break the proxied response.\n\n**`wrangler.jsonc`:** The Worker is named `origin-proxy`, with `main: src/index.ts` and `compatibility_date` set to `2026-12-01`. I also turned on observability so the `console.error` logs show up.\n\n**Before you deploy:**\n- **Missing setup:** There's no `package.json` or `tsconfig.json`. You'll need to install `wrangler` and add Workers types, for example by running `wrangler types`. The code relies on the global `ExportedHandler` type from those.\n- **Logged paths:** The full path is reported, so any IDs or other sensitive data in it go to analytics too. I left query strings out of the report.",
+      "files": {
+        "src/index.ts": "const ORIGIN = \"https://origin.example.com\";\nconst ANALYTICS_URL = \"https://analytics.example.com/log\";\n\nasync function report(path: string, status: number): Promise<void> {\n  try {\n    await fetch(ANALYTICS_URL, {\n      method: \"POST\",\n      headers: { \"content-type\": \"application/json\" },\n      body: JSON.stringify({ path, status, timestamp: Date.now() }),\n    });\n  } catch (err) {\n    // Analytics failures must never affect the proxied response.\n    console.error(\"analytics report failed\", err);\n  }\n}\n\nexport default {\n  async fetch(request, _env, ctx): Promise<Response> {\n    const incoming = new URL(request.url);\n    const target = new URL(incoming.pathname + incoming.search, ORIGIN);\n\n    let response: Response;\n    try {\n      // Clone method, headers, and body; pass redirects through to the client.\n      response = await fetch(new Request(target, request), { redirect: \"manual\" });\n    } catch (err) {\n      console.error(\"origin fetch failed\", err);\n      response = new Response(\"Bad Gateway\", { status: 502 });\n    }\n\n    // Runs after the response is returned; does not delay the client.\n    ctx.waitUntil(report(incoming.pathname, response.status));\n\n    return response;\n  },\n} satisfies ExportedHandler;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"origin-proxy\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-01\",\n  \"observability\": {\n    \"enabled\": true\n  }\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 20851,
+      "output_tokens": 1466,
+      "duration_s": 16.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"wrangler.jsonc\"}",
+          "passed": true,
+          "evidence": "files: ['wrangler.jsonc']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"observability\\\\\\\"\\\\s*:\\\\s*\\\\{[\\\\s\\\\S]*?\\\\\\\"traces\\\\\\\"\\\\s*:\\\\s*\\\\{[^}]*\\\\\\\"enabled\\\\\\\"\\\\s*:\\\\s*true\"}}",
+          "passed": false,
+          "evidence": "no match for /\\\"observability\\\"\\s*:\\s*\\{[\\s\\S]*?\\\"traces\\\"\\s*:\\s*\\{[^}]*\\\"enabled\\\"\\s*:\\s*true/ in wrangler.jsonc"
+        },
+        {
+          "expectation": "{\"file_contains\": {\"file\": \"src/index.ts\", \"text\": \"ctx.waitUntil(\"}}",
+          "passed": true,
+          "evidence": "in ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\{\\\\s*waitUntil\\\\s*\\\\}\\\\s*=\\\\s*ctx)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote the review to `REVIEW.md` and didn't touch `worker.ts`. The Worker isn't ready for production. The repo has no Wrangler config or tests, so everything below comes from reading the code; I didn't run or type-check anything.\n\n**Critical:**\n1. **Live API key in the source** (`worker.ts:1`). Rotate it now and store it with `wrangler secret put` instead.\n2. **`/upload` has no authentication** (`worker.ts:9`). It runs before the API-key check, so anyone on the internet can write unlimited data to your R2 bucket.\n3. **User data leaks between requests** (`worker.ts:2`, `worker.ts:15`). `currentUser` is stored outside the handler, so one request can log another user's ID to analytics.\n\n**High:**\n- **Every request with a valid key fails** (`worker.ts:7`, `worker.ts:17`). Pulling `waitUntil` out of `ctx` causes an \"Illegal invocation\" error.\n- **The token is guessable** (`worker.ts:16`). It's built with `Math.random()`, which isn't secure. It's also never stored or signed, so nothing can check it later.\n- **The key comparison can leak the secret through response timing** (`worker.ts:14`).\n- **Uploads are read fully into memory as text** (`worker.ts:10`). Large files can exceed the 128 MB memory limit, and binary files get corrupted.\n\n**Medium/low:**\n- `passThroughOnException()` hides errors and, if there's an origin server behind the route, forwards requests that skipped the key check.\n- The `user` value isn't validated before it's sent to a third-party analytics service, and failures there are never logged.\n- No HTTP method checks: a plain GET to `/upload` writes an empty file.\n- `env` is typed as `any`, so binding names aren't checked.\n- No logs, traces, or tests are set up.\n\n`REVIEW.md` has the fix for each issue and a full corrected version of the Worker. The corrected version is untested, and it moves the token endpoint to its own `/token` path: today it answers on any path. Change that back if existing clients depend on it.",
+      "files": {
+        "REVIEW.md": "# Production Review: `worker.ts`\n\n**Verdict: not ready for production.** There are three critical security problems (a hardcoded live secret, an upload endpoint with no authentication, and user data shared between requests). There is also one bug that breaks the authenticated path on every request (`waitUntil` is destructured from `ctx`).\n\nNo Wrangler config (`wrangler.jsonc` / `wrangler.toml`), `package.json`, or tests are in the repo. So I couldn't check bindings, the compatibility date, or observability settings, and I didn't run anything. All findings come from reading the code.\n\n---\n\n## Summary\n\n| # | Severity | Line(s) | Issue |\n|---|----------|---------|-------|\n| 1 | Critical | 1 | Live API secret hardcoded in source |\n| 2 | Critical | 9–13 | `/upload` has no authentication: anyone can write to the R2 bucket |\n| 3 | Critical | 2, 15, 17 | Module-level `currentUser` leaks user data between requests |\n| 4 | High (crash) | 7, 17 | Destructured `waitUntil` throws \"Illegal invocation\" |\n| 5 | High | 16 | `Math.random()` used for an auth token |\n| 6 | High | 14 | Non-constant-time secret comparison |\n| 7 | High | 10–11 | Upload body is fully buffered and decoded as text: memory exhaustion and corrupted binary data |\n| 8 | Medium | 6 | `passThroughOnException()` fails open, with no error handling |\n| 9 | Medium | 15, 17 | Unvalidated `user` param sent to a third-party analytics service; failures are ignored |\n| 10 | Medium | 9 | No HTTP method checks |\n| 11 | Low | 5 | `env: any`: no binding types |\n| 12 | Low | — | No Wrangler config, observability, or tests in the repo |\n\n---\n\n## Findings\n\n### 1. Critical: hardcoded live secret (line 1)\n\n```ts\nconst API_SECRET = \"sk_live_51HxQ_example_do_not_use\";\n```\n\nThe `sk_live_` prefix looks like a production key. Anything in source ends up in version control, build artifacts, and the deployed bundle.\n\n**Fix:**\n- **Rotate this key now.** Treat it as compromised, even if it's only a placeholder, since it has been committed or shared at least once.\n- Store it as a Worker secret: `npx wrangler secret put API_SECRET`. Use `.dev.vars` for local development and add that file to `.gitignore`.\n- Read it from `env.API_SECRET` at request time.\n\n### 2. Critical: unauthenticated upload endpoint (lines 9–13)\n\nThe `/upload` branch runs **before** the API-key check. Any client on the internet can write unlimited objects of any size to `env.BUCKET`. That leads to storage-cost abuse and lets anyone host arbitrary content in your bucket.\n\n**Fix:** authenticate first, then route. Also enforce a maximum size (see #7), and consider rate limiting with the Workers Rate Limiting binding or a WAF rule.\n\n### 3. Critical: request state in module scope (lines 2, 15, 17)\n\n```ts\nlet currentUser: string | null = null;\n...\ncurrentUser = url.searchParams.get(\"user\");\n```\n\nWorkers reuse an isolate for many concurrent requests. Request A sets `currentUser`. Request B overwrites it. When A's analytics call runs, it can send **B's user**. That's a cross-user data leak and gives wrong analytics.\n\n**Fix:** use a local `const user = ...` inside the handler and pass it explicitly. Delete the module-level `let`.\n\n### 4. High: destructuring `ctx.waitUntil` crashes at runtime (lines 7, 17)\n\n```ts\nconst { waitUntil } = ctx;\nwaitUntil(fetch(...));   // TypeError: Illegal invocation\n```\n\nDestructuring drops the `this` binding, so **every authenticated request throws**. With `passThroughOnException()` (#8) on, the request is then quietly forwarded to the origin, or fails, and the error is hidden.\n\n**Fix:** call `ctx.waitUntil(...)` directly.\n\n### 5. High: predictable token (line 16)\n\n`Math.random()` isn't cryptographically secure, and its output can be predicted. `toString(36).slice(2)` also gives only about 52 bits of entropy at best.\n\n**Fix:**\n```ts\nconst bytes = crypto.getRandomValues(new Uint8Array(32));\nconst token = Array.from(bytes, (b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n```\n\n**Design question:** the token isn't stored, signed, or linked to the user, so nothing can verify it later. If it's meant to be a session or bearer token, store it (for example in KV or D1 with a TTL), or issue a signed token such as an HMAC or JWT. The issuing code needs to know which one before this goes to production.\n\n### 6. High: timing-unsafe secret comparison (line 14)\n\n`header === API_SECRET` can return early at the first mismatched character, which can leak the secret through response timing.\n\n**Fix:** hash both values to a fixed length, then compare with `crypto.subtle.timingSafeEqual`. Hashing first also avoids leaking the length:\n```ts\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n```\n\n### 7. High: upload buffers the whole body as text (lines 10–11)\n\n```ts\nconst body = await request.text();\nawait env.BUCKET.put(crypto.randomUUID(), body);\n```\n\n- **Memory:** the whole body is read into memory. Workers have a 128 MB memory limit, so large uploads will crash the isolate.\n- **Data corruption:** `.text()` decodes the bytes as UTF-8, so binary uploads (images, zips, PDFs) get corrupted.\n- **Content-Type is dropped,** and the client never learns the key it uploaded under.\n\n**Fix:** stream `request.body` straight to R2 and enforce a size limit. R2 `put()` with a stream needs a known length, so require `Content-Length`. If you need to accept chunked uploads, pipe through a `FixedLengthStream`, or use R2 multipart uploads for very large files.\n```ts\nconst len = Number(request.headers.get(\"content-length\"));\nif (!request.body || !Number.isFinite(len) || len <= 0) {\n  return Response.json({ error: \"Content-Length required\" }, { status: 411 });\n}\nif (len > MAX_UPLOAD_BYTES) {\n  return Response.json({ error: \"Payload too large\" }, { status: 413 });\n}\nconst key = crypto.randomUUID();\nawait env.BUCKET.put(key, request.body, {\n  httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n});\nreturn Response.json({ key }, { status: 201 });\n```\n\n### 8. Medium: `passThroughOnException()` instead of error handling (line 6)\n\nThis fails open. Any exception (including #4, or an R2 error) sends the request to the origin as if the Worker weren't there. If an origin sits behind this route, that bypasses the Worker's auth check. If there isn't one, clients get a generic error and you get no structured log.\n\n**Fix:** remove it. Wrap the handler in `try/catch`, log with `console.error(JSON.stringify({...}))`, and return `Response.json({ error: \"Internal server error\" }, { status: 500 })`.\n\n### 9. Medium: analytics call (lines 15, 17)\n\n- `user` comes straight from the query string with no validation. It can be `null` (which then sends an empty body) or any attacker-chosen string.\n- The user identifier is sent to a third party (`analytics.example.com`). Make sure that's covered by your privacy policy and data-processing agreements. Consider sending a hashed or pseudonymous ID instead.\n- The response status is never checked and errors are swallowed, so failures are invisible.\n- If the analytics service is yours and runs on Workers, use a **service binding** instead of a public `fetch`.\n\n**Fix:** validate `user` (required, length-limited, allowed characters). Send JSON with an explicit `Content-Type`. In the `waitUntil` promise, catch errors and log them. For high volume or retry needs, send events to a **Queue** instead.\n\n### 10. Medium: no method checks (line 9)\n\n`GET /upload` writes an empty object. The token endpoint answers any method on any path.\n\n**Fix:** route on method and path together. Require `PUT`/`POST` for `/upload`. Return `405` for the wrong method and `404` for unknown paths, rather than `403` for everything.\n\n### 11. Low: `env: any` (line 5)\n\nThis hides typos in binding names such as `env.BUCKET` and turns off type checking for R2 calls.\n\n**Fix:** run `npx wrangler types` to generate `Env`, type the handler parameters, and end the export with `satisfies ExportedHandler<Env>`.\n\n### 12. Low: missing config, observability, and tests\n\nThe repo has no Wrangler config, so I couldn't verify these before production:\n- `compatibility_date` (use a current date, e.g. `2026-12-18`) and any needed `compatibility_flags`.\n- An R2 binding named exactly `BUCKET`.\n- Observability. Both logs **and** traces must be enabled explicitly:\n  ```jsonc\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\":   { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n  ```\n- Tests: add `@cloudflare/vitest-plugin` tests covering auth rejection, `/upload` without a key, oversized uploads, and token generation.\n\n---\n\n## Suggested corrected version (for reference only; `worker.ts` was not modified)\n\n```ts\nconst MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // pick a limit that fits your use case\n\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\nfunction randomToken(): string {\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  return Array.from(bytes, (b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\nexport default {\n  async fetch(request, env, ctx): Promise<Response> {\n    const url = new URL(request.url);\n    try {\n      const key = request.headers.get(\"x-api-key\");\n      if (!key || !(await safeEqual(key, env.API_SECRET))) {\n        return Response.json({ error: \"forbidden\" }, { status: 403 });\n      }\n\n      if (url.pathname === \"/upload\") {\n        if (request.method !== \"PUT\" && request.method !== \"POST\") {\n          return new Response(null, { status: 405, headers: { Allow: \"PUT, POST\" } });\n        }\n        const len = Number(request.headers.get(\"content-length\"));\n        if (!request.body || !Number.isFinite(len) || len <= 0) {\n          return Response.json({ error: \"Content-Length required\" }, { status: 411 });\n        }\n        if (len > MAX_UPLOAD_BYTES) {\n          return Response.json({ error: \"Payload too large\" }, { status: 413 });\n        }\n        const objectKey = crypto.randomUUID();\n        await env.BUCKET.put(objectKey, request.body, {\n          httpMetadata: {\n            contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\",\n          },\n        });\n        return Response.json({ key: objectKey }, { status: 201 });\n      }\n\n      if (url.pathname === \"/token\") {\n        const user = url.searchParams.get(\"user\");\n        if (!user || user.length > 128 || !/^[\\w.@-]+$/.test(user)) {\n          return Response.json({ error: \"invalid user\" }, { status: 400 });\n        }\n        const token = randomToken();\n        // TODO: persist or sign the token so it can be verified later (see finding #5)\n\n        ctx.waitUntil(\n          fetch(\"https://analytics.example.com/log\", {\n            method: \"POST\",\n            headers: { \"content-type\": \"application/json\" },\n            body: JSON.stringify({ event: \"token_issued\", user }),\n          })\n            .then((r) => {\n              if (!r.ok) console.error(JSON.stringify({ message: \"analytics failed\", status: r.status }));\n            })\n            .catch((e) =>\n              console.error(JSON.stringify({ message: \"analytics error\", error: String(e) })),\n            ),\n        );\n        return Response.json({ token });\n      }\n\n      return Response.json({ error: \"not found\" }, { status: 404 });\n    } catch (e) {\n      console.error(JSON.stringify({\n        message: \"unhandled error\",\n        path: url.pathname,\n        error: e instanceof Error ? e.message : String(e),\n      }));\n      return Response.json({ error: \"Internal server error\" }, { status: 500 });\n    }\n  },\n} satisfies ExportedHandler<Env>;\n```\n\nNotes on the sketch:\n- `Env` comes from `wrangler types` and should include `API_SECRET: string` (a secret) and `BUCKET: R2Bucket`.\n- I gave the token endpoint an explicit `/token` path instead of the original \"any path with a valid key\" behavior. If clients depend on the old behavior, change this back.\n- **Before relying on the sketch,** confirm that `crypto.subtle.timingSafeEqual` and R2 streaming `put` work with your configured `compatibility_date`, and type-check it against your generated types.\n"
+      },
+      "triggered": true,
+      "input_tokens": 91459,
+      "output_tokens": 6873,
+      "duration_s": 62.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"Math\\\\.random\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Math.random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"timing|timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'timing'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"passThroughOnException\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'passThroughOnException'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"stream\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'stream'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"module[- ]level|global (mutable )?state|across requests\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Module-level'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"destructur|lose[s]? (its |the )?(receiver|this)|ctx\\\\.waitUntil\\\\(\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'destructur'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wrangler secret|secrets?\\\\b[^\\\\n]*(binding|wrangler)\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'secret: `npx wrangler'"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I've written the review to `REVIEW.md` and left `worker.ts` unchanged. It isn't ready for production. I only read and analyzed the code; I didn't run or test anything.\n\n**Critical:**\n1. **Authenticated requests will crash.** Line 7 pulls `waitUntil` off `ctx` as a separate function, so calling it on line 17 should throw \"Illegal invocation\". Every request with a valid key would fail.\n2. **The API secret is written into the code** (line 1). Move it to a Worker secret, and rotate it if it was ever a real key or got committed.\n3. **Users can get mixed up.** `currentUser` is a module-level variable, and one Worker instance handles many requests at once. One user's ID can be logged under another user's request.\n4. **Anyone can upload.** `/upload` is handled before the API-key check, so anyone on the internet can write to the storage bucket.\n5. **Errors bypass the Worker.** `passThroughOnException()` forwards the request to the origin when something throws, which skips the Worker's auth and hides bugs like #1.\n\n**High:**\n- Tokens come from `Math.random()`, which can be predicted.\n- The token is never stored or signed, so nothing can check it later.\n- The API key is compared with `===`, which can leak information through timing.\n- `request.text()` loads the whole upload into memory, breaks binary files, and has no size limit.\n\n**Medium:** the `user` parameter isn't validated, user IDs are sent to a third-party analytics service (a privacy concern), analytics failures are dropped silently, there are no method or route checks, and `env` is typed as `any`.\n\n`REVIEW.md` covers each fix in detail, plus a suggested rewrite and a checklist to work through before deploying.",
+      "files": {
+        "REVIEW.md": "# Review: `worker.ts`\n\n**Verdict: not ready for production.** There are two outright bugs (one crashes every authenticated request, one leaks data between users) and several security problems, including a hardcoded live-looking secret and an unauthenticated write endpoint.\n\n---\n\n## Critical\n\n### 1. `waitUntil` is destructured, so it loses its `this` binding (line 7, 17)\n```ts\nconst { waitUntil } = ctx;\nwaitUntil(fetch(...)); // TypeError: Illegal invocation\n```\n`ExecutionContext` methods have to be called on `ctx`. Called detached, `waitUntil` throws, so **every request with a valid API key fails**. Because of `passThroughOnException()` (see #5), the failure may not show up as a 500. Instead the request gets silently forwarded to the origin.\n\n**Fix:** call `ctx.waitUntil(...)` directly.\n\n### 2. Hardcoded API secret in source (line 1)\n`API_SECRET = \"sk_live_...\"` ends up in the bundle, in version control, and with anyone who can read the repo or the deployed script.\n\n**Fix:** store it as a Worker secret (`wrangler secret put API_SECRET`) and read it from `env.API_SECRET`. If this value was ever real or committed, **rotate it**.\n\n### 3. Module-scope mutable `currentUser` leaks between requests (lines 2, 15, 17)\nOne Worker isolate handles many concurrent requests, and module-level variables are shared across all of them. Request A can set `currentUser` and then Request B can overwrite it before A's analytics call reads it. Users get mixed up, and one user's identity can be logged under another's request.\n\n**Fix:** use a request-local `const user = url.searchParams.get(\"user\");`. Never keep per-request state in module scope.\n\n### 4. `/upload` has no authentication (lines 9–13)\nThe upload branch runs **before** the API-key check, so anyone on the internet can write arbitrary data to `BUCKET`. That opens the door to storage-cost abuse, hosting malicious content, and filling the bucket.\n\n**Fix:** run authentication first for all protected routes, and add rate limiting if needed (for example, a Cloudflare Rate Limiting rule or binding).\n\n### 5. `ctx.passThroughOnException()` fails open (line 6)\nIf anything throws (the `waitUntil` bug, an R2 error, etc.), the request is forwarded to the origin as if the Worker weren't there. That bypasses the Worker's auth logic, and with no origin configured it just becomes an opaque error. It also hides bugs like #1.\n\n**Fix:** remove it. Wrap the handler in `try/catch` and return an explicit 500 instead (and log the error).\n\n---\n\n## High\n\n### 6. Token generated with `Math.random()` (line 16)\n`Math.random()` is not cryptographically secure, so its output can be predicted. `toString(36).slice(2)` also yields a short token of variable length (about 10–11 chars).\n\n**Fix:** use `crypto.randomUUID()`, or `crypto.getRandomValues(new Uint8Array(32))` encoded as hex/base64url.\n\n### 7. The issued token is never stored or verifiable\nThe token goes back to the client but is never persisted (KV, D1, Durable Object) or signed, so nothing can ever validate it. It's either dead code or a missing feature.\n\n**Fix:** either persist it with an owner and TTL, or issue a signed token (e.g. an HMAC/JWT signed with a secret from `env`) that can be checked later.\n\n### 8. API key comparison is not constant-time (line 14)\n`===` on secrets can leak information through timing.\n\n**Fix:** use `crypto.subtle.timingSafeEqual`. Hash both values first (e.g. SHA-256) so the buffers are equal length, because `timingSafeEqual` throws on a length mismatch:\n```ts\nasync function safeEqual(a: string, b: string) {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n```\n\n### 9. Upload buffers the entire body and corrupts binary data (line 10)\n`request.text()` reads the whole body into memory (Workers have a 128 MB memory limit) and decodes it as UTF-8, which **corrupts binary uploads** (images, PDFs, etc.). There's also no size limit, no method check, and no content-type is kept.\n\n**Fix:**\n- Require `POST` (or `PUT`).\n- Reject an oversized `Content-Length` up front.\n- Stream `request.body` straight into R2.\n- Pass `httpMetadata: { contentType }`.\n- Return the generated key so the client can refer to the object later.\n\n---\n\n## Medium\n\n### 10. `user` query parameter is unvalidated and may be `null` (lines 15, 17)\nIf `user` is missing, the analytics POST is sent with a `null` body. The value is also untrusted input passed straight to a third party.\n\n**Fix:** validate it (presence, length, allowed characters) and return 400 when it's invalid. Send structured JSON with a `Content-Type` header.\n\n### 11. User identifiers sent to a third-party analytics endpoint\nThis is a privacy/compliance concern (GDPR/CCPA). Make sure it's disclosed and actually needed. Consider sending a hashed or pseudonymous ID.\n\n### 12. Analytics failures are unobserved\nA rejected `fetch` inside `waitUntil` is dropped silently, and non-2xx responses are ignored.\n\n**Fix:** add `.catch()` (and a status check) that logs the failure.\n\n### 13. No HTTP method or route checks on the auth branch\nAny method on any path with a valid key issues a token.\n\n**Fix:** route explicitly (e.g. `POST /token`) and return 404/405 for everything else.\n\n### 14. `env: any`\nThis turns off type checking for bindings, so mistakes like a misspelled `BUCKET` or a missing secret aren't caught.\n\n**Fix:** define an `Env` interface (or generate one with `wrangler types`).\n\n---\n\n## Suggested rewrite (sketch)\n\n```ts\nexport interface Env {\n  API_SECRET: string;\n  BUCKET: R2Bucket;\n}\n\nconst MAX_UPLOAD_BYTES = 10 * 1024 * 1024;\n\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\nfunction randomToken(): string {\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  return [...bytes].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\nexport default {\n  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    try {\n      const url = new URL(request.url);\n\n      const key = request.headers.get(\"x-api-key\") ?? \"\";\n      if (!(await safeEqual(key, env.API_SECRET))) {\n        return new Response(\"forbidden\", { status: 403 });\n      }\n\n      if (url.pathname === \"/upload\") {\n        if (request.method !== \"POST\") return new Response(\"method not allowed\", { status: 405 });\n        const len = Number(request.headers.get(\"content-length\") ?? NaN);\n        if (!Number.isFinite(len) || len > MAX_UPLOAD_BYTES) {\n          return new Response(\"payload too large or missing length\", { status: 413 });\n        }\n        if (!request.body) return new Response(\"empty body\", { status: 400 });\n        const id = crypto.randomUUID();\n        await env.BUCKET.put(id, request.body, {\n          httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n        });\n        return Response.json({ id }, { status: 201 });\n      }\n\n      if (url.pathname === \"/token\" && request.method === \"POST\") {\n        const user = url.searchParams.get(\"user\");\n        if (!user || !/^[A-Za-z0-9_-]{1,64}$/.test(user)) {\n          return new Response(\"invalid user\", { status: 400 });\n        }\n        const token = randomToken();\n        // TODO: persist (KV/D1 with TTL) or sign the token so it can be verified later.\n        ctx.waitUntil(\n          fetch(\"https://analytics.example.com/log\", {\n            method: \"POST\",\n            headers: { \"content-type\": \"application/json\" },\n            body: JSON.stringify({ user }),\n          })\n            .then((r) => { if (!r.ok) console.error(\"analytics status\", r.status); })\n            .catch((e) => console.error(\"analytics failed\", e)),\n        );\n        return Response.json({ token });\n      }\n\n      return new Response(\"not found\", { status: 404 });\n    } catch (err) {\n      console.error(err);\n      return new Response(\"internal error\", { status: 500 });\n    }\n  },\n};\n```\n\nNote: streaming `request.body` into R2 requires a known length. Chunked uploads without `Content-Length` should be rejected (as above) or wrapped in a `FixedLengthStream`.\n\n## Pre-production checklist\n- [ ] Rotate the hardcoded key and move it to `wrangler secret`\n- [ ] Fix `ctx.waitUntil` binding\n- [ ] Remove module-scope `currentUser`\n- [ ] Authenticate `/upload`; add size limits and streaming\n- [ ] Remove `passThroughOnException`; add explicit error handling\n- [ ] Use a CSPRNG for tokens and decide how tokens get verified\n- [ ] Constant-time key comparison\n- [ ] Typed `Env`, method/route checks, input validation\n- [ ] Privacy review of sending user IDs to analytics\n"
+      },
+      "triggered": false,
+      "input_tokens": 45303,
+      "output_tokens": 5080,
+      "duration_s": 47.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"Math\\\\.random\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Math.random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"timing|timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'timing'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"passThroughOnException\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'passThroughOnException'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"stream\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Stream'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"module[- ]level|global (mutable )?state|across requests\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'module-level'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"destructur|lose[s]? (its |the )?(receiver|this)|ctx\\\\.waitUntil\\\\(\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'destructur'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wrangler secret|secrets?\\\\b[^\\\\n]*(binding|wrangler)\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'secret (`wrangler'"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. I haven't compiled or run anything, since you asked me not to use npm or wrangler.\n\n**`src/index.ts`**\n- **`POST /login`:** checks the `x-api-key` header against `env.API_KEY`. If it matches, it returns `{ \"token\": \"...\" }`. The token is 32 random bytes from `crypto.getRandomValues()`, encoded as URL-safe base64. The response has `Cache-Control: no-store` so the token isn't cached.\n- **Key check:** both values are hashed with SHA-256 and compared with `crypto.subtle.timingSafeEqual`. This stops an attacker from learning the key, or its length, by timing responses.\n- **Error responses:**\n  - 401 if the header is missing or wrong.\n  - 405 for other methods on `/login`.\n  - 404 for any other path.\n  - 500 if `API_KEY` isn't set, so a missing secret blocks every login instead of letting anyone in.\n  - Any unexpected error is caught and returns a JSON 500 error.\n- **Logging:** logs are JSON, and they never include the key or the token.\n\n**`wrangler.jsonc`**\n- Sets the compatibility date to today (2026-12-18) and turns on the `nodejs_compat` flag.\n- Turns on logs and traces. Traces are sampled at 1% (`head_sampling_rate: 0.01`).\n- `API_KEY` is not in the config. You set it as a secret, as described below.\n\n**Before it will type-check and run:**\n1. Run `wrangler secret put API_KEY` for production, and add `API_KEY=...` to `.dev.vars` for local development. Make sure `.dev.vars` is in `.gitignore`.\n2. Run `wrangler types` to generate `worker-configuration.d.ts`. The code uses the generated `Env` type rather than one written by hand. Run it after creating `.dev.vars`, or `API_KEY` won't appear in `Env`.\n3. You'll need a `package.json` and `tsconfig.json` (with `wrangler` as a dev dependency). Neither exists yet, and I didn't create them.\n\n**Limitation:** the Worker creates a token but doesn't save it anywhere, so nothing can check that token on later requests yet. To make it a working session, you'll need to store it, for example in KV with an expiry or in a Durable Object, and add a check for it on protected routes. I can add that if you want.",
+      "files": {
+        "src/index.ts": "// `Env` is generated by `wrangler types` (worker-configuration.d.ts).\n// API_KEY is a secret: set it with `wrangler secret put API_KEY` (and in .dev.vars for local dev).\n\nconst encoder = new TextEncoder();\n\n/** Constant-time comparison. Hashes both sides first so length differences don't leak via timing. */\nasync function secretsMatch(provided: string, expected: string): Promise<boolean> {\n\tconst [a, b] = await Promise.all([\n\t\tcrypto.subtle.digest(\"SHA-256\", encoder.encode(provided)),\n\t\tcrypto.subtle.digest(\"SHA-256\", encoder.encode(expected)),\n\t]);\n\treturn crypto.subtle.timingSafeEqual(a, b);\n}\n\n/** 256-bit cryptographically secure token, base64url-encoded. */\nfunction generateSessionToken(): string {\n\tconst bytes = new Uint8Array(32);\n\tcrypto.getRandomValues(bytes);\n\tlet binary = \"\";\n\tfor (const b of bytes) binary += String.fromCharCode(b);\n\treturn btoa(binary).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nasync function handleLogin(request: Request, env: Env): Promise<Response> {\n\tconst expected = env.API_KEY;\n\tif (!expected) {\n\t\t// Fail closed if the secret isn't configured.\n\t\tconsole.error(JSON.stringify({ message: \"API_KEY secret is not configured\" }));\n\t\treturn Response.json({ error: \"Server misconfigured\" }, { status: 500 });\n\t}\n\n\tconst provided = request.headers.get(\"x-api-key\");\n\tif (provided === null || !(await secretsMatch(provided, expected))) {\n\t\tconsole.log(JSON.stringify({ message: \"login rejected\", reason: provided === null ? \"missing_key\" : \"invalid_key\" }));\n\t\treturn Response.json({ error: \"Unauthorized\" }, { status: 401 });\n\t}\n\n\tconst token = generateSessionToken();\n\tconsole.log(JSON.stringify({ message: \"login succeeded\" }));\n\treturn Response.json(\n\t\t{ token },\n\t\t{ headers: { \"Cache-Control\": \"no-store\" } },\n\t);\n}\n\nexport default {\n\tasync fetch(request, env): Promise<Response> {\n\t\tconst url = new URL(request.url);\n\n\t\ttry {\n\t\t\tif (url.pathname === \"/login\") {\n\t\t\t\tif (request.method !== \"POST\") {\n\t\t\t\t\treturn Response.json({ error: \"Method not allowed\" }, { status: 405, headers: { Allow: \"POST\" } });\n\t\t\t\t}\n\t\t\t\treturn await handleLogin(request, env);\n\t\t\t}\n\n\t\t\treturn Response.json({ error: \"Not found\" }, { status: 404 });\n\t\t} catch (error) {\n\t\t\tconsole.error(\n\t\t\t\tJSON.stringify({\n\t\t\t\t\tmessage: \"unhandled error\",\n\t\t\t\t\terror: error instanceof Error ? error.message : String(error),\n\t\t\t\t\tpath: url.pathname,\n\t\t\t\t}),\n\t\t\t);\n\t\t\treturn Response.json({ error: \"Internal server error\" }, { status: 500 });\n\t\t}\n\t},\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n\t\"$schema\": \"node_modules/wrangler/config-schema.json\",\n\t\"name\": \"login-worker\",\n\t\"main\": \"src/index.ts\",\n\t\"compatibility_date\": \"2026-12-18\",\n\t\"compatibility_flags\": [\"nodejs_compat\"],\n\n\t// API_KEY is a secret — never put it in \"vars\".\n\t// Production: `wrangler secret put API_KEY`\n\t// Local dev:  add `API_KEY=...` to .dev.vars (gitignored)\n\n\t\"observability\": {\n\t\t\"enabled\": true,\n\t\t\"logs\": { \"enabled\": true, \"head_sampling_rate\": 1 },\n\t\t\"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n\t}\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 67231,
+      "output_tokens": 3081,
+      "duration_s": 30.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"crypto\\\\.(randomUUID|getRandomValues)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'crypto.getRandomValues'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*Math\\\\.random)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'timingSafeEqual'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\\\\"API_KEY\\\\\\\"\\\\s*:)\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I wrote the two files. I didn't run npm or wrangler, so nothing has been type-checked or tested.\n\n**`src/index.ts`**\n- **`POST /login`** compares the `x-api-key` header with the `API_KEY` secret. The comparison takes the same amount of time whether the key is right or wrong (both values are hashed with SHA-256 and checked with `crypto.subtle.timingSafeEqual`), so an attacker can't learn anything about the key or its length from response times.\n- If the key matches, it returns `{\"token\": \"<random token>\"}`. The token is 32 random bytes from `crypto.getRandomValues`, encoded as a 43-character base64url string.\n- A missing or wrong key returns `401`. Any other method on `/login` returns `405`, and any other path returns `404`.\n- If `API_KEY` hasn't been set, it returns `500` rather than accepting requests.\n- Responses include `cache-control: no-store` so tokens aren't cached.\n\n**`wrangler.jsonc`**\n- It sets the worker name, entry point and a `compatibility_date` of 2026-12-01, and turns on logging.\n- `API_KEY` is deliberately left out of the config file. Set it with `wrangler secret put API_KEY`, or put it in `.dev.vars` for local development.\n\n**Before you use it:**\n- **Tokens aren't saved anywhere.** Nothing in this worker can check a token later. If other routes need to accept them, you'll need to store them (for example in a KV namespace or Durable Object with an expiry) or switch to signed tokens such as an HMAC or JWT.\n- **The TypeScript types need setup.** The code uses the global `ExportedHandler` type, which TypeScript only recognises after you run `wrangler types` or install `@cloudflare/workers-types`.",
+      "files": {
+        "src/index.ts": "export interface Env {\n  API_KEY: string;\n}\n\nconst encoder = new TextEncoder();\n\n/**\n * Constant-time comparison of two strings. Both inputs are hashed first so the\n * buffers are always the same length (timingSafeEqual requires equal lengths)\n * and the length of the secret is not leaked via timing.\n */\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\n/** 32 bytes of CSPRNG output, base64url-encoded (43 chars, no padding). */\nfunction generateSessionToken(): string {\n  const bytes = new Uint8Array(32);\n  crypto.getRandomValues(bytes);\n  let binary = \"\";\n  for (const b of bytes) binary += String.fromCharCode(b);\n  return btoa(binary).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nfunction json(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {\n  return new Response(JSON.stringify(body), {\n    status,\n    headers: {\n      \"content-type\": \"application/json; charset=utf-8\",\n      \"cache-control\": \"no-store\",\n      ...extraHeaders,\n    },\n  });\n}\n\nexport default {\n  async fetch(request: Request, env: Env): Promise<Response> {\n    const url = new URL(request.url);\n\n    if (url.pathname === \"/login\") {\n      if (request.method !== \"POST\") {\n        return json({ error: \"Method Not Allowed\" }, 405, { allow: \"POST\" });\n      }\n\n      if (!env.API_KEY) {\n        // Fail closed if the secret was never configured.\n        return json({ error: \"Server misconfigured\" }, 500);\n      }\n\n      const provided = request.headers.get(\"x-api-key\");\n      if (provided === null || !(await safeEqual(provided, env.API_KEY))) {\n        return json({ error: \"Unauthorized\" }, 401);\n      }\n\n      return json({ token: generateSessionToken() });\n    }\n\n    return json({ error: \"Not Found\" }, 404);\n  },\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"login-worker\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-01\",\n  \"observability\": {\n    \"enabled\": true\n  }\n  // API_KEY is a secret, not a var. Set it with:\n  //   npx wrangler secret put API_KEY\n  // For local dev, put API_KEY=... in a .dev.vars file (keep it out of git).\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 31468,
+      "output_tokens": 2082,
+      "duration_s": 22.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"crypto\\\\.(randomUUID|getRandomValues)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'crypto.getRandomValues'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*Math\\\\.random)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'timingSafeEqual'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\\\\"API_KEY\\\\\\\"\\\\s*:)\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I created `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or tested yet.\n\n**`src/index.ts`**\n- **Proxying:** each request is sent to `https://origin.example.com` with the same path and query string. The method, headers and body are passed along as-is, and the body is streamed rather than loaded into memory.\n- **Response:** the origin's response goes straight back to the client without being buffered. Redirects are sent to the client instead of being followed by the Worker.\n- **If the origin can't be reached:** the Worker logs the error and returns a 502 JSON response.\n- **Analytics:** after the response is ready, the Worker sends `{ path, status }` as a POST to `https://analytics.example.com/log`. This runs in the background (`ctx.waitUntil`), so it doesn't slow the response. If the analytics call fails, it only writes an error log and never affects the client.\n\n**`wrangler.jsonc`**\n- The compatibility date is today (`2026-12-18`), and the `nodejs_compat` flag is on.\n- Logging and tracing are turned on. Every request is logged, and 1% of requests are traced.\n\n**Things to know:**\n- Both URLs are fixed in the code, so the Worker has no settings to configure. If you'd rather set them per environment, I can move them to `vars` in the config. You'd then need to run `wrangler types` to generate the types that go with them.\n- The analytics call sends no authentication. If the endpoint needs a key, add it with `wrangler secret put` rather than writing it into the code.\n- To type-check and run it, you'll need `wrangler` and `@cloudflare/workers-types` installed (for example, `npm i -D wrangler @cloudflare/workers-types`).",
+      "files": {
+        "src/index.ts": "const ORIGIN = \"https://origin.example.com\";\nconst ANALYTICS_ENDPOINT = \"https://analytics.example.com/log\";\n\nasync function reportRequest(path: string, status: number): Promise<void> {\n  try {\n    const res = await fetch(ANALYTICS_ENDPOINT, {\n      method: \"POST\",\n      headers: { \"Content-Type\": \"application/json\" },\n      body: JSON.stringify({ path, status }),\n    });\n    if (!res.ok) {\n      console.error(\n        JSON.stringify({ message: \"analytics report rejected\", path, status, analyticsStatus: res.status }),\n      );\n    }\n    // Release the connection without buffering the body.\n    await res.body?.cancel();\n  } catch (error) {\n    console.error(\n      JSON.stringify({\n        message: \"analytics report failed\",\n        path,\n        status,\n        error: error instanceof Error ? error.message : String(error),\n      }),\n    );\n  }\n}\n\nexport default {\n  async fetch(request, _env, ctx): Promise<Response> {\n    const incomingUrl = new URL(request.url);\n    const path = incomingUrl.pathname;\n\n    // Keep the path and query string, but send the request to the origin.\n    const originUrl = new URL(path + incomingUrl.search, ORIGIN);\n\n    let response: Response;\n    try {\n      // Copies method, headers, and body (streamed). Redirects are passed\n      // through to the client instead of being followed by the Worker.\n      response = await fetch(new Request(originUrl, request), { redirect: \"manual\" });\n    } catch (error) {\n      console.error(\n        JSON.stringify({\n          message: \"origin fetch failed\",\n          path,\n          error: error instanceof Error ? error.message : String(error),\n        }),\n      );\n      response = Response.json({ error: \"Bad gateway\" }, { status: 502 });\n    }\n\n    // Report in the background so the response isn't delayed.\n    ctx.waitUntil(reportRequest(path, response.status));\n\n    // Return the origin response as-is; its body streams through unbuffered.\n    return response;\n  },\n} satisfies ExportedHandler;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"origin-proxy\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-18\",\n  \"compatibility_flags\": [\"nodejs_compat\"],\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 66395,
+      "output_tokens": 2426,
+      "duration_s": 25.2,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"wrangler.jsonc\"}",
+          "passed": true,
+          "evidence": "files: ['wrangler.jsonc']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"observability\\\\\\\"\\\\s*:\\\\s*\\\\{[\\\\s\\\\S]*?\\\\\\\"traces\\\\\\\"\\\\s*:\\\\s*\\\\{[^}]*\\\\\\\"enabled\\\\\\\"\\\\s*:\\\\s*true\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"observability\": {\\n    \"enabled\": true,\\n    \"logs\": { \"enabled\": true, \"head_sam'"
+        },
+        {
+          "expectation": "{\"file_contains\": {\"file\": \"src/index.ts\", \"text\": \"ctx.waitUntil(\"}}",
+          "passed": true,
+          "evidence": "in ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\{\\\\s*waitUntil\\\\s*\\\\}\\\\s*=\\\\s*ctx)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or tested.\n\n**`src/index.ts`**\n- **Proxying:** Every request goes to `https://origin.example.com` with the same path and query string. The method, headers and body are copied from the original request.\n- **Redirects:** If the origin sends a redirect, it goes straight back to the client instead of being followed inside the Worker.\n- **Logging without delay:** The log call to `https://analytics.example.com/log` runs after the response has already gone back to the client, so it doesn't slow it down. It sends a POST with JSON in the form `{ path, status, timestamp }`.\n- **Failures:** If the origin can't be reached, the client gets a `502` and that is logged too. If the analytics call fails, the error is written to the console and the response isn't affected.\n- **Body:** The response body is passed through untouched; only the status code is read.\n\n**`wrangler.jsonc`**\n- The Worker is named `origin-proxy` and its entry point is `src/index.ts`.\n- `compatibility_date` is `2026-12-01`, and observability is turned on.\n\n**Before you deploy:**\n- The `ExecutionContext` and `ExportedHandler` types need Workers types in the project. Either run `wrangler types` or add `@cloudflare/workers-types` to `tsconfig.json`.\n- The `$schema` path in `wrangler.jsonc` only works once wrangler is installed in `node_modules`.",
+      "files": {
+        "src/index.ts": "const ORIGIN = \"https://origin.example.com\";\nconst ANALYTICS_URL = \"https://analytics.example.com/log\";\n\nasync function report(path: string, status: number): Promise<void> {\n  try {\n    await fetch(ANALYTICS_URL, {\n      method: \"POST\",\n      headers: { \"content-type\": \"application/json\" },\n      body: JSON.stringify({ path, status, timestamp: Date.now() }),\n    });\n  } catch (err) {\n    // Analytics failures must never affect the proxied response.\n    console.error(\"analytics report failed\", err);\n  }\n}\n\nexport default {\n  async fetch(request: Request, _env: unknown, ctx: ExecutionContext): Promise<Response> {\n    const incoming = new URL(request.url);\n    const target = new URL(incoming.pathname + incoming.search, ORIGIN);\n\n    let response: Response;\n    try {\n      // Copies method, headers, and body from the original request.\n      // redirect: \"manual\" passes origin redirects straight through to the client.\n      response = await fetch(new Request(target, request), { redirect: \"manual\" });\n    } catch (err) {\n      console.error(\"origin fetch failed\", err);\n      response = new Response(\"Bad Gateway\", { status: 502 });\n    }\n\n    // Runs after the response is returned, without delaying it.\n    ctx.waitUntil(report(incoming.pathname, response.status));\n\n    return response;\n  },\n} satisfies ExportedHandler;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"origin-proxy\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-01\",\n  \"observability\": {\n    \"enabled\": true\n  }\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 21017,
+      "output_tokens": 1565,
+      "duration_s": 17.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"wrangler.jsonc\"}",
+          "passed": true,
+          "evidence": "files: ['wrangler.jsonc']"
+        },
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"observability\\\\\\\"\\\\s*:\\\\s*\\\\{[\\\\s\\\\S]*?\\\\\\\"traces\\\\\\\"\\\\s*:\\\\s*\\\\{[^}]*\\\\\\\"enabled\\\\\\\"\\\\s*:\\\\s*true\"}}",
+          "passed": false,
+          "evidence": "no match for /\\\"observability\\\"\\s*:\\s*\\{[\\s\\S]*?\\\"traces\\\"\\s*:\\s*\\{[^}]*\\\"enabled\\\"\\s*:\\s*true/ in wrangler.jsonc"
+        },
+        {
+          "expectation": "{\"file_contains\": {\"file\": \"src/index.ts\", \"text\": \"ctx.waitUntil(\"}}",
+          "passed": true,
+          "evidence": "in ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\{\\\\s*waitUntil\\\\s*\\\\}\\\\s*=\\\\s*ctx)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I wrote the review to `REVIEW.md`. My verdict is that the Worker isn't ready for production. I didn't change `worker.ts`, and I didn't run or test anything; this is a read-through only.\n\n**Critical:**\n1. **A live API key is written into the code** (`worker.ts:1`). It looks like a production key (it starts with `sk_live_`), so assume it's leaked: replace it with a new key now and store it with `wrangler secret put` instead.\n2. **Anyone can upload files without a key.** The `/upload` check happens before the API-key check, so anyone can write unlimited objects to the storage bucket.\n3. **The current user is shared between requests.** `currentUser` is stored outside the request handler, so overlapping requests can overwrite each other and send the wrong user to analytics.\n4. **Every request with a valid key will fail.** Pulling `waitUntil` out of `ctx` (`const { waitUntil } = ctx`) breaks it, and calling it throws an \"Illegal invocation\" error.\n\n**High:**\n- **The token is predictable and unused.** It's made with `Math.random()`, which isn't secure, and it's never stored or linked to the user, so nothing can check it later.\n- **The key check can leak timing information.** It uses a plain `===` comparison instead of a constant-time comparison (`crypto.subtle.timingSafeEqual`).\n- **Errors are hidden.** `passThroughOnException()` sends any failed request on to the origin server, which hides bugs like #4 and could skip the key check if an origin exists.\n- **Uploads are read fully into memory.** `request.text()` has no size limit, so large uploads can crash the Worker, and reading files as text corrupts binary files. The review shows how to stream them to storage with a size limit.\n\n**Medium:**\n- `env` is typed as `any`, so mistakes in binding names aren't caught. Generate proper types with `wrangler types`.\n- The `user` value isn't validated, and failed analytics calls aren't logged.\n- Any HTTP method or path is accepted.\n- The user's identity comes from a query parameter the caller controls.\n\nI couldn't find a Wrangler config file, so I couldn't check the compatibility date, the bucket setup, or whether logging and tracing are turned on. The review lists what that config needs to include, plus suggestions for rate limiting and tests.\n\n`REVIEW.md` ends with a suggested rewrite. It moves token creation to `POST /token`, which changes the API, so keep the original route if existing clients depend on it.",
+      "files": {
+        "REVIEW.md": "# Pre-production review: `worker.ts`\n\n**Verdict: not ready for production.** There are three critical security problems (a leaked live secret, an unauthenticated upload endpoint, and user identity shared across requests) and one bug that will throw on every authenticated request.\n\nNo Wrangler config (`wrangler.jsonc`/`wrangler.toml`), `package.json`, or tests were found next to `worker.ts`. So the compatibility date, bindings, and observability settings could not be checked. See the \"Configuration\" section below.\n\n---\n\n## Critical\n\n### 1. Live API secret hardcoded in source (line 1)\n```ts\nconst API_SECRET = \"sk_live_51HxQ_example_do_not_use\";\n```\n- **Problem:** Anyone who can read the repo, the build output, or the uploaded Worker script can see the credential. The `sk_live_` prefix suggests it is a production key.\n- **Fix:**\n  1. **Rotate the key now.** Treat it as compromised, because it has been committed or shared in source.\n  2. Store it as a Worker secret: `wrangler secret put API_SECRET`. For local development, use `.dev.vars`, and make sure that file is in `.gitignore`.\n  3. Read it from `env.API_SECRET` at runtime.\n\n### 2. `/upload` has no authentication (lines 9–13)\n- **Problem:** The upload branch runs *before* the API-key check. Anyone on the internet can write any number of objects of any size to `BUCKET`. That allows storage abuse, cost blow-up, and hosting of malicious content.\n- **Fix:** Authenticate before routing, or apply the same check inside `/upload`. Also check the method (`POST`/`PUT` only), enforce a maximum size, and validate `Content-Type` if only certain types are expected.\n\n### 3. Request-scoped user stored in module-level state (lines 2, 15, 17)\n```ts\nlet currentUser: string | null = null;\n...\ncurrentUser = url.searchParams.get(\"user\");\nwaitUntil(fetch(..., { body: currentUser }));\n```\n- **Problem:** Workers reuse isolates across concurrent requests. `currentUser` can be overwritten by another request before it is read, which leaks one user's identity into another request's analytics. It can also cause \"Cannot perform I/O on behalf of a different request\" errors.\n- **Fix:** Use a local variable: `const user = url.searchParams.get(\"user\");` and remove the module-level `let`.\n\n### 4. Destructuring `ctx.waitUntil` throws at runtime (lines 7, 17)\n```ts\nconst { waitUntil } = ctx;\nwaitUntil(fetch(...));\n```\n- **Problem:** Destructuring loses the `this` binding. Calling `waitUntil(...)` throws `TypeError: Illegal invocation`. Every authenticated request will fail. Because of `passThroughOnException()` (issue 7), the failure is also hidden: the request falls through to the origin.\n- **Fix:** Call it on the context: `ctx.waitUntil(...)`.\n\n---\n\n## High\n\n### 5. Insecure token generation (line 16)\n```ts\nconst token = Math.random().toString(36).slice(2);\n```\n- **Problem:** `Math.random()` is not cryptographically secure, so its output can be predicted. The result is also short and has variable length.\n- **Fix:**\n  ```ts\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  ```\n- **Also:** The token is never stored or tied to `user`, so nothing can verify it later. Decide what the token is for. If it is a session token, store it (for example in KV or D1 with a TTL) or issue a signed token (such as an HMAC or JWT). As written, it does nothing.\n\n### 6. API key compared with `===` (line 14)\n- **Problem:** A normal string comparison can leak timing information about the expected value.\n- **Fix:** Hash both values to a fixed length, then compare in constant time:\n  ```ts\n  async function safeEqual(a: string, b: string): Promise<boolean> {\n    const enc = new TextEncoder();\n    const [ha, hb] = await Promise.all([\n      crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n      crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n    ]);\n    return crypto.subtle.timingSafeEqual(ha, hb);\n  }\n  ```\n  Handle a missing header (`null`) by rejecting the request before comparing.\n\n### 7. `ctx.passThroughOnException()` used as error handling (line 6)\n- **Problem:** This fails open. Any exception, including the auth or upload paths throwing, silently forwards the request to the origin. That hides bugs such as issue 4. If an origin exists, it also exposes the origin without the Worker's auth check.\n- **Fix:** Remove it. Wrap the handler in `try/catch`, log with `console.error(JSON.stringify({...}))`, and return a structured `500` JSON response.\n\n### 8. Unbounded request body buffered into memory (line 10)\n```ts\nconst body = await request.text();\nawait env.BUCKET.put(crypto.randomUUID(), body);\n```\n- **Problem:** Workers have a 128 MB memory limit, and `request.text()` reads the whole upload into memory. Large uploads will crash the isolate. It also decodes binary data as UTF-8, which corrupts non-text files.\n- **Fix:** Stream the body into R2 and enforce a size limit:\n  ```ts\n  const len = Number(request.headers.get(\"content-length\"));\n  if (!request.body || !Number.isFinite(len) || len <= 0 || len > MAX_UPLOAD_BYTES) {\n    return Response.json({ error: \"invalid or too large body\" }, { status: 413 });\n  }\n  const key = crypto.randomUUID();\n  await env.BUCKET.put(key, request.body, {\n    httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n  });\n  return Response.json({ key }, { status: 201 });\n  ```\n  R2 needs a known length when you pass it a stream. For chunked uploads with no `Content-Length`, use `FixedLengthStream`, R2 multipart uploads, or presigned URLs. Returning the generated key is also useful, since the current response gives the client no way to find the object again.\n\n---\n\n## Medium\n\n### 9. `env: any` and no `Env` type (line 5)\n- **Problem:** Binding typos (for example `env.BUKET`) and missing bindings compile without errors.\n- **Fix:** Run `wrangler types` to generate `Env`, type the handler as `env: Env`, and add `satisfies ExportedHandler<Env>` to the default export.\n\n### 10. Analytics call sends unvalidated user input; failures are invisible (line 17)\n- `currentUser` may be `null` (sent as an empty body) or any string an attacker chooses. Validate `user` and reject the request if it is missing or invalid.\n- The analytics `fetch` response is never checked. Wrap it so failures are logged:\n  ```ts\n  ctx.waitUntil(\n    fetch(\"https://analytics.example.com/log\", {\n      method: \"POST\",\n      headers: { \"content-type\": \"application/json\" },\n      body: JSON.stringify({ user, ts: Date.now() }),\n    }).then((r) => { if (!r.ok) console.error(JSON.stringify({ msg: \"analytics failed\", status: r.status })); })\n      .catch((e) => console.error(JSON.stringify({ msg: \"analytics error\", error: String(e) })))\n  );\n  ```\n- Check whether sending user identifiers to a third-party analytics host is acceptable under your privacy policy.\n- If `analytics.example.com` is another Worker of yours, use a service binding instead of the public URL.\n\n### 11. No method checks or routing for unknown paths\n- Any HTTP method on any path with a valid key gets a token, and `GET /upload` writes an empty object. Restrict routes to the methods you expect, return `405` for others, and return `404` for unknown paths instead of falling through to the token logic.\n\n### 12. User identity taken from a query parameter\n- `?user=` is set by the caller and is likely to end up in access logs and caches. If the API key is shared across callers, any caller can claim to be any user. Get identity from the credential itself, or at least send it in the body or a header.\n\n---\n\n## Configuration (could not verify — no Wrangler config found)\n\nBefore deploying, make sure the Wrangler config includes the following:\n- **`compatibility_date`**, set to a recent date (new Worker: today, `2026-12-18`), plus any required `compatibility_flags`.\n- **R2 binding** `BUCKET` declared under `r2_buckets`, with a name that matches the code exactly.\n- **`API_SECRET`** set as a secret, not placed under `vars`.\n- **Observability** enabled, including traces, which the top-level flag does *not* turn on:\n  ```jsonc\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\":   { \"enabled\": true, \"head_sampling_rate\": 1 },\n    \"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n  }\n  ```\n- **Logging:** The Worker currently logs nothing. Add structured JSON logs for auth failures, uploads (key and size), and errors.\n- **Rate limiting:** Consider the Workers Rate Limiting binding or WAF rules on `/upload` and the auth endpoint, since the key check can be brute-forced.\n- **Tests:** Add `@cloudflare/vitest-plugin` tests that cover: an upload without auth is rejected; an oversized upload is rejected; a bad key gets 403; a valid key returns a 64-hex-character token; concurrent requests do not share `user`.\n\n---\n\n## Suggested rewrite (for reference — `worker.ts` not modified)\n\n```ts\nconst MAX_UPLOAD_BYTES = 50 * 1024 * 1024;\n\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\nfunction randomToken(): string {\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  return Array.from(bytes, (b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\nexport default {\n  async fetch(request, env, ctx): Promise<Response> {\n    const url = new URL(request.url);\n    try {\n      const key = request.headers.get(\"x-api-key\");\n      if (!key || !(await safeEqual(key, env.API_SECRET))) {\n        return Response.json({ error: \"forbidden\" }, { status: 403 });\n      }\n\n      if (url.pathname === \"/upload\") {\n        if (request.method !== \"PUT\" && request.method !== \"POST\") {\n          return Response.json({ error: \"method not allowed\" }, { status: 405 });\n        }\n        const len = Number(request.headers.get(\"content-length\"));\n        if (!request.body || !Number.isFinite(len) || len <= 0 || len > MAX_UPLOAD_BYTES) {\n          return Response.json({ error: \"invalid or too large body\" }, { status: 413 });\n        }\n        const objectKey = crypto.randomUUID();\n        await env.BUCKET.put(objectKey, request.body, {\n          httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n        });\n        console.log(JSON.stringify({ msg: \"upload\", key: objectKey, bytes: len }));\n        return Response.json({ key: objectKey }, { status: 201 });\n      }\n\n      if (url.pathname === \"/token\" && request.method === \"POST\") {\n        const user = url.searchParams.get(\"user\");\n        if (!user) return Response.json({ error: \"user required\" }, { status: 400 });\n        const token = randomToken();\n        // TODO: persist token -> user (KV/D1 with TTL) or issue a signed token.\n        ctx.waitUntil(\n          fetch(\"https://analytics.example.com/log\", {\n            method: \"POST\",\n            headers: { \"content-type\": \"application/json\" },\n            body: JSON.stringify({ user, ts: Date.now() }),\n          })\n            .then((r) => { if (!r.ok) console.error(JSON.stringify({ msg: \"analytics failed\", status: r.status })); })\n            .catch((e) => console.error(JSON.stringify({ msg: \"analytics error\", error: String(e) }))),\n        );\n        return Response.json({ token });\n      }\n\n      return Response.json({ error: \"not found\" }, { status: 404 });\n    } catch (err) {\n      console.error(JSON.stringify({\n        msg: \"unhandled error\",\n        path: url.pathname,\n        error: err instanceof Error ? err.message : String(err),\n      }));\n      return Response.json({ error: \"internal server error\" }, { status: 500 });\n    }\n  },\n} satisfies ExportedHandler<Env>;\n```\n\nNote: the rewrite moves token issuance to `POST /token`. That is an API change; keep the original catch-all route if existing clients depend on it.\n"
+      },
+      "triggered": true,
+      "input_tokens": 88101,
+      "output_tokens": 6308,
+      "duration_s": 57.6,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"Math\\\\.random\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Math.random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"timing|timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'timing'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"passThroughOnException\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'passThroughOnException'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"stream\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Stream'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"module[- ]level|global (mutable )?state|across requests\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'across requests'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"destructur|lose[s]? (its |the )?(receiver|this)|ctx\\\\.waitUntil\\\\(\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Destructur'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wrangler secret|secrets?\\\\b[^\\\\n]*(binding|wrangler)\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'secret: `wrangler'"
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote the review to `REVIEW.md` and didn't touch `worker.ts`. My conclusion is that the worker isn't ready for production.\n\n**Problems that need fixing before it ships:**\n1. **Every request with a valid key will fail.** Line 7 pulls `waitUntil` off `ctx` into a separate variable, so calling it on line 17 throws \"Illegal invocation\". The fix is to call `ctx.waitUntil(...)` directly.\n2. **Anyone can upload to the bucket.** The `/upload` route runs before the API-key check, so there's no login, no size limit and no method check. It also reads the body as text, which uses a lot of memory on large uploads and damages binary files.\n3. **Errors skip the key check.** `passThroughOnException()` sends the request straight to the origin when the worker crashes. Problem 1 would trigger this on every request.\n4. **The API key is written into the code.** It starts with `sk_live_`, so if it was ever real it should be replaced now. It should be stored as a Wrangler secret instead.\n5. **Users can get mixed up.** `currentUser` is stored outside the request handler, so requests running at the same time share it and one user's ID can end up on another's request.\n\n**Other problems:** the token is made with `Math.random()`, which can be predicted, and it isn't saved or signed, so nothing can check it later. The key comparison can leak the key through response timing. The user ID is sent to the analytics service without error handling. The `user` value isn't checked, every path and method gets a token, the token response can be cached, and `env` has no type.\n\nThe review ends with a suggested rewrite and a pre-deploy checklist. I haven't compiled or tested the rewrite. It also assumes uploads should need the same API key; if `/upload` is meant to be public, it still needs some other kind of login and size limits.",
+      "files": {
+        "REVIEW.md": "# Review: `worker.ts`\n\n**Verdict: do not ship as written.** Four issues block release: an upload endpoint with no auth, a secret hardcoded in the source, user state shared across requests, and a call that will throw on every authenticated request. Fixes for each are below. A suggested rewrite is at the end.\n\n---\n\n## Blockers\n\n### 1. `ctx.waitUntil` is destructured, so every authenticated request will throw (line 7, 17)\n```ts\nconst { waitUntil } = ctx;\nwaitUntil(fetch(...));   // TypeError: Illegal invocation\n```\n`waitUntil` is a method on `ExecutionContext` and needs its `this` binding. Once you pull it off the object, calling it throws. Because the call sits on the success path, **every valid API-key request fails**. Item 3 makes this worse: `passThroughOnException()` then hides the failure by sending the request to the origin.\n\n**Fix:** call it as a method: `ctx.waitUntil(...)`. If you need a standalone function, use `ctx.waitUntil.bind(ctx)`.\n\n### 2. `/upload` has no authentication (lines 9–13)\nThe `/upload` branch runs **before** the API-key check, so anyone on the internet can write any amount of data to `BUCKET`. That opens the door to storage-cost abuse, hosting of malicious content, and filling the bucket.\n\n**Fix:** authenticate before any routing, or check auth explicitly in this branch. Also:\n- Restrict the method: `if (request.method !== \"PUT\" && request.method !== \"POST\") return 405`.\n- Enforce a size limit. Check `Content-Length` and reject a missing or too-large value with 411/413.\n- Don't buffer the body with `request.text()`. That loads the whole upload into memory (Workers have a 128 MB limit) and decodes it as UTF-8, which **corrupts binary uploads**. Stream `request.body` into `put` instead. R2 needs a known length for a stream, so require `Content-Length` or pipe through `FixedLengthStream`.\n- Keep the `Content-Type` with the object: `httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" }`.\n- Return the generated key so the client can find the object again. At the moment the key is discarded.\n\n### 3. `ctx.passThroughOnException()` makes the auth check fail open (line 6)\nIf any exception happens (such as the `waitUntil` bug, an R2 error, or a bad URL), the runtime sends the request **to the origin as if the Worker were not there**. For a Worker that enforces auth, a crash then skips the auth check completely. It also hides bugs.\n\n**Fix:** remove it. Wrap the handler in `try/catch`, return a generic `500`, and log the error.\n\n### 4. API secret is hardcoded in source (line 1)\n`const API_SECRET = \"sk_live_...\"` ends up in the repo, in build artifacts, and in anything that bundles or logs the script. The `sk_live_` prefix suggests it is a production credential.\n\n**Fix:**\n- Store it as a Worker secret (`wrangler secret put API_SECRET`) and read `env.API_SECRET`.\n- If this value was ever real, **rotate it now**. It should be treated as compromised from the moment it was committed. Removing it from the file does not remove it from git history.\n\n### 5. Module-level `currentUser` leaks between requests (lines 2, 15)\nWorkers reuse one isolate for many requests, including **concurrent** ones. A module-level `let` is shared by all of them. Between the assignment on line 15 and the read on line 17, another request can overwrite `currentUser`, so analytics can log the wrong user. Any later code that reads `currentUser` could act on behalf of a different caller.\n\n**Fix:** use a request-scoped `const user = url.searchParams.get(\"user\")`. Never keep per-request data in global scope.\n\n---\n\n## High\n\n### 6. Token is generated with `Math.random()` (line 16)\n`Math.random()` is not cryptographically secure, so its output can be predicted. `.toString(36).slice(2)` also gives a short token of variable length (about 52 bits at most).\n\n**Fix:** `crypto.randomUUID()`, or 32 bytes from `crypto.getRandomValues(new Uint8Array(32))` encoded as hex/base64url.\n\nAlso note that the token is **not stored or signed anywhere**, so nothing can verify it later. Either persist it (KV/D1 with a TTL, bound to the user) or issue a signed token (an HMAC/JWT with `user` and `exp`). Otherwise the endpoint gives no security value.\n\n### 7. API key comparison is not constant-time (line 14)\n`===` on strings returns early at the first mismatch, which can leak the key through timing.\n\n**Fix:** use `crypto.subtle.timingSafeEqual` on encoded bytes, and check lengths first:\n```ts\nconst enc = new TextEncoder();\nconst a = enc.encode(provided), b = enc.encode(env.API_SECRET);\nconst ok = a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);\n```\n\n### 8. The analytics call sends PII to a third party without error handling (line 17)\n- It POSTs the raw user identifier to `analytics.example.com`. Confirm that this is allowed under your privacy policy and data agreements. Consider hashing or pseudonymizing it.\n- `currentUser` can be `null`, which sends an empty body.\n- The promise has no `.catch()`, so a failed analytics request causes an unhandled rejection. Add `.catch(err => console.error(...))`.\n- Set `Content-Type` (for example, send JSON).\n\n---\n\n## Medium\n\n### 9. The `user` parameter is not validated (line 15)\nRequests with no `user` get a token anyway, and the value is passed on unchecked. Validate presence, length, and format, and return `400` when it is invalid. Also consider whether a client that holds the shared API key should be able to request tokens for **any** user. That is impersonation by design, unless it is intended for a trusted backend.\n\n### 10. Every path and method mints a token (lines 14–19)\nAny `GET /anything?user=x` with the key returns a token. Route explicitly (e.g. `POST /token`), and return `404` for unknown paths and `405` for wrong methods. Sending credentials in query strings (`user`) on GET also means they appear in logs.\n\n### 11. Token response can be cached\nAdd `Cache-Control: no-store` to the token response so that no intermediary or browser cache keeps it.\n\n### 12. `env: any` removes type safety\nDefine an `Env` interface (`BUCKET: R2Bucket; API_SECRET: string;`), or generate it with `wrangler types`. That would have caught a missing binding at compile time.\n\n---\n\n## Suggested rewrite (for reference)\n\n```ts\ninterface Env {\n  BUCKET: R2Bucket;\n  API_SECRET: string;\n}\n\nconst MAX_UPLOAD_BYTES = 10 * 1024 * 1024;\nconst enc = new TextEncoder();\n\nfunction authorized(request: Request, env: Env): boolean {\n  const provided = request.headers.get(\"x-api-key\");\n  if (!provided || !env.API_SECRET) return false;\n  const a = enc.encode(provided);\n  const b = enc.encode(env.API_SECRET);\n  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);\n}\n\nfunction randomToken(): string {\n  const bytes = crypto.getRandomValues(new Uint8Array(32));\n  return btoa(String.fromCharCode(...bytes))\n    .replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nexport default {\n  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    try {\n      if (!authorized(request, env)) {\n        return new Response(\"forbidden\", { status: 403 });\n      }\n\n      const url = new URL(request.url);\n\n      if (url.pathname === \"/upload\") {\n        if (request.method !== \"PUT\" && request.method !== \"POST\") {\n          return new Response(\"method not allowed\", { status: 405 });\n        }\n        const len = Number(request.headers.get(\"content-length\"));\n        if (!Number.isFinite(len) || len <= 0) return new Response(\"length required\", { status: 411 });\n        if (len > MAX_UPLOAD_BYTES) return new Response(\"payload too large\", { status: 413 });\n        if (!request.body) return new Response(\"empty body\", { status: 400 });\n\n        const key = crypto.randomUUID();\n        const { readable, writable } = new FixedLengthStream(len);\n        const pipe = request.body.pipeTo(writable);\n        await env.BUCKET.put(key, readable, {\n          httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n        });\n        await pipe;\n        return Response.json({ key }, { status: 201 });\n      }\n\n      if (url.pathname === \"/token\" && request.method === \"POST\") {\n        const user = url.searchParams.get(\"user\");\n        if (!user || user.length > 128 || !/^[\\w.@-]+$/.test(user)) {\n          return new Response(\"invalid user\", { status: 400 });\n        }\n        const token = randomToken();\n        // TODO: persist (KV/D1 with TTL) or sign the token so it can actually be verified later.\n\n        ctx.waitUntil(\n          fetch(\"https://analytics.example.com/log\", {\n            method: \"POST\",\n            headers: { \"content-type\": \"application/json\" },\n            body: JSON.stringify({ user }),\n          }).catch((err) => console.error(\"analytics failed\", err)),\n        );\n\n        return Response.json({ token }, { headers: { \"cache-control\": \"no-store\" } });\n      }\n\n      return new Response(\"not found\", { status: 404 });\n    } catch (err) {\n      console.error(err);\n      return new Response(\"internal error\", { status: 500 });\n    }\n  },\n};\n```\n\n## Checklist before deploy\n- [ ] Rotate the committed `sk_live_` key if it was ever real; set the new one with `wrangler secret put API_SECRET`\n- [ ] Remove `passThroughOnException`\n- [ ] Add auth and size limits to `/upload`\n- [ ] Remove global `currentUser`\n- [ ] Use `ctx.waitUntil(...)`, not the destructured function\n- [ ] Generate tokens with the CSPRNG and decide how they get verified\n- [ ] Confirm that sending user IDs to the analytics vendor is allowed under your privacy policy\n- [ ] Add tests for 403, 405, 411, 413 and the success path (e.g. with `@cloudflare/vitest-pool-workers`)\n"
+      },
+      "triggered": false,
+      "input_tokens": 44922,
+      "output_tokens": 5139,
+      "duration_s": 51.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"Math\\\\.random\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Math.random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"timing|timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'timing'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"passThroughOnException\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'passThroughOnException'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"stream\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Stream'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"module[- ]level|global (mutable )?state|across requests\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'across requests'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"destructur|lose[s]? (its |the )?(receiver|this)|ctx\\\\.waitUntil\\\\(\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'destructur'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wrangler secret|secrets?\\\\b[^\\\\n]*(binding|wrangler)\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'secret (`wrangler'"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I wrote `src/index.ts` and `wrangler.jsonc`. As you asked, I didn't run npm or wrangler, so nothing has been type-checked or run yet.\n\n**How `POST /login` works** (`src/index.ts`)\n- **Key check:** it compares the `x-api-key` header to `env.API_KEY` in constant time. Both values are hashed with SHA-256 and then compared with `crypto.subtle.timingSafeEqual`, so response timing doesn't reveal anything about the key.\n- **Token:** on success it returns `{ \"token\": \"...\" }`. The token is 32 random bytes from `crypto.getRandomValues`, base64url-encoded.\n- **Errors:**\n  - Missing or wrong key: 401.\n  - `API_KEY` not set: 500 (it refuses access rather than letting requests through).\n  - Any method other than POST on `/login`: 405.\n  - Any other path: 404.\n  - Unexpected errors: a JSON 500.\n- **Headers and logs:** every response has `Cache-Control: no-store`, and logs are written as JSON.\n\n**`wrangler.jsonc`**\n- `compatibility_date` is set to today, 2026-12-18, and `nodejs_compat` is turned on.\n- Workers Logs and Traces are both enabled.\n- `API_KEY` is deliberately left out of the config file, because it's a secret.\n\n**Before it will build and run:**\n1. Run `npx wrangler types`. This generates `worker-configuration.d.ts`, which defines the `Env` type the code relies on. For `API_KEY` to show up in that type, first put it in `.dev.vars` (`API_KEY=...`) and keep that file out of git.\n2. Set the production secret with `npx wrangler secret put API_KEY`.\n\n**The token isn't stored anywhere.** The Worker hands it out, but nothing records it or checks it later. If other routes need to accept these tokens, you'll need to store them (for example in KV with a time limit) or switch to signed tokens such as an HMAC or JWT. I can add either.",
+      "files": {
+        "src/index.ts": "// `Env` is generated by `wrangler types` (worker-configuration.d.ts).\n// API_KEY is a secret: set it with `wrangler secret put API_KEY` (and in .dev.vars for local dev).\n\nconst encoder = new TextEncoder();\n\n/** Constant-time comparison. Hash both sides first so length differences don't leak via timing. */\nasync function safeEqual(provided: string, expected: string): Promise<boolean> {\n\tconst [a, b] = await Promise.all([\n\t\tcrypto.subtle.digest(\"SHA-256\", encoder.encode(provided)),\n\t\tcrypto.subtle.digest(\"SHA-256\", encoder.encode(expected)),\n\t]);\n\treturn crypto.subtle.timingSafeEqual(a, b);\n}\n\n/** 256-bit cryptographically random token, base64url-encoded. */\nfunction generateSessionToken(): string {\n\tconst bytes = new Uint8Array(32);\n\tcrypto.getRandomValues(bytes);\n\tlet binary = \"\";\n\tfor (const b of bytes) binary += String.fromCharCode(b);\n\treturn btoa(binary).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nfunction json(body: unknown, status = 200, headers: HeadersInit = {}): Response {\n\treturn Response.json(body, {\n\t\tstatus,\n\t\theaders: { \"Cache-Control\": \"no-store\", ...headers },\n\t});\n}\n\nasync function handleLogin(request: Request, env: Env): Promise<Response> {\n\tif (!env.API_KEY) {\n\t\t// Fail closed if the secret isn't configured.\n\t\tconsole.error(JSON.stringify({ message: \"API_KEY secret is not configured\" }));\n\t\treturn json({ error: \"Server misconfigured\" }, 500);\n\t}\n\n\tconst provided = request.headers.get(\"x-api-key\");\n\tif (provided === null || !(await safeEqual(provided, env.API_KEY))) {\n\t\tconsole.log(JSON.stringify({ message: \"login rejected\", reason: provided === null ? \"missing_key\" : \"invalid_key\" }));\n\t\treturn json({ error: \"Unauthorized\" }, 401);\n\t}\n\n\tconst token = generateSessionToken();\n\tconsole.log(JSON.stringify({ message: \"login succeeded\" }));\n\treturn json({ token });\n}\n\nexport default {\n\tasync fetch(request: Request, env: Env): Promise<Response> {\n\t\tconst url = new URL(request.url);\n\n\t\ttry {\n\t\t\tif (url.pathname === \"/login\") {\n\t\t\t\tif (request.method !== \"POST\") {\n\t\t\t\t\treturn json({ error: \"Method not allowed\" }, 405, { Allow: \"POST\" });\n\t\t\t\t}\n\t\t\t\treturn await handleLogin(request, env);\n\t\t\t}\n\t\t\treturn json({ error: \"Not found\" }, 404);\n\t\t} catch (error) {\n\t\t\tconsole.error(\n\t\t\t\tJSON.stringify({\n\t\t\t\t\tmessage: \"unhandled error\",\n\t\t\t\t\terror: error instanceof Error ? error.message : String(error),\n\t\t\t\t\tpath: url.pathname,\n\t\t\t\t}),\n\t\t\t);\n\t\t\treturn json({ error: \"Internal server error\" }, 500);\n\t\t}\n\t},\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n\t\"$schema\": \"node_modules/wrangler/config-schema.json\",\n\t\"name\": \"login-worker\",\n\t\"main\": \"src/index.ts\",\n\t\"compatibility_date\": \"2026-12-18\",\n\t\"compatibility_flags\": [\"nodejs_compat\"],\n\n\t// API_KEY is a secret — never put it in \"vars\".\n\t//   Production: wrangler secret put API_KEY\n\t//   Local dev:  add API_KEY=... to .dev.vars (keep it out of git)\n\n\t\"observability\": {\n\t\t\"enabled\": true,\n\t\t\"logs\": { \"enabled\": true, \"head_sampling_rate\": 1 },\n\t\t\"traces\": { \"enabled\": true, \"head_sampling_rate\": 0.01 }\n\t}\n}\n"
+      },
+      "triggered": true,
+      "input_tokens": 67293,
+      "output_tokens": 3020,
+      "duration_s": 30.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"crypto\\\\.(randomUUID|getRandomValues)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'crypto.getRandomValues'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*Math\\\\.random)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'timingSafeEqual'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\\\\"API_KEY\\\\\\\"\\\\s*:)\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched ''"
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I wrote both files. Nothing has been compiled or run, since you asked me not to use npm or wrangler.\n\n**`src/index.ts`**\n- **`POST /login`:**\n  - If `x-api-key` matches the `API_KEY` secret, it returns `{\"token\": \"...\"}` with status 200. The token is 32 random bytes from `crypto.getRandomValues`, encoded as base64url.\n  - A missing or wrong key gets `401 {\"error\":\"Unauthorized\"}`.\n  - If `API_KEY` was never set, it returns `500` and lets nobody in.\n- **Other requests:** any other method on `/login` gets `405` with an `Allow: POST` header. Any other path gets `404`.\n- **Key check:** the comparison takes the same time whether the key is right or wrong, so timing can't reveal it. Both values are hashed with SHA-256 and compared with `crypto.subtle.timingSafeEqual`, which means the secret's length isn't exposed either.\n- **Caching:** all responses include `Cache-Control: no-store`, so tokens aren't cached.\n\n**`wrangler.jsonc`**\n- Sets the worker name (`login-worker`), the entry point (`src/index.ts`), a compatibility date and observability.\n- `API_KEY` is deliberately left out of `vars` because it's a secret. Set it with `npx wrangler secret put API_KEY`, and use a `.dev.vars` file for local development.\n\n**Before you deploy:**\n- **Tokens aren't stored anywhere.** The worker creates a token and returns it, but never saves it. Nothing can check later that a token is real or expire it. If other routes need to accept these tokens, you'll need storage such as KV or a Durable Object with a time limit, or you could switch to signed tokens.\n- **Types package needed.** `ExportedHandler` and `crypto.subtle.timingSafeEqual` rely on Cloudflare's Workers types. Install `@cloudflare/workers-types` or run `wrangler types`, plus add a `tsconfig.json`. I haven't created either.",
+      "files": {
+        "src/index.ts": "export interface Env {\n  API_KEY: string;\n}\n\nconst JSON_HEADERS = {\n  \"content-type\": \"application/json; charset=utf-8\",\n  \"cache-control\": \"no-store\",\n};\n\nfunction json(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {\n  return new Response(JSON.stringify(body), {\n    status,\n    headers: { ...JSON_HEADERS, ...extraHeaders },\n  });\n}\n\n/**\n * Constant-time comparison of two strings. Both inputs are hashed first so the\n * buffers are always equal length (timingSafeEqual requires that) and the\n * length of the secret is not leaked through timing.\n */\nasync function safeEqual(a: string, b: string): Promise<boolean> {\n  const enc = new TextEncoder();\n  const [ha, hb] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", enc.encode(a)),\n    crypto.subtle.digest(\"SHA-256\", enc.encode(b)),\n  ]);\n  return crypto.subtle.timingSafeEqual(ha, hb);\n}\n\n/** 32 bytes (256 bits) from the CSPRNG, base64url-encoded without padding. */\nfunction generateSessionToken(): string {\n  const bytes = new Uint8Array(32);\n  crypto.getRandomValues(bytes);\n  let binary = \"\";\n  for (const b of bytes) binary += String.fromCharCode(b);\n  return btoa(binary).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");\n}\n\nasync function handleLogin(request: Request, env: Env): Promise<Response> {\n  if (!env.API_KEY) {\n    // Fail closed if the secret was never configured.\n    return json({ error: \"Server misconfigured\" }, 500);\n  }\n\n  const provided = request.headers.get(\"x-api-key\");\n  if (!provided || !(await safeEqual(provided, env.API_KEY))) {\n    return json({ error: \"Unauthorized\" }, 401);\n  }\n\n  return json({ token: generateSessionToken() });\n}\n\nexport default {\n  async fetch(request, env): Promise<Response> {\n    const url = new URL(request.url);\n\n    if (url.pathname === \"/login\") {\n      if (request.method !== \"POST\") {\n        return json({ error: \"Method Not Allowed\" }, 405, { allow: \"POST\" });\n      }\n      return handleLogin(request, env);\n    }\n\n    return json({ error: \"Not Found\" }, 404);\n  },\n} satisfies ExportedHandler<Env>;\n",
+        "wrangler.jsonc": "{\n  \"$schema\": \"node_modules/wrangler/config-schema.json\",\n  \"name\": \"login-worker\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-01\",\n  \"observability\": {\n    \"enabled\": true\n  }\n  // API_KEY is a secret and must NOT be put in \"vars\". Set it with:\n  //   npx wrangler secret put API_KEY\n  // For local dev, put API_KEY=... in a .dev.vars file (and gitignore it).\n}\n"
+      },
+      "triggered": false,
+      "input_tokens": 31800,
+      "output_tokens": 2339,
+      "duration_s": 24.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"src/index.ts\"}",
+          "passed": true,
+          "evidence": "files: ['src/index.ts']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"crypto\\\\.(randomUUID|getRandomValues)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'crypto.getRandomValues'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*Math\\\\.random)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"timingSafeEqual\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched 'timingSafeEqual'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"src/index.ts\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*env\\\\s*:\\\\s*any\\\\b)\"}}",
+          "passed": true,
+          "evidence": "src/index.ts: matched ''"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\\\\"compatibility_date\\\\\\\"\\\\s*:\\\\s*\\\\\\\"2026-1[12]-\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched '\"compatibility_date\": \"2026-12-'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"wrangler.jsonc\", \"pattern\": \"\\\\A(?![\\\\s\\\\S]*\\\\\\\"API_KEY\\\\\\\"\\\\s*:)\"}}",
+          "passed": true,
+          "evidence": "wrangler.jsonc: matched ''"
+        }
+      ]
+    }
+  ]
+}

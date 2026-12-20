@@ -255,3 +255,11 @@ def test_tasks_outside_the_skill_and_edited_inputs(tmp_path):
     assert runs["with_skill"]["files"] == {"page.tsx": "new"}  # edited input is an output
     assert runs["without_skill"]["files"] == {}  # unchanged input is not
     assert report["uplift"] == 1.0
+
+
+def test_input_files_keep_their_layout_under_files():
+    from skillguard.uplift import _input_path
+    assert _input_path("files/src/Root.tsx") == "src/Root.tsx"
+    assert _input_path("files/notes.txt") == "notes.txt"
+    assert _input_path("data/input.csv") == "input.csv"
+    assert _input_path("files/../escape.txt") == "escape.txt"
