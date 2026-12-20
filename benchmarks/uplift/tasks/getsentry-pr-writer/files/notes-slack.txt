@@ -1,0 +1,6 @@
+Bug: alert delivery crashed with KeyError for orgs that connected Slack but never picked a default channel.
+Reported by Northwind Bank (ticket from jane.doe@northwind.example). Tracked as SENTRY-7731, which this change closes.
+Now we log and skip instead of crashing the whole alert batch.
+
+pytest output:
+tests/sentry/integrations/slack/test_notify.py ........ 8 passed in 2.31s

@@ -10,7 +10,6 @@ from __future__ import annotations
 import datetime as dt
 import functools
 import json
-import math
 import re
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -314,28 +313,6 @@ class Comparison:
         }
 
 
-def _text_search(catalog: Catalog, query: str) -> list[tuple[float, Entry]]:
-    """TF-IDF-style ranking over name (weighted) and description for free-text queries."""
-    q_terms = _terms(query) or {query.lower()}
-    entries = catalog.canonical
-    df: dict[str, int] = {}
-    profiles = []
-    for e in entries:
-        name_terms = _terms(e.name.replace("-", " "))
-        desc_terms = _terms(e.description)
-        profiles.append((e, name_terms, desc_terms))
-        for t in q_terms & (name_terms | desc_terms):
-            df[t] = df.get(t, 0) + 1
-    n = len(entries) or 1
-    scored = []
-    for e, name_terms, desc_terms in profiles:
-        s = sum(math.log(1 + n / df[t]) * (3 if t in name_terms else 1) for t in q_terms if t in name_terms or t in desc_terms)
-        matched = sum(1 for t in q_terms if t in name_terms or t in desc_terms)
-        if s and matched >= max(1, math.ceil(len(q_terms) / 2)):
-            scored.append((s, e))
-    return sorted(scored, key=lambda x: -x[0])
-
-
 def find(catalog: Catalog, query: str) -> tuple[Technology | None, list[Entry]]:
     tech = resolve_technology(query)
     if tech:
@@ -343,7 +320,9 @@ def find(catalog: Catalog, query: str) -> tuple[Technology | None, list[Entry]]:
     domain = query.strip().lower()
     if domain in DOMAINS:
         return None, [e for e in catalog.canonical if domain in (e.domain, e.secondary_domain)]
-    return None, [e for _, e in _text_search(catalog, query)]
+    from .search import search  # Local import: search imports models only.
+
+    return None, [e for _, e in search(catalog, query)]
 
 
 def compare(catalog: Catalog, query: str, limit: int = 25, include_blocked: bool = True,

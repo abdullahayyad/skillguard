@@ -77,6 +77,7 @@ Technology pages also open with an "In short" summary in plain language.
 ## Limitations
 
 * Classification is lexical. It is strong for named technologies and weaker for abstract activities ("plan a launch"), which is why free-text search exists. About 3% of skills stay `unclassified` as a review queue.
+* Free-text search (`catalog show "write a pitch deck"`) is lexical too: light stemming, intent words dropped ("make", "write", "my"), about 30 synonym groups ("deck" = slides, presentation, pptx) and technology aliases, ranked by how many of the query's concepts a skill matches, then BM25-style weight. On 30 hand-labelled queries ([`registry/search_eval.json`](../registry/search_eval.json)) precision at 5 rose from 80.7% to 97.3%, but the synonyms were written with those queries in view. On 20 queries written afterwards and scored once, it rose from 52.0% to 58.7%. Queries whose words never appear in skill descriptions ("continuous integration" for a skill that says "GitHub Actions") need semantic search, which the offline package does not do yet.
 * Quality measures packaging and risk, not whether a skill makes the model better at the task. Task-level uplift is measured for 6 skills so far ([results](../benchmarks/README.md#public-skills-2026-12-14)); a measured `helps` becomes a pro, and `no clear effect` becomes a con that names the extra tokens.
 * The security verdict is the static scan, with its known limits (see the main README).
 * Token counts are estimates, accurate enough to compare skills but not for billing.

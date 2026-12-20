@@ -1,0 +1,4 @@
+diff --git a/static/app/views/sidebar/aiCustomizations.tsx b/static/app/views/sidebar/aiCustomizations.tsx
+@@ -12,7 +12,7 @@ export function AiCustomizationsSection() {
+-  const [collapsed, setCollapsed] = useLocalStorageState('sidebar.ai.collapsed', false);
++  const [collapsed, setCollapsed] = useLocalStorageState('sidebar.ai.collapsed', true);
