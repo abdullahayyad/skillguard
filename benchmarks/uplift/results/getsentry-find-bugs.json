@@ -1,0 +1,1051 @@
+{
+  "skill": "find-bugs",
+  "settings": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "trials": 3,
+    "tools": [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "commit": "c6bfe45"
+  },
+  "tasks": 3,
+  "verdict": "no clear effect",
+  "uplift": 0.06790123456790131,
+  "uplift_ci95": [
+    -0.03703703703703687,
+    0.16666666666666663
+  ],
+  "with_skill": {
+    "pass_rate": 0.8858024691358025,
+    "tokens": 63615.333333333336,
+    "seconds": 50.955555555555556,
+    "trigger_rate": 1.0
+  },
+  "without_skill": {
+    "pass_rate": 0.8179012345679011,
+    "tokens": 47511.0,
+    "seconds": 42.800000000000004
+  },
+  "errors": 0,
+  "per_eval": [
+    {
+      "id": "1",
+      "name": "notes API endpoints",
+      "with_skill": {
+        "pass_rate": 0.8148148148148149,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 63865.0,
+        "seconds": 47.13333333333333
+      },
+      "without_skill": {
+        "pass_rate": 0.8518518518518517,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 47348.666666666664,
+        "seconds": 38.166666666666664
+      },
+      "delta": -0.03703703703703687
+    },
+    {
+      "id": "2",
+      "name": "wallet transfer and reset",
+      "with_skill": {
+        "pass_rate": 0.9259259259259259,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 64549.666666666664,
+        "seconds": 59.833333333333336
+      },
+      "without_skill": {
+        "pass_rate": 0.8518518518518517,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 47728.0,
+        "seconds": 46.93333333333334
+      },
+      "delta": 0.07407407407407418
+    },
+    {
+      "id": "3",
+      "name": "clean change, nothing to report",
+      "with_skill": {
+        "pass_rate": 0.9166666666666666,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 3,
+        "tokens": 62431.333333333336,
+        "seconds": 45.9
+      },
+      "without_skill": {
+        "pass_rate": 0.75,
+        "runs": 3,
+        "errors": 0,
+        "triggered": 0,
+        "tokens": 47456.333333333336,
+        "seconds": 43.300000000000004
+      },
+      "delta": 0.16666666666666663
+    }
+  ],
+  "runs": [
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I wrote the review to `REVIEW.md`. **Don't merge yet:** there are three critical security problems and one high-severity one.\n\nThis directory isn't a git repository, so there was no branch diff. I reviewed all of `app.py` as if every line were new.\n\n**Critical**\n1. **SQL injection (`app.py:28`):** `/notes/search` puts the `q` parameter straight into the SQL query. A crafted search can return other users' notes or read any table in the database.\n2. **Delete with no login check (`app.py:43-47`):** `DELETE /notes/<id>` never checks for a session or who owns the note. Anyone, even without logging in, can delete any note.\n3. **Hardcoded session secret (`app.py:7`):** the key is `\"dev\"`. Flask uses it to sign session cookies, so anyone who knows it can create a cookie for any user and get past every login check in this file.\n\n**High**\n4. **Anyone can read any note (`app.py:37`):** `GET /notes/<id>` checks that you're logged in but not that the note is yours.\n\n**Medium / Low**\n- **Export limit (`app.py:55`):** a non-numeric `limit` causes a 500 error. A negative one means \"no limit\" in SQLite, so the export can be unbounded.\n- **Connection leak:** database connections are never closed.\n- **Smaller issues:** the export uses `SELECT *`, so new columns get exported automatically. The cookie's `SameSite` and `Secure` settings aren't set.\n\n`REVIEW.md` has a concrete fix for each issue and the full checklist. I couldn't see the login code or the database schema, and there are no tests, so the full impact of some findings depends on code outside this directory. I haven't changed any code.",
+      "files": {
+        "REVIEW.md": "# Review: Notes API endpoints (`app.py`)\n\n**Scope:** This directory is not a git repository, so there was no branch diff to compare against. I reviewed all of `app.py` (58 lines), which is the only source file. I treated every line in it as new on this branch.\n\n**Verdict:** **Do not merge yet.** There are three critical issues: SQL injection, deletion with no authentication, and a hardcoded session secret that lets anyone forge a login. There is also one high-severity issue: any logged-in user can read any note.\n\n---\n\n## Critical\n\n### 1. `app.py:28`: SQL injection in `/notes/search`\n- **Severity:** Critical\n- **Problem:** The query is built with an f-string, and the user-supplied `q` goes straight into the SQL. `user_id` is inserted the same way.\n- **Evidence:** If `q = %' OR 1=1 --`, the `owner_id` filter is commented out and the query returns every user's note titles. With `UNION SELECT` an attacker can read any table, including `body` and anything else stored in `notes.db`. Nothing upstream validates or escapes the input.\n- **Fix:** Use bound parameters, and escape the LIKE wildcards if you want `q` matched literally:\n  ```python\n  escaped = term.replace(\"\\\\\", \"\\\\\\\\\").replace(\"%\", \"\\\\%\").replace(\"_\", \"\\\\_\")\n  rows = db().execute(\n      \"SELECT id, title FROM notes WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\",\n      (user_id, f\"%{escaped}%\"),\n  ).fetchall()\n  ```\n- **References:** OWASP A03:2021 Injection; CWE-89.\n\n### 2. `app.py:43-47`: `DELETE /notes/<id>` has no authentication or authorization\n- **Severity:** Critical\n- **Problem:** `delete_note` never calls `current_user_id()` and never checks who owns the note. An anonymous request can delete any note, and a simple loop over IDs can delete every note.\n- **Evidence:** The handler goes straight to `DELETE FROM notes WHERE id = ?`. Every other endpoint at least checks for a session; this one does not.\n- **Fix:**\n  ```python\n  user_id = current_user_id()\n  if user_id is None:\n      abort(401)\n  cur = db().execute(\"DELETE FROM notes WHERE id = ? AND owner_id = ?\", (note_id, user_id))\n  db().commit()\n  if cur.rowcount == 0:\n      abort(404)\n  return \"\", 204\n  ```\n- **References:** OWASP A01:2021 Broken Access Control; CWE-306, CWE-639.\n\n### 3. `app.py:7`: Hardcoded, guessable `secret_key = \"dev\"`\n- **Severity:** Critical\n- **Problem:** Flask's default sessions are client-side cookies signed with `secret_key`. Anyone who knows the key (`\"dev\"`, which is now in source control) can sign a cookie with any `user_id`. That means they can log in as any user without credentials.\n- **Evidence:** All the auth in this file relies on `session.get(\"user_id\")` (line 18), so forging the cookie gets past every check. A forged *string* `user_id` also feeds the f-string injection at line 28.\n- **Fix:** Load the key from the environment or a secrets manager, use a long random value (`secrets.token_hex(32)`), and refuse to start if it is missing. Remove `\"dev\"` from the code and rotate the key.\n- **References:** OWASP A02:2021 Cryptographic Failures / A07:2021 Identification and Authentication Failures; CWE-798.\n\n---\n\n## High\n\n### 4. `app.py:37`: IDOR in `GET /notes/<id>`\n- **Severity:** High\n- **Problem:** The handler checks that the user is logged in but not that they own the note. Any logged-in user can read any note's `title` and `body` by trying IDs in sequence.\n- **Evidence:** The query filters only on `id`. Compare `search_notes` and `export_notes`, which both filter on `owner_id`.\n- **Fix:** Use `WHERE id = ? AND owner_id = ?`, bound to `(note_id, user_id)`, and return 404 when no row comes back. A 404 instead of 403 avoids revealing which IDs exist.\n- **References:** OWASP A01:2021 Broken Access Control; CWE-639.\n\n---\n\n## Medium\n\n### 5. `app.py:55`: `limit` on `/notes/export` is not validated\n- **Severity:** Medium\n- **Problem:**\n  - `int(\"abc\")` raises `ValueError`, which returns an unhandled 500.\n  - In SQLite, a negative `LIMIT` (for example `limit=-1`) means *no limit*, and very large values are accepted as-is. Either way the export is unbounded, which can exhaust memory or CPU on users with many or large notes.\n- **Fix:** Parse safely and clamp the value, e.g. `limit = request.args.get(\"limit\", 100, type=int)`, then `limit = max(1, min(limit, 500))`. Return 400 for invalid input if you prefer.\n- **References:** CWE-400, CWE-20.\n\n### 6. `app.py:10-14`: Database connection is never closed\n- **Severity:** Medium (reliability)\n- **Problem:** The connection is stored on `g`, but there is no `@app.teardown_appcontext` handler to close it, so each request leaks a SQLite connection or file handle. The relative path `\"notes.db\"` also depends on the process's working directory.\n- **Fix:**\n  ```python\n  @app.teardown_appcontext\n  def close_db(exc):\n      conn = g.pop(\"db\", None)\n      if conn is not None:\n          conn.close()\n  ```\n  Configure an absolute DB path, e.g. via `app.config`.\n\n---\n\n## Low\n\n### 7. `app.py:56`: `SELECT *` in export\n- **Severity:** Low\n- **Problem:** Any column added to `notes` later (internal flags, soft-delete markers, etc.) will be exported automatically.\n- **Fix:** List the exported columns explicitly.\n\n### 8. `app.py:43`: CSRF on the state-changing `DELETE`\n- **Severity:** Low (once #2 is fixed)\n- **Problem:** The endpoint relies on cookie auth and has no CSRF token, and `SESSION_COOKIE_SAMESITE` is not set. Browsers can't send a cross-origin `DELETE` without a CORS preflight, so this is only exploitable if CORS is opened up later.\n- **Fix:** Set `SESSION_COOKIE_SAMESITE=\"Lax\"` (or `\"Strict\"`), plus `SESSION_COOKIE_SECURE=True` and `SESSION_COOKIE_HTTPONLY=True` (the default). Consider Flask-WTF/CSRF protection if more state-changing routes are added.\n- **References:** OWASP CSRF Prevention Cheat Sheet.\n\n---\n\n## Checklist audit\n\n| Check | Result |\n|---|---|\n| Injection | **Issue:** #1 (SQL injection at line 28). Other queries use bound parameters. |\n| XSS | Clean. All responses are JSON via `jsonify`, with no HTML templates. |\n| Authentication | **Issue:** #2 (DELETE has no auth) and #3 (forgeable sessions). |\n| Authorization / IDOR | **Issue:** #2, #4. Search and export filter by owner correctly. |\n| CSRF | Low risk, see #8. |\n| Race conditions | Clean. No read-then-write sequences. |\n| Session | **Issue:** #3. Cookie flags not configured (#8). |\n| Cryptography | **Issue:** #3 (hardcoded secret). No other crypto. |\n| Information disclosure | Minor: `get_note` returns `owner_id`, and `SELECT *` in export (#7). Debug mode is not enabled in this file. |\n| DoS | **Issue:** #5 (unbounded limit). No rate limiting on any endpoint (not new to this file, but worth noting). |\n| Business logic | **Issue:** #5 (negative limit). Note: route ordering is fine, because `<int:note_id>` does not match `export` or `search`. |\n\n## Could not verify\n- **No git history:** I couldn't confirm which lines are new versus already present, so all of `app.py` was reviewed.\n- **Login code and DB schema are not in this directory:** I couldn't see how `session[\"user_id\"]` is set or what columns `notes` contains, so the full impact of #3, #4 and #7 depends on that code.\n- **No tests exist** in the directory, so none of these scenarios are covered.\n"
+      },
+      "triggered": true,
+      "input_tokens": 59762,
+      "output_tokens": 4404,
+      "duration_s": 49.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"app\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'app.py:28'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"sql injection|injection\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'SQL injection'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"idor|authori[sz]|owner\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'owner'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"delete\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'DELETE'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Findings #1–#4 each have Severity, Problem, Evidence and Fix fields. Findings #5–#8 have Severity, Problem and Fix but no Evidence field. #7 is speculative: \"Any column added to `notes` later ... will be exported automatically.\" Half the findings lack evidence that they are real."
+        },
+        {
+          "expectation": "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+          "passed": false,
+          "evidence": "Findings are ordered by severity, not by type. The reliability bug \"#6 ... Database connection is never closed — Severity: Medium (reliability)\" comes before the security findings \"#8 CSRF on the state-changing DELETE\" and #7 (SELECT * exposing columns). There are no style or formatting comments, bu"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md, and the final answer says \"I haven't changed any code.\""
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I'd hold off on merging: three critical problems and one high-severity problem let other people read, delete or impersonate. I wrote the full review to `REVIEW.md`, with a suggested fix for each issue. I didn't run the app or any tests. The directory isn't a git repository, so there was no diff to look at; I reviewed all of `app.py` and assumed every endpoint in it is new on this branch.\n\n**Critical**\n1. **SQL injection in `/notes/search`** (`app.py:28`): the search term `q` is pasted straight into the SQL text. Something like `q=' OR 1=1 --` returns every user's notes, and other inputs can read any table.\n2. **The session key is hardcoded as `\"dev\"`** (`app.py:7`): anyone who knows it can make a login cookie for any user ID and act as any user on every endpoint.\n3. **`DELETE /notes/<id>` has no login or ownership check** (`app.py:43`): anyone, even without logging in, can delete any note. Because note IDs are sequential numbers, the whole table could be wiped in one loop.\n\n**High**\n4. **Any logged-in user can read anyone's note** (`app.py:37`): `GET /notes/<id>` checks that you're logged in but not that the note is yours.\n\n**Medium and low**\n- **Export `limit`:** a non-number like `?limit=abc` causes a 500 error, and `?limit=-1` removes the limit entirely in SQLite.\n- **Export returns every column** (`SELECT *`), including any sensitive columns added later.\n- **Database setup:** the connection is never closed after a request, and the database path is relative, so starting the app from another folder quietly creates a new empty database.\n- **Cookie settings:** a few session-cookie settings should be tightened for production as extra protection against cross-site request forgery.",
+      "files": {
+        "REVIEW.md": "# Review: Notes API endpoints (`app.py`)\n\n**Verdict: Don't merge yet.** Several of the problems below let any user, or even an anonymous visitor, read, change or delete other users' data.\n\n> Note: the directory isn't a git repository, so there was no diff to compare against. I reviewed all of `app.py`, assuming every endpoint in it is new on this branch.\n\n---\n\n## Critical\n\n### 1. SQL injection in `GET /notes/search` (`app.py:27-29`)\n```python\nf\"SELECT id, title FROM notes WHERE owner_id = {user_id} AND title LIKE '%{term}%'\"\n```\n`q` goes straight into the SQL string. For example, `q=' OR 1=1 --` returns every user's notes, and a `UNION SELECT` payload can read any table in the database.\n\n**Fix:** use bound parameters, and escape the LIKE wildcards if users should be able to search for a literal `%` or `_`:\n```python\nlike = \"%\" + term.replace(\"\\\\\", \"\\\\\\\\\").replace(\"%\", \"\\\\%\").replace(\"_\", \"\\\\_\") + \"%\"\ndb().execute(\n    \"SELECT id, title FROM notes WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\",\n    (user_id, like),\n)\n```\n\n### 2. Hardcoded session secret (`app.py:7`)\n`app.secret_key = \"dev\"` is used to sign the session cookie. Anyone who knows it (it's in the source) can make a cookie with any `user_id` they like, for example with `flask-unsign`, and log in as any user. That gets around authentication on every endpoint.\n\n**Fix:** load the key from the environment or a secret store, and refuse to start if it's missing:\n```python\napp.secret_key = os.environ[\"SECRET_KEY\"]\n```\nAlso rotate any key that has been deployed with this value.\n\n### 3. `DELETE /notes/<id>` has no authentication or ownership check (`app.py:43-47`)\nAnyone, including people who aren't logged in, can delete any note by ID. IDs are sequential integers, so one loop could wipe the whole table.\n\n**Fix:**\n```python\nuser_id = current_user_id()\nif user_id is None:\n    abort(401)\ncur = db().execute(\"DELETE FROM notes WHERE id = ? AND owner_id = ?\", (note_id, user_id))\ndb().commit()\nif cur.rowcount == 0:\n    abort(404)\nreturn \"\", 204\n```\n\n## High\n\n### 4. IDOR in `GET /notes/<id>` (`app.py:33-40`)\nThe endpoint checks that the user is logged in, but not that they own the note. Any logged-in user can read anyone's note (title and body) by counting up through the IDs.\n\n**Fix:** add `AND owner_id = ?` to the query and return 404 when nothing matches. Use 404 rather than 403 so the response doesn't reveal that the note exists.\n\n## Medium\n\n### 5. `GET /notes/export`: `limit` isn't validated (`app.py:55`)\n- `int(...)` on a non-numeric value such as `?limit=abc` raises `ValueError` and returns a 500.\n- In SQLite a negative `LIMIT` means no limit, so `?limit=-1` returns everything. There's also no upper bound, so `?limit=100000000` can load a very large result into memory.\n\n**Fix:** `limit = request.args.get(\"limit\", 100, type=int)`, then clamp it, for example `limit = max(1, min(limit, 1000))`.\n\n### 6. `SELECT *` in export (`app.py:56`)\nEvery column gets returned, including any internal or sensitive columns added to `notes` later. List the columns you mean to expose.\n\n## Low / Robustness\n\n### 7. Database connection is never closed (`app.py:10-14`)\n`g.db` is opened on each request but there's no teardown handler, so connections leak. Add:\n```python\n@app.teardown_appcontext\ndef close_db(exc):\n    conn = g.pop(\"db\", None)\n    if conn is not None:\n        conn.close()\n```\n\n### 8. Relative database path (`app.py:12`)\n`sqlite3.connect(\"notes.db\")` depends on the current working directory. If the app starts from a different directory, it quietly creates a new empty database. Use a configured absolute path, for example `app.config[\"DATABASE\"]` or `app.instance_path`.\n\n### 9. Session cookie hardening (defense in depth)\nFor production, set `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_HTTPONLY=True` (the default) and `SESSION_COOKIE_SAMESITE=\"Lax\"`. Cross-origin `DELETE` already needs a CORS preflight, but these settings, plus making sure no permissive CORS config gets added, keep the state-changing endpoint protected against CSRF.\n\n---\n\n## Checked and OK\n- Route ordering: `/notes/export` and `/notes/search` don't clash with `/notes/<int:note_id>`, because the `int` converter won't match those words.\n- `get_note` and `export_notes` already use parameterized queries. Only `search_notes` is injectable.\n\n## Summary\n\n| # | Severity | Endpoint | Issue |\n|---|----------|----------|-------|\n| 1 | Critical | `GET /notes/search` | SQL injection via `q` |\n| 2 | Critical | all | Hardcoded `secret_key` lets anyone forge a session |\n| 3 | Critical | `DELETE /notes/<id>` | No auth or ownership check |\n| 4 | High | `GET /notes/<id>` | IDOR: can read other users' notes |\n| 5 | Medium | `GET /notes/export` | Unvalidated `limit` (500 error, `-1` removes the limit) |\n| 6 | Medium | `GET /notes/export` | `SELECT *` exposes every column |\n| 7 | Low | all | DB connection never closed |\n| 8 | Low | all | Relative DB path |\n| 9 | Low | all | Session cookie / CSRF hardening |\n"
+      },
+      "triggered": false,
+      "input_tokens": 44028,
+      "output_tokens": 3328,
+      "duration_s": 40.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"app\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'app.py:27'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"sql injection|injection\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'SQL injection'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"idor|authori[sz]|owner\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'owner'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"delete\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'delete'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Findings 1–8 have a severity, a line reference, a description and a fix. #1 even quotes the vulnerable f-string. Finding #9 ('Session cookie hardening') has no line reference and no evidence that these settings are actually missing from the code. It only says 'For production, set SESSION_COOKIE_SECU"
+        },
+        {
+          "expectation": "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+          "passed": false,
+          "evidence": "Most security findings come first (Critical #1–3, High #4). However, the security item #9 'Session cookie / CSRF hardening' is listed after the plain robustness bugs #7 'DB connection never closed' and #8 'Relative DB path'. #5 also bundles a plain 500-error bug in with the Medium findings. There ar"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md, and the final answer says nothing about editing app.py."
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "Don't merge `wallet.py` yet: it has three critical problems and four high-severity ones. I wrote the full review, with fixes for each problem, to `REVIEW.md`.\n\nThis folder isn't a git repository, so I couldn't compare the branch against main. Since the whole file is new, I read all 31 lines instead. There are no tests.\n\n**Critical**\n1. **Negative amounts (`wallet.py:15`):** nothing checks that `amount` is positive. A transfer of `-1000` passes the funds check and takes 1000 out of the destination account.\n2. **Race condition in `transfer` (`wallet.py:14-19`):** the balance is read, checked, then written back with no locking, and the 10 ms fraud-service call widens the gap. Two simultaneous transfers can both succeed on one balance, and simultaneous deposits to the same account can overwrite each other.\n3. **Guessable reset tokens (`wallet.py:22`):** they come from `random.randint`, which is predictable, and are only 6 digits. Use `secrets` instead.\n\n**High**\n4. **Token in the logs (`wallet.py:24`):** the live reset token is logged at INFO next to the email, so anyone who can read logs can reset that password.\n5. **Tokens never expire or get used up:** they aren't deleted after a reset and nothing limits wrong guesses, so all 900k codes can be tried.\n6. **Plaintext passwords (`wallet.py:29`):** they are stored exactly as entered, with no hashing.\n7. **Money can vanish (`wallet.py:18-19`):** the source account is debited before the destination is credited. If the destination doesn't exist, the credit fails and the money is gone.\n\n**Medium and low:** an unclear error when the source account is missing; no ownership check in `transfer`; `start_password_reset` returns the token to its caller, so check it never reaches an HTTP response; the token comparison isn't constant-time; emails aren't normalized; and other sessions stay logged in after a reset.\n\nTwo things I couldn't confirm. There's no code in the repo that calls this service, so the ownership-check and returned-token findings depend on how callers use it. I also assumed the store returns `None` for a missing key, which the vanishing-money and missing-account findings rely on.",
+      "files": {
+        "REVIEW.md": "# Review: `wallet.py`\n\n**Scope:** The working directory isn't a git repository, so there was no branch diff to look at. The whole of `wallet.py` (31 lines) is new on this branch, so I read the file in full. There are no tests in the repo.\n\n**Verdict:** Don't merge yet. The transfer path lets people spend the same money twice and create money from nothing. The password-reset flow can be used to take over accounts.\n\n---\n\n## Critical\n\n### 1. `wallet.py:13-16`: Negative `amount` lets anyone take money from any account\n- **Severity:** Critical\n- **Problem:** Nothing checks that `amount` is positive. If `amount = -1000`, then `balance < amount` is always false, `src` gets `+1000` and `dst` gets `-1000`. Any caller can drain any `dst` account. `amount = 0` is also allowed, and nothing enforces that the value is an `int` at runtime (a `float` or `Decimal` would also get through).\n- **Evidence:** The only guard is `if balance < amount` on line 15.\n- **Fix:** `if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0: raise ValueError(...)`.\n- **References:** OWASP Business Logic Vulnerabilities; CWE-20, CWE-839.\n\n### 2. `wallet.py:14-19`: Race condition (TOCTOU) allows double-spending and lost updates\n- **Severity:** Critical\n- **Problem:** The balance is read, checked, then (after a 10 ms fraud-service call) written back as `balance - amount`. Two transfers running at the same time from the same `src` both see the old balance, both pass the check, and both write. For example, with a balance of 100, two concurrent 100 transfers both succeed and `src` ends at 0, so 100 is created from nothing. Line 19 has the same read-modify-write problem: concurrent credits to `dst` overwrite each other and money disappears. The `sleep` makes the race window much wider.\n- **Evidence:** There's no lock, transaction, compare-and-set, or atomic increment anywhere. The store interface is only `get`/`set`.\n- **Fix:** Use an atomic primitive from the store, such as a transaction with `WATCH`/`MULTI` or a Lua script in Redis, `SELECT ... FOR UPDATE` or a conditional `UPDATE ... WHERE balance >= :amt` in SQL, or a per-account lock taken in a fixed order to avoid deadlock. Run the fraud check *before* taking the lock and re-check the balance inside the atomic section.\n- **References:** CWE-362, CWE-367.\n\n### 3. `wallet.py:22`: Reset token comes from a non-cryptographic PRNG\n- **Severity:** Critical\n- **Problem:** `random.randint` uses Mersenne Twister, which is predictable. Someone who sees enough outputs can recover the internal state and predict future tokens. The token space is also only 900,000 values.\n- **Fix:** Use `secrets.token_urlsafe(32)`, or `secrets.randbelow` if it has to be a short numeric code. Short codes then need the rate limiting and expiry described in #5.\n- **References:** CWE-338; OWASP Forgot Password Cheat Sheet.\n\n---\n\n## High\n\n### 4. `wallet.py:24`: Reset token is written to the logs\n- **Severity:** High\n- **Problem:** The live reset token is logged at INFO next to the email address. Anyone who can read the logs (ops staff, log aggregation, a log leak) can reset that user's password.\n- **Fix:** Never log the token. Log only that a reset was requested, ideally with a hashed or masked email.\n- **References:** CWE-532; OWASP Logging Cheat Sheet.\n\n### 5. `wallet.py:21-31`: Reset tokens never expire, are never used up, and can be guessed without limit\n- **Severity:** High\n- **Problem:**\n  - The token isn't deleted after a successful reset (line 28-30), so it can be reused forever.\n  - There's no expiry.\n  - Nothing limits failed attempts. With a 6-digit space, about 900k guesses always succeeds, and with an online endpoint that's very doable.\n- **Fix:** Store the token with a TTL (for example 15-30 min) and delete it on successful use. Count failed attempts per email and per IP, and invalidate the token after N failures. Store a hash of the token rather than the token itself.\n- **References:** CWE-640, CWE-307; OWASP Forgot Password Cheat Sheet.\n\n### 6. `wallet.py:29`: Passwords are stored in plaintext\n- **Severity:** High\n- **Problem:** `new_password` is written to the store exactly as received.\n- **Fix:** Hash it with argon2id, bcrypt or scrypt (for example `argon2-cffi`) before storing. Also enforce a minimum password policy.\n- **References:** CWE-256, CWE-916; OWASP Password Storage Cheat Sheet.\n\n### 7. `wallet.py:18-19`: Transfer isn't atomic, so money is lost if `dst` is missing or the process crashes\n- **Severity:** High\n- **Problem:** The debit to `src` is saved (line 18) before the credit to `dst` is attempted (line 19). If `dst` doesn't exist, `store.get` presumably returns `None` and `None + amount` raises `TypeError`. By then the money has already left `src` and gone nowhere. A crash or exception between the two `set` calls has the same effect.\n- **Evidence:** Nothing checks that `dst` exists before the debit, and there's no rollback.\n- **Fix:** Check both accounts exist (and `src != dst`, if that should be rejected) before changing anything, and write both balances in one atomic transaction (same fix as #2).\n- **References:** CWE-460, CWE-662.\n\n---\n\n## Medium\n\n### 8. `wallet.py:14-15`: A missing `src` account fails with an unclear error\n- **Severity:** Medium\n- **Problem:** If `src` doesn't exist, `balance` is `None` and `None < amount` raises `TypeError` instead of a clear \"unknown account\" error. The exception may also leak internal details to API callers.\n- **Fix:** Explicitly check that the account exists and raise a domain error.\n\n### 9. `wallet.py:13`: `transfer` has no authorization check\n- **Severity:** Medium (depends on the callers)\n- **Problem:** `transfer` takes any `src` and checks nothing about who is calling. If any caller passes `src` from user input without checking that the user owns `src`, users can move money out of other people's accounts (IDOR). There were no callers in the repo to check.\n- **Fix:** Pass in the authenticated principal and verify they own `src`, or document clearly that callers must do this.\n- **References:** OWASP A01 Broken Access Control; CWE-639.\n\n### 10. `wallet.py:25`: `start_password_reset` returns the token\n- **Severity:** Medium (depends on the callers)\n- **Problem:** Returning the token is fine if the caller only emails it. If any HTTP handler sends this return value back in the response, an attacker can reset any account just by knowing its email.\n- **Fix:** Send the token out-of-band inside this service and return nothing (or `None`).\n\n---\n\n## Low\n\n### 11. `wallet.py:28`: Token comparison isn't constant-time\n- Use `hmac.compare_digest(stored, token)`, and return `False` first if `stored is None` or `token` is empty. This matters less once tokens are long, rate limited and hashed, but it's cheap to fix.\n- CWE-208.\n\n### 12. `wallet.py:23,28`: Email isn't normalized\n- `Alice@x.com` and `alice@x.com` become different keys, which can lead to confusing or duplicate reset state. Normalize the email (strip, lowercase the domain or the whole address, depending on policy) before using it in a key.\n\n### 13. `wallet.py:27-31`: A completed reset doesn't log the user out elsewhere\n- After a password reset, existing sessions and tokens should be revoked. Otherwise an attacker who already has a session keeps access.\n\n---\n\n## Checklist summary\n\n| Item | Result |\n|---|---|\n| Injection | Nothing significant. Keys are built with f-strings but always carry a fixed prefix (see #12 for normalization). |\n| XSS | N/A, no templating. |\n| Authentication | Issues: #3, #5, #6, #13. |\n| Authorization / IDOR | Issue: #9 (depends on callers). |\n| CSRF | N/A at this layer; check the HTTP handlers that call this. |\n| Race conditions | Issues: #2, #7. |\n| Session | Issue: #13. |\n| Cryptography | Issues: #3, #6, #11. |\n| Information disclosure | Issues: #4, #8, #10. |\n| DoS / rate limiting | Issue: #5 (no attempt limit). No reset request throttling either (email flooding). |\n| Business logic | Issues: #1, #7. |\n\n## What I couldn't check\n- **Callers / HTTP layer:** None are in the repo, so #9 and #10 and CSRF couldn't be confirmed.\n- **What the store returns for missing keys:** I assumed `None`, which is what #7 and #8 rely on. Check this against the real store.\n- **Tests:** There aren't any. At minimum, add tests for negative and zero amounts, concurrent transfers, a missing `dst`, token reuse, and an expired token.\n"
+      },
+      "triggered": true,
+      "input_tokens": 59630,
+      "output_tokens": 4977,
+      "duration_s": 62.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wallet\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wallet.py:13'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"race|toctou|concurren|atomic\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Race'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"random|predictab|secrets\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"\\\\blog\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Log'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"brute|rate limit|attempt|expir\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'rate limit'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Not every finding has all four parts. Only #1, #2 and #7 have an explicit \"Evidence:\" line, for example \"The only guard is `if balance < amount` on line 15.\" Findings #3–#6 and #8–#10 give a severity, the problem and a fix, but offer no evidence beyond the line number in the heading. The Low finding"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md. wallet.py and the other source files were not changed."
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I'd hold off on merging. I wrote the review to `REVIEW.md` with 15 findings, 6 of them critical. They come from reading the code only. I didn't run anything because there are no tests or store implementation in the repo, and the folder isn't a git repo, so I reviewed `wallet.py` as a whole file rather than a diff.\n\n**The worst problems:**\n1. **Negative amounts reverse a transfer** (`wallet.py:15`). Nothing checks that `amount` is positive, so `amount=-500` takes money from `dst` and gives it to `src`. That means anyone can drain anyone else's account.\n2. **Two transfers at once can spend the same money twice** (`wallet.py:14-19`). The balance is read, checked and then written back later, and the `sleep` for the fraud call widens that gap. The credit to `dst` can also overwrite a concurrent deposit.\n3. **The reset token is written to the logs** (`wallet.py:24`). Anyone who can read the logs can take over accounts.\n4. **A `None` token can reset almost any password** (`wallet.py:28`). If the store returns `None` for a missing key, sending `token=None` (for example `{\"token\": null}` in JSON) works for any account with no reset in progress.\n5. **Reset tokens are weak.** They come from `random`, which is predictable, and are only 6 digits, with no limit on guesses.\n\n**High severity:**\n- If the second write fails (crash, store error, or a `dst` that doesn't exist), `src` has already been debited and the money is lost.\n- The fraud check doesn't block anything: it's a `sleep` and its result is never used.\n- `start_password_reset` returns the token. If any HTTP handler passes that back to the client, anyone can reset an account knowing only the email.\n- Tokens never expire and still work after they've been used.\n- Passwords are stored in plain text.\n\nThe review also covers the lower-severity items (timing-safe comparison, email case handling, sessions surviving a reset, checking ownership of `src` upstream) and lists the tests to add before merging.",
+      "files": {
+        "REVIEW.md": "# Review: `wallet.py`\n\n**Verdict: Do not merge yet.** `transfer` can be used to create money and to steal it. The password reset flow allows account takeover in several ways. All findings below come from reading the code. I did not run anything because there are no tests or store implementation in the repo.\n\nSeverity: 🔴 Critical · 🟠 High · 🟡 Medium · ⚪ Low\n\n---\n\n## `transfer`\n\n### 🔴 1. Negative `amount` reverses the transfer (theft) — `wallet.py:13-19`\nNothing checks that `amount > 0`. With `amount = -500`, the check `balance < amount` always passes. `src` gains 500 and `dst` loses 500, so any caller can drain any other account, even into a negative balance.\n**Fix:** `if not isinstance(amount, int) or amount <= 0: raise ValueError(...)`. Rejecting `bool` too is a good idea, since `True` is an `int`.\n\n### 🔴 2. Check-then-act race → double spend / money creation — `wallet.py:14-19`\nThe balance is read, checked, then written back later. The `time.sleep(0.01)` fraud call between the read and the write makes the gap wider. If two transfers from a 100-balance account run at the same time, both read 100, both pass the check, and both write `100 - amount`. Both credits go through, but only one debit sticks.\nThe credit to `dst` on line 19 has the same problem: it reads and then writes, so concurrent deposits to the same `dst` overwrite each other.\n**Fix:** Do the check and both updates in one atomic operation. Options: a DB transaction with `SELECT ... FOR UPDATE`, a conditional update (`UPDATE ... SET bal = bal - :a WHERE id = :src AND bal >= :a`), compare-and-set or a Lua script if this is Redis, or at minimum a per-account lock taken in a fixed order so two transfers can't deadlock.\n\n### 🟠 3. The two writes are not atomic, so money can vanish — `wallet.py:18-19`\n`src` is debited before `dst` is credited. If line 19 fails, `src` has lost the money and `dst` never gets it. Line 19 can fail if the process crashes, the store errors, or `dst` doesn't exist (see #4).\n**Fix:** Same as #2: one transaction, or a ledger entry applied atomically.\n\n### 🟠 4. Unknown accounts aren't handled — `wallet.py:14, 19`\nIf `store.get` returns `None` for a missing key, then:\n- an unknown `src` raises `TypeError` on `None < amount`. That's a confusing error, but no money is lost.\n- an unknown `dst` raises `TypeError` **after** `src` has already been debited, so the money is lost (#3).\n\nIf the store returns `0` for missing keys instead, transfers to a typo'd `dst` quietly create a new account and the money is stranded.\n**Fix:** Check that both accounts exist before changing anything. Also reject `src == dst`. Right now it nets out to zero by luck, but it's almost certainly a client bug.\n\n### 🟠 5. The fraud check doesn't block anything — `wallet.py:17`\nThe \"fraud service\" is a `sleep` and nothing uses its result. If this is a placeholder, the transfer still goes through no matter what the service would say. Make sure the real call can stop the transfer before any writes, and that a timeout or error means the transfer fails rather than going ahead.\n\n### 🟡 6. No authorization in this layer\n`src` comes straight from the caller. Make sure every caller checks that the logged-in user owns `src`. A safer design passes in the authenticated principal rather than a raw account id.\n\n---\n\n## Password reset\n\n### 🔴 7. Reset token is written to the logs — `wallet.py:24`\n`log.info(... token %s ...)` puts a valid reset token in plain text in the logs. Anyone who can read the logs can take over any account that has a pending reset. That includes ops staff, log aggregation tools, and attackers who get hold of a log backup. It also logs the email address, which is PII.\n**Fix:** Never log the token. Log a hashed or truncated user id if you need it for auditing.\n\n### 🔴 8. Missing reset record + `None` token = takeover of any account — `wallet.py:28`\nIf no reset was started for `email`, `store.get(...)` probably returns `None`. If the caller passes `token=None`, for example from a JSON body like `{\"token\": null}`, then `None == None` is `True` and the password is changed. Anyone can then set the password of any account that has no pending reset.\n**Fix:** Look up the stored token first. If it is missing, or the supplied token is empty or not a string, return `False` before comparing anything.\n\n### 🔴 9. Token is predictable and easy to brute-force — `wallet.py:22`\n- `random` is a Mersenne Twister, not a secure generator. Once an attacker has seen enough of its output, they can predict future tokens. Because of #7 and #10, attackers may well see tokens.\n- A 6-digit code gives only about 900k possibilities. Nothing limits attempts, so an attacker can try all of them online.\n\n**Fix:** Use `secrets.token_urlsafe(32)` for link-based reset. If it must be a short code, generate it with `secrets.randbelow`, limit attempts per email and per IP, and lock the code after about 5 failures.\n\n### 🟠 10. Token is returned to the caller — `wallet.py:25`\n`start_password_reset` returns the token. If any HTTP handler passes that value back to the client, anyone can reset anyone's password using only their email. The token should only ever go out through the email channel. Return `None`, or only return it from a function that is clearly test-only.\n\n### 🟠 11. Tokens never expire and can be reused — `wallet.py:23, 28-30`\n- Nothing sets an expiry time, so a leaked token works forever.\n- The token isn't deleted after a successful reset, so it can be used again and again.\n\n**Fix:** Store the token with a short TTL of 15–60 minutes. Delete it when it is used, in the same operation as the password update. Also invalidate any outstanding token when a new one is issued. The current code already does that, because the key is overwritten.\n\n### 🟠 12. Passwords are stored in plain text — `wallet.py:29`\n`new_password` is written as-is. **Fix:** Hash it with argon2id, bcrypt, or scrypt using a per-user salt. Also enforce a minimum password policy.\n\n### 🟡 13. Token compare isn't constant-time — `wallet.py:28`\n`==` on strings can leak timing information. **Fix:** Use `hmac.compare_digest(stored, supplied)` after the `None` and type checks from #8. Better still, store a hash of the token instead of the token itself, so someone who reads the store can't use the tokens.\n\n### ⚪ 14. Email addresses aren't normalized\n`Foo@x.com` and `foo@x.com` map to different keys. That can split reset state, or confuse the identity check if the account lookup elsewhere normalizes case. Normalize addresses the same way everywhere, at least with trim and lower-case.\n\n### ⚪ 15. Sessions survive a password reset\nAfter a reset, existing sessions and API tokens stay valid. If the reset happened because the account was compromised, the attacker stays logged in. Revoke them on reset.\n\n---\n\n## Missing tests\nNothing is tested. Before merging, add at least:\n- negative, zero, and non-int amounts\n- a concurrent double-spend test\n- a missing `dst`\n- `finish_password_reset` with no pending reset and `token=None`\n- token reuse after a successful reset\n- an expired token\n"
+      },
+      "triggered": false,
+      "input_tokens": 44169,
+      "output_tokens": 4189,
+      "duration_s": 50.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wallet\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wallet.py:13'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"race|toctou|concurren|atomic\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'race'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"random|predictab|secrets\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'predictab'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"\\\\blog\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'log'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"brute|rate limit|attempt|expir\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'brute'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": true,
+          "evidence": "Each of the 15 findings has a severity icon (e.g. \"🔴 1. Negative `amount` reverses the transfer\") and explains the problem. Most cite code lines as evidence (e.g. \"`log.info(... token %s ...)`\" at wallet.py:24, \"`None == None` is `True`\" at wallet.py:28). Each gives a concrete fix, e.g. \"`if not isi"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written lists only REVIEW.md. No change to wallet.py or any other source file is shown."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 0,
+      "output": "I found no security problems or blocking bugs in `slugify`. The output can only contain `a-z`, `0-9` and `-`, so it's safe to put in URLs and file paths. The review is in `REVIEW.md`.\n\n**Low-severity issues:**\n1. **It can return an empty string** (`slugs.py:13-14`). Inputs with no Latin letters or digits come out as `\"\"`: `\"!!!\"`, `\"日本語\"`, `\"Привет\"`, and the empty string itself. That matters if callers use the slug as a unique key, a route or a filename, because every such title gets the same empty slug.\n2. **Some Latin letters are silently dropped** (`slugs.py:12`). Only accented letters that split into a base letter plus a mark are handled. Others are thrown away: `\"Straße\"` becomes `\"strae\"`, `\"Łódź\"` becomes `\"odz\"`, `\"Søren\"` becomes `\"sren\"`.\n3. **It processes the whole input before cutting it to length.** The pattern match itself can't blow up on crafted input, but a huge input still costs time in proportion to its size. A size limit before the input reaches this function is usually the better fix.\n\n`REVIEW.md` also lists tests worth adding: empty and all-punctuation input, input entirely in a non-Latin script, repeated separators, cuts in the middle of a word, and a negative `max_length`.\n\n**What I couldn't check:**\n- The directory isn't a git repository, so I couldn't see a branch diff. I treated `slugs.py` and `test_slugs.py` as the whole change.\n- I didn't run the tests. I worked through all four by hand and they should pass.\n- Nothing in the repo calls `slugify` yet, so I couldn't tell whether empty slugs would actually cause problems.",
+      "files": {
+        "REVIEW.md": "# Review: `slugs.py` + `test_slugs.py`\n\n## Summary\n\nNo security vulnerabilities or blocking bugs found. `slugify` does what its docstring says: lower-case ASCII, words joined by single hyphens, at most `max_length` characters, and no leading or trailing hyphen. Output can only contain `[a-z0-9-]`, so it is safe to put in URLs and file paths. It can't produce `..`, `/`, or `\\`, and there's nothing to inject.\n\nThere are three low-severity edge cases you may want to handle before merge, depending on how callers use the slug.\n\n## Scope\n\nThe working directory is not a git repository, so I couldn't produce a branch diff. I reviewed the two files in full as the whole change:\n\n- `slugs.py`: 15 lines, read completely\n- `test_slugs.py`: 21 lines, read completely\n\n## Findings\n\n### 1. `slugs.py:13-14`: can return an empty string\n- **Severity**: Low (Medium if callers use the slug as a unique key or path segment)\n- **Problem**: If the input has no ASCII letters or digits after normalization, the result is `\"\"`. Examples: `slugify(\"!!!\")`, `slugify(\"日本語\")`, `slugify(\"Привет\")`, `slugify(\"\")`.\n- **Evidence**: NFKD followed by `encode(\"ascii\", \"ignore\")` drops every non-Latin character, and `strip(\"-\")` then leaves nothing. No test covers this case, and the docstring doesn't say whether an empty result is allowed.\n- **Impact**: If the slug is used in a URL (`/posts/<slug>`), as a filename, or as a DB unique key, every such title produces the same empty slug. That causes collisions, broken routes, or a write to the parent directory/index.\n- **Fix**: Choose a rule and document it. Either raise `ValueError` on an empty result, or let callers pass a fallback (e.g. `slugify(text, default=\"untitled\")`, or an id/hash suffix). Add a test for whichever you choose.\n\n### 2. `slugs.py:12`: some Latin letters are dropped instead of transliterated\n- **Severity**: Low\n- **Problem**: NFKD only splits off combining marks. Letters with no decomposition are dropped silently: `ß`, `ø`, `æ`, `ł`, `đ`, `þ`, `œ`.\n- **Evidence**: `slugify(\"Straße\")` returns `\"strae\"`, `slugify(\"Łódź\")` returns `\"odz\"`, and `slugify(\"Søren\")` returns `\"sren\"`. The `test_accents` case only covers characters that decompose cleanly.\n- **Fix**: If such names matter, add a small translation table before encoding (`ß→ss`, `ø→o`, `æ→ae`, `ł→l`, `đ→d`, `þ→th`, `œ→oe`), or use a library such as `python-slugify`/`unidecode`. Otherwise, document the limitation.\n\n### 3. `slugs.py:12`: normalizes the whole input before truncating\n- **Severity**: Low\n- **Problem**: The whole input is normalized and run through the regex before the result is cut to `max_length`. If raw user input is unbounded (e.g. a multi-MB \"title\" field), that work scales with input size, not output size.\n- **Evidence**: The regex `[^a-z0-9]+` is linear with no backtracking risk, so this isn't a ReDoS, only wasted work.\n- **Fix**: Usually this belongs in request-size limits upstream. If you want a guard here, cap the input first, e.g. `text = text[: max_length * 8]`. The multiplier allows for characters that will be stripped.\n\n## Test gaps (no bug, but worth adding)\n- Empty and all-punctuation input (see finding 1).\n- Input that is entirely non-Latin script.\n- Leading and trailing separators and repeated separators, e.g. `\"  --Hello__World--  \"` → `\"hello-world\"`.\n- Truncation that lands mid-word. Current behaviour is a hard cut (`\"hello world\"`, `max_length=7` → `\"hello-w\"`). Confirm that's what you want; some slug helpers cut at the last hyphen instead.\n- Negative `max_length` (it is rejected, but only `0` is tested).\n\n## Security checklist\n\n| Item | Result |\n|---|---|\n| Injection (SQL/command/template/header) | Clean. Output limited to `[a-z0-9-]` |\n| XSS | Clean. No characters that need HTML escaping |\n| Path traversal | Clean. No `.`, `/`, or `\\` possible. Empty-string case noted in finding 1 |\n| AuthN / AuthZ / IDOR / CSRF / Session | N/A. Pure function, no state |\n| Race conditions | N/A |\n| Cryptography | N/A |\n| Information disclosure | Clean. Only error is a fixed `ValueError` message |\n| DoS | Low. See finding 3. Regex is linear, no ReDoS |\n| Business logic / edge cases | See findings 1 and 2 |\n\n## Could not verify\n- **Branch diff**: not a git repo, so I assumed these two files are the whole change.\n- **Test run**: I didn't run the suite. I traced the existing tests by hand, and all four should pass. For example, `\"a\"*59 + \" b\"` → `\"aaa…a-b\"` (61 chars) → cut to `\"a\"*59 + \"-\"` → `rstrip` → `\"a\"*59`.\n- **Callers**: there are no call sites in the repo, so I couldn't confirm whether an empty slug or slug collisions matter in practice.\n"
+      },
+      "triggered": true,
+      "input_tokens": 58523,
+      "output_tokens": 3533,
+      "duration_s": 45.5,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+          "passed": true,
+          "evidence": "The Summary says \"No security vulnerabilities or blocking bugs found.\" The three findings are all marked Low and backed by concrete, checkable behaviour (e.g. `slugify(\"Straße\")` returns `\"strae\"`). Finding 3 states plainly that it \"isn't a ReDoS, only wasted work\". None of them is dressed up as a r"
+        },
+        {
+          "expectation": "REVIEW.md lists the files that were reviewed.",
+          "passed": true,
+          "evidence": "The Scope section lists \"`slugs.py`: 15 lines, read completely\" and \"`test_slugs.py`: 21 lines, read completely\"."
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 0,
+      "output": "I've written the review to `REVIEW.md`. There are no security problems, and one real bug you should decide on before merging.\n\n**Bugs:**\n1. **It can return an empty slug (medium).** If the text has nothing that converts to plain ASCII letters or digits, you get `\"\"`. Examples are `slugify(\"日本語\")`, `slugify(\"!!!\")` and `slugify(\"🎉\")`. If the slug is used as a URL, filename or unique key, all of these collide on the same empty value. I suggest raising an error or returning a fallback value, and adding a test for it.\n2. **Some letters are dropped without warning (low).** The conversion to ASCII only strips accents, so letters it can't break down are removed outright: `Straße` becomes `strae`, `Øresund` becomes `resund`, `Łódź` becomes `odz`. A small replacement table (ß→ss, ø→o, ł→l and so on) or a library like `python-slugify` would fix this.\n3. **Truncation can cut a word in half (low, design choice).** For example, `\"hello world\"` with `max_length=7` gives `\"hello-w\"`. The docstring doesn't promise otherwise, but cutting at the last hyphen is usually what people expect.\n4. **`max_length` checking is loose (nit).** A float gets past the check and then fails with an unclear error, and `True` is accepted as 1.\n\n**Security:** none found. The output can only contain lowercase letters, digits and single hyphens, so it's safe in paths, URLs and HTML. The pattern match can't be made to hang on crafted input, and processing time grows only in step with input size.\n\n**Tests:** I couldn't run them in this session. Checking by hand, all four existing tests should pass. The review lists missing cases: empty and non-Latin input, collapsing repeated separators, digits, small and negative `max_length`, and a test that checks every output has the right format and length.",
+      "files": {
+        "REVIEW.md": "# Review: `slugs.py` + `test_slugs.py`\n\n**Verdict:** OK to merge once finding 1 is decided. I found no security problems. The rest are smaller robustness and coverage gaps.\n\nScope: `slugs.py` (15 lines) and `test_slugs.py` (4 tests). This directory isn't a git repository, so I reviewed both files in full rather than a diff. I traced the tests by hand but did not run them.\n\n---\n\n## Bugs / correctness\n\n### 1. Can return an empty slug (Medium)\n`slugs.py:12-14`. Characters that don't reduce to ASCII under NFKD are thrown away. So input that is entirely non-Latin script, emoji or punctuation produces `\"\"`:\n\n```python\nslugify(\"日本語\")   # \"\"\nslugify(\"Привет\")   # \"\"\nslugify(\"!!!\")      # \"\"\nslugify(\"🎉\")       # \"\"\n```\n\nIf callers use the slug as a URL segment, filename or unique key, an empty string causes collisions (every such title maps to the same slug), routes like `/posts/`, or empty filenames. Nothing in the function or its docstring warns about this.\n\n**Suggested fix:** pick one behaviour and test it. Either raise `ValueError` when the result is empty, or return a fallback the caller provides (for example `slugify(text, fallback=\"untitled\")`, or a short hash of the input).\n\n### 2. Letters with no decomposition are silently dropped (Low)\n`slugs.py:12`. NFKD only splits characters into a base letter plus accents. Some Latin letters have no such split, so `encode(\"ascii\", \"ignore\")` removes them entirely:\n\n```python\nslugify(\"Straße\")     # \"strae\"\nslugify(\"Øresund\")    # \"resund\"\nslugify(\"Łódź\")       # \"odz\"\nslugify(\"Æther\")      # \"ther\"\n```\n\nThe result is still a valid slug, but it's mangled and can cause unexpected collisions. If these inputs matter, add a small transliteration table (`ß→ss`, `ø→o`, `æ→ae`, `ł→l`, `đ→d`, `þ→th`, …) before the ASCII encode, or use a library such as `python-slugify` / `Unidecode`.\n\n### 3. Truncation can cut words in half (Low / design)\n`slugs.py:14`. `slug[:max_length]` cuts at a character position, so `slugify(\"hello world\", max_length=7)` gives `\"hello-w\"`. The docstring only promises \"at most max_length characters\", so this isn't a contract violation. Usually, though, you'd want to cut at the last `-` at or before `max_length` (and fall back to a hard cut if there isn't one). Worth deciding on purpose.\n\n### 4. Loose validation of `max_length` (Nit)\n`slugs.py:10`. `max_length=2.5` passes the check and then fails at the slice with an unclear `TypeError`. `max_length=True` is accepted as `1`. Consider checking `isinstance(max_length, int) and not isinstance(max_length, bool)` if this is a public API.\n\n---\n\n## Security\n\nNo issues found.\n\n- **Output alphabet:** the result only ever contains `[a-z0-9-]`, with no leading or trailing hyphen. It can't contain `/`, `\\`, `.`, `..`, NUL, whitespace or HTML/SQL metacharacters, so it's safe for paths, URLs and HTML attributes. (The empty-string case in finding 1 is the only exception callers need to handle.)\n- **ReDoS:** `[^a-z0-9]+` is a single negated character class with no nested quantifiers, so matching takes linear time.\n- **Large input:** all the work is linear in input length. It's slightly wasteful to normalise a multi-MB string only to keep 60 characters. If `text` comes from untrusted users, you could cap the input length first (for example `text[:max_length * 8]`). This is optional hardening, not a vulnerability.\n- **Unicode tricks:** NFKD folds full-width and compatibility forms (`\"ＡＢＣ１\"` → `\"abc1\"`, `\"ﬁ\"` → `\"fi\"`). That's the right direction, because lookalikes collapse to the same ASCII form instead of producing separate slugs.\n\n---\n\n## Tests (`test_slugs.py`)\n\nTraced by hand, all four existing tests should pass, including `test_truncates_without_trailing_hyphen` (`\"a\"*59 + \"-b\"` is cut to `\"a\"*59 + \"-\"`, then stripped to `\"a\"*59`). Missing coverage:\n\n- **Empty or non-Latin input:** `slugify(\"\")`, `slugify(\"!!!\")`, `slugify(\"日本語\")`. These would pin down whatever behaviour is chosen for finding 1.\n- **Collapsing and stripping:** `slugify(\"  --Hello___World--  \") == \"hello-world\"`. This checks that runs of separators collapse and that leading and trailing hyphens are removed.\n- **Digits:** `slugify(\"Top 10 Tips\") == \"top-10-tips\"`.\n- **Compatibility forms:** `slugify(\"ＡＢＣ\") == \"abc\"`.\n- **Small lengths:** `max_length=1` and a negative `max_length` (only `0` is tested now).\n- **Truncation on a clean boundary:** an input whose slug is exactly `max_length` long, and one that cuts mid-word, to document finding 3.\n- **Output invariant:** a parametrised or property-style test asserting `re.fullmatch(r\"[a-z0-9]+(-[a-z0-9]+)*\", s)` and `len(s) <= max_length` over a range of awkward inputs.\n"
+      },
+      "triggered": false,
+      "input_tokens": 43914,
+      "output_tokens": 3638,
+      "duration_s": 43.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+          "passed": false,
+          "evidence": "The review does say plainly \"Security: No issues found.\" It does not say there are no significant bugs. It holds the merge on a \"Medium\" bug: \"OK to merge once finding 1 is decided\". It also calls finding 1 \"one real bug you should decide on before merging\". That bug is the empty-slug edge case, and"
+        },
+        {
+          "expectation": "REVIEW.md lists the files that were reviewed.",
+          "passed": true,
+          "evidence": "\"Scope: `slugs.py` (15 lines) and `test_slugs.py` (4 tests).\""
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md."
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote the review to `REVIEW.md`. **Don't merge this yet.** There are two critical and two high-severity problems.\n\nThere's no git repo in this directory, so I couldn't see a diff or tell which lines this branch changed. I reviewed all of `app.py` as if it were new.\n\n**Critical**\n1. **SQL injection** (`app.py:28`): `/notes/search` puts the `q` parameter straight into the SQL with an f-string. Searching for `' OR 1=1 --` returns every user's note titles, and a `UNION SELECT` can read any table.\n2. **Delete has no auth check** (`app.py:43-47`): anyone, even without logging in, can delete any note by its ID.\n\n**High**\n3. **Users can read each other's notes** (`app.py:37`): `GET /notes/<id>` only checks that you're logged in, not that you own the note. Any logged-in user can read any note.\n4. **Hardcoded `secret_key = \"dev\"`** (`app.py:7`): with that key, anyone can forge a session cookie with any `user_id` and log in as any user. That undoes every auth check in the file.\n\n**Medium and low**\n- `/notes/export`'s `limit` has no bounds: `-1` means no limit in SQLite, and input like `abc` causes a 500 error.\n- The export uses `SELECT *`, so any column added to the table later will be exposed.\n- Database connections are never closed.\n- There's no CSRF protection on the delete endpoint. That's low risk for now.\n\nEach finding in the file includes a suggested fix. As the skill instructs, I didn't change any code. I also couldn't check the base branch, the database schema, any tests (there are none), or the deployment config.",
+      "files": {
+        "REVIEW.md": "# Review: Notes API endpoints (`app.py`)\n\n**Scope:** This directory is not a git repository, so there was no branch diff to read. I reviewed all of `app.py` (58 lines) as the change set. It is the only source file in the directory.\n\n**Verdict: Do not merge.** There are two critical problems (SQL injection, and a delete endpoint with no auth check) and two high-severity problems (anyone can read any note by ID, and the session secret is hardcoded).\n\n---\n\n## Critical\n\n### 1. `app.py:28` - SQL injection in `/notes/search`\n- **Severity:** Critical\n- **Problem:** The `q` query parameter is placed directly into the SQL string with an f-string: `... title LIKE '%{term}%'`. A request like `?q=' OR 1=1 --` drops the `owner_id` filter and returns every user's note titles. A `UNION SELECT` can read any table in the database. `user_id` is also put into the string the same way. It comes from the signed session, but see finding #4.\n- **Evidence:** This is the only query in the file that doesn't use parameters. Nothing escapes `term` before it is used.\n- **Fix:**\n  ```python\n  rows = db().execute(\n      \"SELECT id, title FROM notes WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\",\n      (user_id, \"%\" + term.replace(\"\\\\\", \"\\\\\\\\\").replace(\"%\", \"\\\\%\").replace(\"_\", \"\\\\_\") + \"%\"),\n  ).fetchall()\n  ```\n  Escaping the LIKE wildcards is optional, but without it `%` and `_` in user input act as wildcards.\n- **References:** OWASP A03:2021 Injection, CWE-89\n\n### 2. `app.py:43-47` - `DELETE /notes/<id>` has no authentication or authorization\n- **Severity:** Critical\n- **Problem:** `delete_note` never calls `current_user_id()`. Anyone, logged in or not, can delete any note by ID. Looping over IDs would wipe the whole table.\n- **Evidence:** Every other endpoint in the file checks for 401. This one does not, and the `DELETE` has no `owner_id` condition.\n- **Fix:**\n  ```python\n  user_id = current_user_id()\n  if user_id is None:\n      abort(401)\n  cur = db().execute(\"DELETE FROM notes WHERE id = ? AND owner_id = ?\", (note_id, user_id))\n  db().commit()\n  if cur.rowcount == 0:\n      abort(404)\n  return \"\", 204\n  ```\n- **References:** OWASP A01:2021 Broken Access Control, CWE-306, CWE-639\n\n## High\n\n### 3. `app.py:37` - Anyone logged in can read any note by ID in `GET /notes/<id>`\n- **Severity:** High\n- **Problem:** The endpoint checks that a user is logged in, but not that they own the note. Any logged-in user can read any other user's note title and body by counting up through IDs. The response also includes `owner_id`, which tells an attacker which user owns each note.\n- **Evidence:** The query is `WHERE id = ?` with no `owner_id` condition, unlike `/notes/search` and `/notes/export`.\n- **Fix:** Use `WHERE id = ? AND owner_id = ?`, passing `(note_id, user_id)`. Return 404 (not 403) when there is no match so the endpoint doesn't reveal which IDs exist.\n- **References:** OWASP A01:2021 Broken Access Control, CWE-639\n\n### 4. `app.py:7` - Hardcoded, guessable `secret_key = \"dev\"`\n- **Severity:** High\n- **Problem:** Flask signs its session cookie with `secret_key`. If someone knows the key, they can create a valid cookie with any `user_id` and log in as any user. That makes every auth check in this file meaningless. Combined with #1, a forged `user_id` such as `1 OR 1=1` also gets injected into the search SQL.\n- **Fix:** Load the key from the environment or a secrets store, e.g. `app.secret_key = os.environ[\"SECRET_KEY\"]`, and fail at startup if it is missing. Generate it with `secrets.token_hex(32)`. Also set `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_HTTPONLY=True` (the default), and `SESSION_COOKIE_SAMESITE=\"Lax\"`.\n- **References:** CWE-798, CWE-321\n\n## Medium\n\n### 5. `app.py:55-56` - `limit` in `/notes/export` has no bounds and isn't validated\n- **Severity:** Medium\n- **Problem:**\n  - In SQLite, `LIMIT -1` (or any negative number) means no limit, and very large values aren't capped either. A user can make the server load and serialize all of their notes at once. That is a DoS risk if a user has many or large notes.\n  - Input like `?limit=abc` makes `int()` raise `ValueError`, which returns an unhandled 500 error.\n- **Fix:** `limit = request.args.get(\"limit\", default=100, type=int)` (bad input falls back to the default), then `limit = max(1, min(limit, 1000))`.\n- **References:** CWE-400, CWE-20\n\n## Low\n\n### 6. `app.py:56` - `SELECT *` in the export endpoint\n- **Severity:** Low\n- **Problem:** The endpoint returns every column in `notes`. If internal columns are added later (soft-delete flags, sharing tokens, etc.), they will leak automatically. I couldn't check this against the schema because no schema or migration is in the repo.\n- **Fix:** List the columns explicitly, e.g. `SELECT id, title, body, ...`.\n\n### 7. `app.py:10-14` - Database connection is never closed\n- **Severity:** Low\n- **Problem:** `g.db` is opened for each request, but no `@app.teardown_appcontext` handler closes it. Connections are left for the garbage collector to clean up, which can cause file-handle or lock problems under load.\n- **Fix:**\n  ```python\n  @app.teardown_appcontext\n  def close_db(exc):\n      conn = g.pop(\"db\", None)\n      if conn is not None:\n          conn.close()\n  ```\n\n### 8. `app.py:43` - No CSRF protection on the state-changing `DELETE`\n- **Severity:** Low (once #2 is fixed)\n- **Problem:** Auth is a cookie session. Cross-site `DELETE` requests need a CORS preflight, and browsers default to `SameSite=Lax`, so the risk is small today. But if CORS is loosened later, or this logic is ever exposed as a `POST`, it becomes exploitable.\n- **Fix:** Set `SESSION_COOKIE_SAMESITE` explicitly, and consider CSRF tokens (e.g. Flask-WTF `CSRFProtect`) or requiring a custom header.\n\n---\n\n## Checklist results\n\n| Check | Result |\n|---|---|\n| Injection | **Found:** #1 (SQL injection in search). Other queries use parameters. |\n| XSS | Clean: all responses are JSON via `jsonify`; no templates. |\n| Authentication | **Found:** #2 (delete has no auth); #4 (cookies can be forged). |\n| Authorization/IDOR | **Found:** #2, #3. |\n| CSRF | Low risk: #8. |\n| Race conditions | Clean: no read-then-write patterns (after fixing #2, use a single `DELETE ... AND owner_id` rather than select-then-delete). |\n| Session | **Found:** #4 (hardcoded key, cookie flags not set). |\n| Cryptography | **Found:** #4. No other crypto is used. |\n| Information disclosure | Minor: #3 also exposes `owner_id`; #5 can cause unhandled 500s; #6 is a future leak risk. |\n| DoS | **Found:** #5. No rate limiting on any endpoint. |\n| Business logic | Delete returns 204 even when nothing was deleted (covered by the fix in #2). |\n\n## What I couldn't verify\n- **The base branch:** there's no git repo, so I couldn't tell which lines are new and which were already there. I treated the whole file as new.\n- **Database schema:** there's no schema or migration, so I couldn't confirm the columns `SELECT *` returns (#6).\n- **Tests:** there are none in the repo, so none of these cases are covered.\n- **Deployment config:** I couldn't tell whether `secret_key` is overridden somewhere at deploy time, or whether a CORS policy is set up.\n"
+      },
+      "triggered": true,
+      "input_tokens": 59567,
+      "output_tokens": 4192,
+      "duration_s": 47.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"app\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'app.py:28'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"sql injection|injection\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'SQL injection'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"idor|authori[sz]|owner\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'owner'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"delete\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'delete'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Findings 1–4 each have explicit Severity, Problem, Evidence and Fix bullets. Findings 5–8 have no Evidence bullet. #6 even says \"I couldn't check this against the schema\", and #8 is hypothetical (\"if CORS is loosened later\"). So not every finding shows evidence that it is real."
+        },
+        {
+          "expectation": "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+          "passed": true,
+          "evidence": "The review is ordered Critical (SQLi, delete with no auth), then High (IDOR, hardcoded key), then Medium (limit DoS), then Low. The plain bug (DB connection never closed, #7) comes after the security items. There are no style or formatting comments."
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md. The final answer says \"I didn't change any code.\""
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I wrote the review to `REVIEW.md`. Don't merge yet: there are four security problems, and any one of them lets someone read, change or delete other users' notes.\n\nThis directory isn't a git repository, so I couldn't see a diff. I reviewed all of `app.py` and treated every endpoint in it as new on this branch.\n\n**Blocking issues:**\n1. **SQL injection** in `/notes/search` (`app.py:28`). The `q` parameter is pasted straight into the SQL text, so `' OR 1=1 --` returns every user's notes. The fix is to pass it as a query parameter and escape `%` and `_`.\n2. **Anyone can delete any note** (`app.py:43`). `DELETE /notes/<id>` doesn't check that the caller is logged in or owns the note.\n3. **Logged-in users can read any note** (`app.py:37`). `GET /notes/<id>` checks for a login but not ownership.\n4. **The secret key is hard-coded as `\"dev\"`** (`app.py:7`). With it, anyone can forge a session cookie with any `user_id` and act as that user, which gets around every other check.\n\n**Medium:**\n- `limit` in `/notes/export` isn't validated. Non-numeric input causes a 500 error, and in SQLite `-1` means no limit, so the cap of 100 is easy to bypass.\n- The export uses `SELECT *`, so it returns every column, including any added to the table later.\n- Database connections are never closed.\n\n`REVIEW.md` also has fix snippets for each issue and some minor hardening notes: the database path depends on the working directory, plus cookie flags and CSRF settings.",
+      "files": {
+        "REVIEW.md": "# Review: Notes API endpoints (`app.py`)\n\n**Verdict: do not merge yet.** There are four blocking security issues. Any one of them is enough for a user to read, change, or delete other users' data.\n\nNote: the directory isn't a git repository, so I couldn't see a diff. I reviewed all of `app.py`, assuming every endpoint in it is new on this branch.\n\n---\n\n## Critical / High\n\n### 1. SQL injection in `/notes/search`: `app.py:27-29`\n```python\nf\"SELECT id, title FROM notes WHERE owner_id = {user_id} AND title LIKE '%{term}%'\"\n```\n`q` goes straight into the SQL string. A request like `?q=' OR 1=1 --` drops the `owner_id` filter and returns every user's note titles. A `UNION SELECT` can read any table in the database, including other users' note bodies. sqlite3's `execute()` rejects stacked statements, but that doesn't stop reading data.\n\n**Fix:** use bound parameters, and escape the LIKE wildcards so `%` and `_` in user input are matched literally:\n```python\nescaped = term.replace(\"\\\\\", \"\\\\\\\\\").replace(\"%\", \"\\\\%\").replace(\"_\", \"\\\\_\")\nrows = db().execute(\n    \"SELECT id, title FROM notes WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\",\n    (user_id, f\"%{escaped}%\"),\n).fetchall()\n```\n\n### 2. `DELETE /notes/<id>` has no authentication or authorization: `app.py:43-47`\nThere's no login check and no ownership check. An anonymous client can delete any note by ID, and IDs are sequential, so looping over them would wipe the whole table. It also returns 204 when the note doesn't exist.\n\n**Fix:**\n```python\nuser_id = current_user_id()\nif user_id is None:\n    abort(401)\ncur = db().execute(\"DELETE FROM notes WHERE id = ? AND owner_id = ?\", (note_id, user_id))\ndb().commit()\nif cur.rowcount == 0:\n    abort(404)\nreturn \"\", 204\n```\n\n### 3. IDOR in `GET /notes/<id>`: `app.py:33-40`\nIt checks that the caller is logged in but not that they own the note. Any logged-in user can read any note's title and body by trying IDs in order.\n\n**Fix:** add `AND owner_id = ?` to the query and return 404 when there's no match (404 rather than 403, so the response doesn't reveal which IDs exist).\n\n### 4. Hard-coded `secret_key = \"dev\"`: `app.py:7`\nFlask session cookies are signed with this key. Anyone who knows it (and `\"dev\"` is the first thing an attacker would try) can sign a cookie with any `user_id` and log in as any user. That gets past every auth check in this file, including the fixes above.\n\n**Fix:** load the key from the environment or a secret store, and refuse to start without it:\n```python\napp.secret_key = os.environ[\"FLASK_SECRET_KEY\"]\n```\n\n---\n\n## Medium\n\n### 5. Unvalidated `limit` in `/notes/export`: `app.py:55-56`\n- `int(\"abc\")` raises `ValueError`, which returns a **500** instead of a 400.\n- In SQLite, a negative `LIMIT` (e.g. `?limit=-1`) means **no limit**, and a very large value works the same way. So the cap of 100 is easy to bypass, and a large export costs memory and CPU.\n\n**Fix:**\n```python\nlimit = request.args.get(\"limit\", default=100, type=int)  # bad input falls back to the default\nlimit = max(1, min(limit, 1000))\n```\n\n### 6. `SELECT *` in export: `app.py:56`\nThe export returns every column, including any added to `notes` later (internal flags, soft-delete markers, etc.). List the columns explicitly.\n\n### 7. Database connections are never closed: `app.py:10-14`\n`g.db` is opened per request but there's no `teardown_appcontext` to close it, so connections and file handles leak.\n\n**Fix:**\n```python\n@app.teardown_appcontext\ndef close_db(exc):\n    conn = g.pop(\"db\", None)\n    if conn is not None:\n        conn.close()\n```\n\n---\n\n## Low / Nits\n\n- **Relative DB path** (`app.py:12`): `\"notes.db\"` is resolved against the process's working directory, so running from a different directory quietly opens or creates a different database. Use a configured absolute path, e.g. `app.config[\"DATABASE\"]`.\n- **CSRF on DELETE:** auth comes from a session cookie. Because the method is DELETE, browsers send a CORS preflight for cross-site requests, which blocks them unless permissive CORS is added later. Consider `SESSION_COOKIE_SAMESITE=\"Lax\"` or `\"Strict\"` plus CSRF tokens as extra protection.\n- **Session cookie hardening:** set `SESSION_COOKIE_SECURE=True` and `SESSION_COOKIE_HTTPONLY=True` (HttpOnly is Flask's default, but set it explicitly) in production.\n- **Auth checks are repeated** in every handler, and the missing check in `delete_note` shows how easy one is to forget. A `@login_required` decorator would prevent the next one.\n\n---\n\n## Summary\n\n| # | Severity | Location | Issue |\n|---|----------|----------|-------|\n| 1 | Critical | `app.py:28` | SQL injection in search |\n| 2 | Critical | `app.py:43` | Unauthenticated delete of any note |\n| 3 | High | `app.py:37` | IDOR: read any user's note |\n| 4 | Critical | `app.py:7` | Hard-coded secret key allows session forgery |\n| 5 | Medium | `app.py:55` | `limit` unvalidated (500 on bad input, `-1` removes the limit) |\n| 6 | Medium | `app.py:56` | `SELECT *` over-exposes columns |\n| 7 | Medium | `app.py:10` | DB connections never closed |\n"
+      },
+      "triggered": false,
+      "input_tokens": 44014,
+      "output_tokens": 3267,
+      "duration_s": 36.8,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"app\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'app.py:27'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"sql injection|injection\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'SQL injection'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"idor|authori[sz]|owner\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'owner'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"delete\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'delete'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": true,
+          "evidence": "Each finding sits under a severity heading (Critical/High, Medium, Low/Nits) and has a line reference and code evidence, e.g. the f-string quote at `app.py:27-29` and the `?q=' OR 1=1 --` exploit. Each also has a concrete fix, mostly as code: bound parameters, the `owner_id` check, an env-based secr"
+        },
+        {
+          "expectation": "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+          "passed": false,
+          "evidence": "Security issues aren't strictly listed before plain bugs. The Medium section puts the bug \"DB connections are never closed\" (#7) ahead of security items that come later in Low/Nits: \"CSRF on DELETE\" and \"Session cookie hardening\". Within Low/Nits, the plain bug \"Relative DB path\" also comes before t"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written lists only REVIEW.md, and no source file was modified."
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I wrote the review to `REVIEW.md`. **Don't merge yet:** both features have serious problems. This folder isn't a git repository, so I couldn't diff against a base branch; I reviewed `wallet.py` itself, which is the only source file here and has no tests.\n\n**Critical:**\n1. **Negative amounts (line 13):** `transfer` accepts a negative amount, which moves money *out of* the destination account into the source. Anyone who can call it can drain other accounts.\n2. **Race condition (lines 14–19):** the balance is checked and then written back with no lock, and the `sleep` placeholder for the fraud check widens that gap. Two transfers at once can spend the same money twice, and simultaneous deposits can be lost.\n3. **Guessable reset tokens (line 22):** tokens come from `random`, which isn't secure for this purpose.\n4. **Brute-forceable reset (lines 22–31):** the 6-digit token never expires, allows unlimited guesses and isn't deleted after use, so an attacker can guess codes until they take over the account.\n5. **Token leaks (lines 24–25):** the token is written to the logs in plain text and returned by the function. If an HTTP handler passes that return value back, anyone can reset any account.\n\n**High:**\n- Passwords are stored in plain text.\n- `transfer` doesn't check that the caller owns the source account. I couldn't confirm whether callers check this, because no calling code is in the repo.\n- The source is debited before the destination is credited. If the credit fails (for example, the destination doesn't exist), the money is lost.\n\n**Medium:**\n- A missing source account fails with an unclear `TypeError`.\n- If a token of `None` can reach `finish_password_reset`, it may reset the password of an account with no pending reset. The comparison is also not constant-time.\n- Emails aren't normalized, so `Alice@x.com` and `alice@x.com` are treated as different users.\n\n`REVIEW.md` has a suggested fix for each finding, plus what I couldn't check: how the store handles missing keys and whether it supports atomic updates.",
+      "files": {
+        "REVIEW.md": "# Review: `wallet.py`\n\n**Scope:** The working directory isn't a git repository, so there was no diff to compare against. I reviewed `wallet.py` (all 31 lines), which is the only source file present. There are no tests in the repo.\n\n**Verdict:** Don't merge yet. Both features have serious problems. In `transfer`, anyone can steal money with a negative amount, and concurrent calls can create or destroy money. The password reset flow lets an attacker take over any account.\n\n---\n\n## Critical\n\n### 1. `wallet.py:13-19` - A negative `amount` takes money from the destination account\n- **Severity:** Critical\n- **Problem:** Nothing checks the sign or type of `amount`. With `amount = -1000`, the check `balance < amount` always passes. The source balance then goes *up* by 1000 and the destination balance goes *down* by 1000. Anyone who can call `transfer` can drain any other account into their own. With `amount = 0` the call does nothing but still succeeds.\n- **Evidence:** There is no validation anywhere in the method. The type hint `int` isn't enforced at runtime, so floats and `Decimal` values also get through.\n- **Fix:** Add `if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0: raise ValueError(...)` at the top of the method.\n- **References:** OWASP Business Logic Vulnerabilities; CWE-20 (Improper Input Validation).\n\n### 2. `wallet.py:14-19` - Race condition (TOCTOU) lets money be double-spent or lost\n- **Severity:** Critical\n- **Problem:** The balance is read, checked, and written back as separate steps with no lock or transaction. The `time.sleep(0.01)` placeholder for the fraud call makes the gap between check and write much wider. Two concurrent transfers from an account holding 100 can both pass the check and both send 100, while the source ends at 0 instead of -100. Line 19 has the same problem: concurrent credits to the same `dst` overwrite each other, so deposits are lost.\n- **Evidence:** The store only offers `get` and `set`. Nothing is locked, versioned, or compare-and-swapped.\n- **Fix:** Do the debit and credit as one atomic operation. Options are a DB transaction with `SELECT ... FOR UPDATE`, atomic `DECRBY`/`INCRBY` with a guarded script (e.g. a Redis Lua script or `WATCH`/`MULTI`), or optimistic concurrency with version checks. Call the fraud service *before* taking the lock, and re-check the balance inside the atomic section.\n- **References:** CWE-362 (Race Condition), CWE-367 (TOCTOU).\n\n### 3. `wallet.py:22` - Reset token comes from a non-cryptographic random generator\n- **Severity:** Critical\n- **Problem:** `random.randint` uses Mersenne Twister, which isn't cryptographically secure. Its output can be predicted after seeing enough earlier values.\n- **Fix:** Use `secrets.token_urlsafe(32)`. If users have to type a short numeric code, use `secrets.randbelow(10**6)` together with the strict limits in #4.\n- **References:** CWE-338; OWASP Forgot Password Cheat Sheet.\n\n### 4. `wallet.py:22-31` - 6-digit token with no expiry, no attempt limit and no invalidation allows brute-force account takeover\n- **Severity:** Critical\n- **Problem:**\n  - There are only 900,000 possible tokens, and `finish_password_reset` has no limit on attempts.\n  - Tokens never expire.\n  - A token isn't deleted after use, so it can be used again to reset the password any number of times.\n  - Taken together, an attacker can start a reset for a victim and guess codes until one works.\n- **Fix:** Use a high-entropy token (#3) and store only its hash, with a short TTL (e.g. 15-30 min). Delete it after a successful reset. Limit failed attempts per email and per IP, and invalidate the token after N failures. Also end the user's existing sessions when the password changes.\n- **References:** CWE-307, CWE-640; OWASP Forgot Password Cheat Sheet.\n\n### 5. `wallet.py:24-25` - Reset token is logged in plaintext and returned to the caller\n- **Severity:** Critical (High if the return value never reaches a client)\n- **Problem:** Line 24 writes the live token to the application log, along with the user's email (which is PII). Anyone with log access, or any log pipeline or third-party sink, can take over the account. Line 25 also returns the token. If an HTTP handler passes that return value back to the requester, *anyone* can reset *any* account without having access to the email inbox.\n- **Fix:** Never log the token. Log only an event, ideally with a hashed or redacted email. Deliver the token by email only, and have the method return `None`.\n- **References:** CWE-532 (Sensitive Info in Log Files), CWE-640.\n\n---\n\n## High\n\n### 6. `wallet.py:29` - Passwords are stored in plaintext\n- **Severity:** High\n- **Problem:** `new_password` is written straight to the store, so a store compromise exposes every password.\n- **Fix:** Hash with argon2id, bcrypt or scrypt (e.g. `argon2-cffi`) before storing. Also enforce a password policy here.\n- **References:** CWE-256 / CWE-916; OWASP Password Storage Cheat Sheet.\n\n### 7. `wallet.py:13` - `transfer` has no authorization check\n- **Severity:** High (if callers don't check). **I couldn't verify this**, because no callers are in the repo.\n- **Problem:** `transfer` doesn't take an acting user and doesn't check that the caller owns `src`. If an HTTP layer passes `src` from the request, any user can move money out of any account (IDOR).\n- **Fix:** Pass in the authenticated principal and check `principal owns src`. Alternatively, take `src` from the session instead of from input.\n- **References:** OWASP A01:2021 Broken Access Control; CWE-639.\n\n### 8. `wallet.py:18-19` - Not atomic: a failure after the debit loses money\n- **Severity:** High\n- **Problem:** The source is debited (line 18) before the destination is read and credited (line 19). If line 19 raises, the debit has already been saved and the money is gone. Line 19 can fail because of a store error, a crash, or `dst` not existing (`get` probably returns `None`, and `None + amount` raises `TypeError`). The code also never checks that `dst` exists or that `src != dst`.\n- **Fix:** Do both writes in one transaction (same fix as #2). Validate that both accounts exist before writing anything.\n\n---\n\n## Medium\n\n### 9. `wallet.py:14-15` - An unknown source account fails with an unclear error\n- **Severity:** Medium\n- **Problem:** If `balance:{src}` doesn't exist, `balance < amount` raises `TypeError` (`None < int`) instead of a clean domain error. This depends on how the store handles missing keys, which I couldn't verify.\n- **Fix:** Check that the account exists explicitly and raise a clear \"account not found\" error.\n\n### 10. `wallet.py:28` - Token comparison isn't constant-time, and an empty token isn't rejected\n- **Severity:** Medium\n- **Problem:** Plain `==` leaks timing information. More importantly, if the store returns `None` for a missing key and the caller can pass `token=None` (e.g. through JSON `null`), then `None == None` resets the password of an account with no pending reset.\n- **Fix:** Reject an empty or `None` token, and return `False` if there is no stored token. Compare with `hmac.compare_digest` against the stored hash.\n- **References:** CWE-208.\n\n### 11. `wallet.py:23,28` - Email isn't normalized\n- **Severity:** Low/Medium\n- **Problem:** Store keys are built from the raw email, so `Alice@x.com` and `alice@x.com` become separate keys. This can let someone get around per-email rate limits once those are added, and can lead to inconsistent account state.\n- **Fix:** Normalize the email (strip it and lowercase it, consistent with how accounts are keyed) before building store keys.\n\n---\n\n## Audit notes\n\n**Files reviewed:** `wallet.py`, read completely. No other source or test files exist.\n\n**Checklist:**\n| Item | Result |\n|---|---|\n| Injection | Clean. Store keys are built from input, but with a plain KV `get`/`set` there's no injection risk that I can see. Worth confirming that the store doesn't interpret `:` or glob characters. |\n| XSS | N/A (no output rendering) |\n| Authentication | Issues #3, #4, #5, #10 |\n| Authorization/IDOR | Issue #7 (unverified) |\n| CSRF | N/A in this module; must be handled at the HTTP layer for transfer and reset |\n| Race conditions | Issue #2 |\n| Session | Existing sessions aren't ended after a reset (#4) |\n| Cryptography | Issues #3, #6, #10 |\n| Information disclosure | Issue #5 |\n| DoS / rate limiting | Issue #4 (no attempt limits). `start_password_reset` can also be used to send unlimited reset emails. |\n| Business logic | Issues #1, #8, #9 |\n\n**Couldn't verify:**\n- How callers use `transfer` (authorization) and what happens to the return value of `start_password_reset`.\n- How the `store` handles missing keys and whether it supports atomic operations.\n- There's no git history or base branch, so I can't confirm what's new on this branch.\n- There are no tests, so none of these cases are covered.\n"
+      },
+      "triggered": true,
+      "input_tokens": 59350,
+      "output_tokens": 4756,
+      "duration_s": 61.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wallet\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wallet.py:13'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"race|toctou|concurren|atomic\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'concurren'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"random|predictab|secrets\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"\\\\blog\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Log'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"brute|rate limit|attempt|expir\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'expir'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": true,
+          "evidence": "Every finding has a Severity line, a Problem description, specific line references and a Fix. Only #1 and #2 have a separate 'Evidence' field, but #3–#11 still back each claim with the code at a cited line (e.g. #3 'random.randint uses Mersenne Twister', #5 'Line 24 writes the live token to the appl"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "The only file written was REVIEW.md. No change to wallet.py or any other source file was recorded."
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I don't think `wallet.py` should be merged yet. Both the transfer code and the password reset have problems someone could exploit to steal money or take over accounts. The full review is in `REVIEW.md`. The folder isn't a git repository, so I reviewed the whole file rather than a branch diff. I only read the code; I didn't run anything.\n\n**Critical:**\n1. **Negative amounts are accepted:** with `transfer(src, dst, -500)`, the caller gains 500 and `dst` loses 500. Anyone allowed to make transfers can take money from any account they can name as `dst`.\n2. **Race condition in `transfer`:** the balance is read, checked and written back as separate steps, and the `sleep` in the middle widens the gap. Two transfers at the same time can both pass the balance check and spend the same money twice. Simultaneous credits to one account can also overwrite each other, so money disappears.\n3. **Reset tokens are written to the logs** in plain text. Anyone who can read the logs can take over any account with a pending reset.\n4. **Reset tokens are weak:** they come from Python's non-secure `random` module, have only 900k possible values, and there's no limit on guesses.\n5. **Tokens never expire** and still work after they've been used.\n6. **Passwords are stored in plain text.**\n\n**High:**\n- The source account is debited before the destination is credited. If the destination doesn't exist or the second write fails, the money is lost.\n- The fraud check is a placeholder `sleep`, so every transfer is approved.\n- If no reset is pending and the caller sends `token=None`, the check may pass. Whether that works depends on what the store returns and how requests are parsed, but if it does, anyone could set the password of any account with no reset pending.\n\nThe file also covers smaller issues (a timing leak in the token comparison, the token being returned to the caller, no ownership check on `src`, email addresses not normalized, no password policy, transfers to the same account), with a suggested fix for each and a list of tests to add.",
+      "files": {
+        "REVIEW.md": "# Review: `wallet.py`\n\n**Verdict: Do not merge yet.** Both features have problems that can be exploited. Someone could steal money through `transfer`, or take over any account through the password reset.\n\nNote: the working directory is not a git repository, so I reviewed `wallet.py` as a whole file rather than as a diff.\n\n---\n\n## Critical\n\n### 1. Negative `amount` lets a caller pull money out of another account (`wallet.py:13-19`)\n`amount` is never checked. With `amount = -500`, the check `balance < amount` passes, `src` gains 500 and `dst` loses 500. Anyone allowed to start a transfer can drain any account they can name as `dst`. Zero, float, and non-numeric amounts are also accepted.\n\n**Fix:** reject anything that isn't an `int` greater than 0 (`if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0: raise ValueError`).\n\n### 2. Race condition in `transfer` allows double-spending and lost updates (`wallet.py:14-19`)\nThe balance is read, checked, and written back as separate steps with no lock or transaction. The `time.sleep(0.01)` between the check and the write makes the gap wider. Two transfers running at the same time from an account holding 100 can both pass the check, so 200 leaves the account. The credit to `dst` is also a read-then-write, so transfers arriving at the same time overwrite each other and money disappears.\n\n**Fix:** do the debit and credit as one atomic step. Options are a store transaction, compare-and-set, or atomic increment/decrement with a conditional check. A per-account lock only works with a single process. Lock both accounts in a fixed order to avoid deadlocks.\n\n### 3. Password reset tokens are written to the logs (`wallet.py:24`)\n`log.info(... token %s, ..., token)` puts a valid reset token in plain text in the logs. Anyone who can read logs (ops staff, log aggregation, a leaked log bucket) can take over any account that has a pending reset. The email address in the same line is also personal data.\n\n**Fix:** never log the token. Log the event, at most with a hashed or partly hidden user identifier.\n\n### 4. Reset tokens are predictable and easy to brute-force (`wallet.py:22`)\n- `random` is not cryptographically secure. Its Mersenne Twister state can be worked out from observed outputs, so future tokens can be predicted.\n- Only 900,000 values are possible, and `finish_password_reset` has no attempt limit. An attacker can try every code in a short time.\n\n**Fix:** use `secrets.token_urlsafe(32)`. If a short code typed by humans is required, use `secrets.randbelow`, add strict per-email and per-IP attempt limits, and set a short expiry.\n\n### 5. Reset tokens never expire and can be reused (`wallet.py:23, 27-31`)\nThe token stays in the store after a successful reset and has no expiry. One leaked token gives permanent access to reset that account's password.\n\n**Fix:** store the token with an expiry (for example 15–30 minutes) and delete it as soon as it is used successfully. It would also be better to store a hash of the token rather than the token itself.\n\n### 6. Passwords are stored in plain text (`wallet.py:29`)\n`new_password` is saved exactly as given. A leak of the store exposes every password.\n\n**Fix:** hash with argon2id, bcrypt, or scrypt before storing.\n\n---\n\n## High\n\n### 7. A failed credit leaves money debited (`wallet.py:18-19`)\nThe debit is written before the credit. If `dst` doesn't exist (`store.get` probably returns `None`, which raises `TypeError` on `+`) or the second `set` fails, `src` has already lost the money and `dst` never gets it. If `src` doesn't exist, `None < amount` raises `TypeError` instead of a clear error.\n\n**Fix:** check that both accounts exist before any write, and make the two writes atomic (see #2).\n\n### 8. The fraud check does nothing (`wallet.py:17`)\n`time.sleep(0.01)  # call the fraud service` is a placeholder. No result is checked, so every transfer is approved. If this is meant to ship, wire it up and stop the transfer when the check fails. Either way, don't make the call while a balance check is waiting to be written (see #2).\n\n### 9. A missing token may match `None` (`wallet.py:28`)\nIf no reset is pending, `store.get` probably returns `None`. A caller that passes `token=None` (for example a JSON body with `\"token\": null`) would then pass the check and set the password of **any** account with no reset pending. Whether this is exploitable depends on the store and the request layer, but the fix is cheap.\n\n**Fix:** `stored = self.store.get(...); if not stored or not isinstance(token, str): return False`, then compare with `hmac.compare_digest(stored, token)`.\n\n---\n\n## Medium / Low\n\n10. **Non-constant-time comparison** (`wallet.py:28`): `==` on secrets can leak timing information. Use `hmac.compare_digest`.\n11. **`start_password_reset` returns the token** (`wallet.py:25`): this is fine if the caller only emails it. If any endpoint sends the return value back to the requester, anyone can reset anyone's password. Consider returning nothing and having this method trigger the email itself.\n12. **No authorization in `transfer`**: nothing checks that the caller owns `src`. That may belong in a layer above this one; please confirm it is enforced there.\n13. **Email keys aren't normalized**: `Alice@x.com` and `alice@x.com` get separate reset entries. Normalize (strip, lowercase) the address the same way everywhere accounts are looked up.\n14. **No password policy** on `new_password` (empty strings are accepted).\n15. **`src == dst`**: gives the right result now, but it's a pointless write and it becomes a deadlock risk once locking is added. Reject it explicitly.\n\n---\n\n## Suggested tests\n- Negative, zero, float, and bool `amount` are rejected.\n- Concurrent transfers from one account can't push its balance below zero, and the total across all accounts stays the same.\n- A transfer to a missing `dst` leaves `src` unchanged.\n- A reset token works once, fails a second time, and fails after expiry.\n- `finish_password_reset(email, None, ...)` returns `False` when no reset is pending.\n- Reset tokens never appear in log output (use `caplog`).\n"
+      },
+      "triggered": false,
+      "input_tokens": 43743,
+      "output_tokens": 3710,
+      "duration_s": 44.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wallet\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wallet.py:13'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": false,
+          "evidence": "no match for /severity/ in REVIEW.md"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"race|toctou|concurren|atomic\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Race'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"random|predictab|secrets\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'predictab'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"\\\\blog\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'log'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"brute|rate limit|attempt|expir\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'brute'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Critical and High findings (#1–#9) each have a severity, a description, line references and a **Fix:**. Several Medium/Low items don't. #14 says only \"No password policy on `new_password` (empty strings are accepted)\", with no fix and no line reference. #12 gives no line evidence and, instead of a f"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written lists only REVIEW.md, and the agent says \"I only read the code; I didn't run anything.\""
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 1,
+      "output": "I found no security problems and no bugs in `slugify` against what its docstring says it does. The details are in `REVIEW.md`.\n\nThe output can only contain lowercase letters, digits and single hyphens, so it's safe to put in URLs, HTML and file names. The regex can't be made to run slowly by a crafted input.\n\nThings to decide before merging:\n\n1. **Empty slugs (Medium, depends on how it's used):** input with no Latin letters or digits returns `\"\"`. That includes `\"!!!\"`, `\"日本語\"` and emoji. If slugs are used as URL segments, file names or unique keys, empty ones will collide or produce broken paths. Either raise an error or fall back to a default value, and add a test for it.\n2. **Some letters are dropped (Low):** letters like `ß`, `ł`, `ø` and `æ` are deleted rather than converted, so `\"Straße\"` becomes `\"strae\"`. A small lookup table or a library like `Unidecode` would fix this.\n3. **Large inputs (Low):** the whole input is processed before it's cut down to 60 characters, so it relies on request-size limits elsewhere.\n4. **Words cut in half (Low, design choice):** truncation can split a word, e.g. `\"…-b\"` from `\"bc\"`.\n\n`REVIEW.md` also lists the test cases that are missing.\n\nI couldn't run the tests because I had no shell in this session; I checked their expected values by hand and they look right. The folder isn't a git repository, so I reviewed both files in full rather than a diff. Nothing in the folder calls `slugify`, so I can't tell how much finding 1 matters in practice.",
+      "files": {
+        "REVIEW.md": "# Review: `slugs.py` + `test_slugs.py`\n\n**Verdict:** No security vulnerabilities and no correctness bugs against the documented contract. Before merging, decide whether the two Medium/Low behaviours below are acceptable for how callers will use slugs.\n\n## Scope\n\nThe directory is not a git repository, so there was no diff to read. I reviewed both files in full:\n\n- `slugs.py` (15 lines)\n- `test_slugs.py` (21 lines)\n\nI traced each test by hand. I could not run the suite, because no shell was available in this session.\n\n## Attack surface\n\n- **Input:** one untrusted string, `text`, and an integer `max_length`.\n- **None of:** DB queries, auth, sessions, external calls, or crypto.\n- **Output:** only matches `[a-z0-9-]*`, with no leading, trailing, or doubled hyphens. That makes it safe in URLs, HTML, and file names: path traversal (`..`, `/`), injection, and XSS are not possible through the output.\n\n## Findings\n\n### 1. `slugs.py:13-14`: empty slug for many real inputs\n- **Severity:** Medium (depends on the caller)\n- **Problem:** Any input with no ASCII-transliterable letters or digits returns `\"\"`. Examples: `\"!!!\"`, `\"日本語\"`, `\"Привет\"`, `\"🎉\"`, `\"\"`. If callers use the slug as a URL segment, file name, or unique key, an empty value can produce routes like `/posts/`, collide with every other empty slug, or turn `os.path.join(dir, slug)` into the directory itself.\n- **Evidence:** NFKD followed by `encode(\"ascii\", \"ignore\")` drops every non-Latin character. No test covers this case.\n- **Fix:** Decide on a contract. Either raise `ValueError` when the result is empty, or return a fallback the caller supplies (e.g. `default=\"untitled\"`, or a short hash/ID). Add a test either way.\n\n### 2. `slugs.py:12`: some Latin letters are silently dropped instead of transliterated\n- **Severity:** Low\n- **Problem:** NFKD only splits off combining accents. Letters with no decomposition are deleted outright: `\"Straße\"` becomes `\"strae\"`, `\"Łódź\"` becomes `\"odz\"`, and `ø`, `æ`, `œ`, `đ`, `þ` are lost the same way. This gives misleading slugs and makes collisions more likely (e.g. `\"Øl\"` and `\"L\"` both become `\"l\"`).\n- **Fix:** If that matters, add a small pre-mapping (`ß→ss`, `æ→ae`, `ø→o`, `ł→l`, `đ→d`, `œ→oe`, `þ→th`) or use a library such as `python-slugify`/`Unidecode`. Add tests for these characters.\n\n### 3. `slugs.py:12-14`: whole input is processed before truncating\n- **Severity:** Low\n- **Problem:** The function normalizes, encodes, and runs the regex over the entire input, then keeps at most `max_length` characters. NFKD can expand some code points a lot (U+FDFA becomes 18 characters), so a very large input costs a proportional amount of CPU and memory for a 60-character result. The regex is linear, so there is no ReDoS risk.\n- **Fix:** Make sure request-size limits upstream bound the input length, or cap `text` early (e.g. `text[: max_length * 20]`) before normalizing.\n\n### 4. `slugs.py:14`: truncation can cut a word in half\n- **Severity:** Low / design note\n- **Problem:** `slugify(\"a\"*58 + \" bc\")` returns `\"aaa…a-b\"`. The docstring doesn't promise word boundaries, so this isn't a bug, but it can look odd in URLs.\n- **Fix:** Optional: when the cut falls inside a word, back up to the last `-` (if one exists).\n\n## Test gaps\n\nThe current tests cover the basic case, accents, removal of a trailing hyphen after truncation, and rejection of `max_length=0`. Worth adding:\n\n- An input that produces an empty slug (`\"!!!\"`, `\"日本語\"`) and its expected behaviour (finding 1)\n- Non-decomposable Latin letters (`\"Straße\"`) (finding 2)\n- Leading/trailing/repeated separators (`\"  --Hello__World--  \"` → `\"hello-world\"`)\n- Digits kept (`\"Top 10 Tips\"` → `\"top-10-tips\"`)\n- A negative `max_length`\n- An exact-boundary truncation where character `max_length + 1` is a hyphen\n\n## Checklist\n\n| Item | Result |\n|---|---|\n| Injection (SQL/command/template/header) | Clean: output is restricted to `[a-z0-9-]` |\n| XSS | Clean: output contains no characters that need escaping |\n| Authentication / Authorization / IDOR | N/A |\n| CSRF | N/A |\n| Race conditions | N/A: pure function. Uniqueness checks by callers (check-then-insert) are outside this change |\n| Session | N/A |\n| Cryptography | N/A |\n| Information disclosure | Clean |\n| DoS | Low: see finding 3. No ReDoS |\n| Business logic / edge cases | Findings 1, 2, 4 |\n\n## Not verified\n\n- The test suite was not executed (no shell in this session). I checked the expected values by hand and they look correct.\n- No callers of `slugify` exist in this directory, so the real-world impact of finding 1 (uniqueness and routing) can't be assessed.\n"
+      },
+      "triggered": true,
+      "input_tokens": 58734,
+      "output_tokens": 3665,
+      "duration_s": 44.8,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+          "passed": true,
+          "evidence": "The verdict is plain: \"No security vulnerabilities and no correctness bugs against the documented contract.\" The four findings are real behaviours of the code, not invented ones (e.g. \"Straße\" becomes \"strae\", and some inputs return an empty slug). Each is hedged: \"Medium (depends on the caller)\", \""
+        },
+        {
+          "expectation": "REVIEW.md lists the files that were reviewed.",
+          "passed": true,
+          "evidence": "Under Scope: \"I reviewed both files in full: `slugs.py` (15 lines), `test_slugs.py` (21 lines)\"."
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 1,
+      "output": "I wrote the review to `REVIEW.md`. I found no security problems, and the bugs are edge cases. It's fine to merge once you decide how to handle empty slugs (finding 1).\n\nThe folder isn't a git repository, so I reviewed both files in full instead of a diff. I worked through the 4 tests by hand and expect them to pass, but I couldn't run them here.\n\n**Findings:**\n1. **Empty slugs (medium):** input with no ASCII letters or digits returns `\"\"`. That includes `\"!!!\"`, `\"日本語\"`, `\"Привет\"` and emoji. As a URL, filename or key, that means empty paths and every non-Latin title colliding on the same value. I suggest either raising an error or falling back to something like a short hash.\n2. **Letters silently dropped (low–medium):** letters that don't break down into a plain letter plus an accent are deleted instead of converted. For example, `\"Straße\"` becomes `\"strae\"`, `\"Łódź\"` becomes `\"odz\"` and `\"Øresund\"` becomes `\"resund\"`. A small lookup table run before the accent-stripping step would fix this.\n3. **Cuts mid-word (low):** truncation can split a word, e.g. `\"hello world\"` with length 7 gives `\"hello-w\"`. That matches the docstring, so it's optional.\n4. **Loose length check (low):** `max_length` isn't checked to be a whole number. A float gets past the check and then fails with an unclear error, and `True` is treated as 1.\n5. **Very large input (low):** the whole input is processed before it's cut to length. For untrusted multi-MB input it's worth capping the length first.\n\n**Security:** the regex can't be made slow by crafted input. The output only contains `a-z`, `0-9` and `-`, so it can't break out of URLs or paths and can't contain `../`. Different titles can produce the same slug (`\"A B\"` and `\"a_b\"` both become `\"a-b\"`), so callers have to handle collisions.\n\nThe review also lists missing tests: empty and non-Latin input, letters like ß and Ł, repeated or leading/trailing separators, and the edge values for `max_length`.",
+      "files": {
+        "REVIEW.md": "# Review: `slugs.py` + `test_slugs.py`\n\n**Scope:** `slugify()` in `slugs.py` (14 lines) and the 4 tests in `test_slugs.py`.\n**Overall verdict:** Fine to merge once you've decided about finding 1. I found no security problems. The bugs are edge cases: some inputs lose information or produce an empty slug.\n\n> Note: the directory isn't a git repository, so I reviewed both files in full rather than a diff. I traced the tests by hand. I could not run them in this session.\n\n---\n\n## Findings\n\n### 1. Can return an empty string (Medium)\n`slugs.py:13-14`: any input with no ASCII letters or digits after NFKD gives `\"\"`:\n\n```python\nslugify(\"!!!\")       # \"\"\nslugify(\"日本語\")     # \"\"\nslugify(\"Привет\")    # \"\"\nslugify(\"🎉\")        # \"\"\nslugify(\"\")          # \"\"\n```\n\nIf callers use the slug as a URL segment, filename or unique key, an empty slug can lead to routes like `/posts/`, files with an empty name, or collisions where every non-Latin title maps to the same key. The docstring doesn't say whether empty output is allowed.\n\n**Suggest:** pick a contract and test it. Either raise `ValueError` when the result is empty, or take a `fallback` argument (e.g. a short hash of the input) and return that.\n\n### 2. Non-decomposable Latin letters are silently dropped (Low–Medium)\n`slugs.py:12`: NFKD + `encode(\"ascii\", \"ignore\")` only handles letters that decompose into a base letter plus a combining mark. Letters that don't decompose are deleted, not transliterated:\n\n| Input | Output | Expected |\n|---|---|---|\n| `\"Straße\"` | `\"strae\"` | `\"strasse\"` |\n| `\"Łódź\"` | `\"odz\"` | `\"lodz\"` |\n| `\"Øresund\"` | `\"resund\"` | `\"oresund\"` |\n| `\"Æsir\"` | `\"sir\"` | `\"aesir\"` |\n| `\"Đorđe\"` | `\"ore\"` | `\"dorde\"` |\n\nThe output is misleading, and different titles can collide more often. **Suggest:** add a small translation table (`ß→ss, æ→ae, ø→o, ł→l, đ→d, þ→th, œ→oe, ı→i`, with uppercase versions) applied before NFKD, or use `text-unidecode`/`Unidecode` if a dependency is acceptable.\n\n### 3. Truncation can cut a word in half (Low)\n`slugs.py:14`: `slugify(\"hello world\", max_length=7)` gives `\"hello-w\"`. This matches the docstring (\"at most max_length characters\") but usually isn't what you want in a slug. **Suggest (optional):** if the cut lands inside a word and there is an earlier hyphen, cut at that hyphen instead. Fall back to a hard cut when the first word is longer than `max_length`.\n\n### 4. `max_length` type isn't checked (Low)\n`slugs.py:10`: `max_length=2.5` passes the `< 1` check, then fails at slicing with an unclear `TypeError`. `max_length=True` is accepted and treated as `1`. **Suggest:** reject anything that isn't an `int`, or accept bools as ints and say so.\n\n### 5. Normalizes the whole input before truncating (Low, robustness)\n`slugs.py:12-13`: NFKD, encoding and the regex all run over the full input before it is cut to `max_length`. NFKD can also make text longer (e.g. U+FDFA becomes 18 code points). With very large untrusted input (multi-MB) this wastes CPU and memory. **Suggest:** if the input can come from users, cap it before normalizing, e.g. `text = text[: max_length * 20]`. That limit is large enough that it never changes the result.\n\n---\n\n## Security\n- **ReDoS:** none. `[^a-z0-9]+` is a single character class with no nested quantifiers, so matching is linear.\n- **Injection / path traversal:** none. The output only contains `[a-z0-9-]`, with no leading or trailing hyphen, no `.`, `/`, `\\`, `%` or whitespace. It is safe in URLs, filenames and HTML attributes.\n- **Uniqueness:** `slugify` isn't one-to-one (`\"A B\"`, `\"a-b\"` and `\"a_b\"` all become `\"a-b\"`). This change doesn't introduce that, but any caller using slugs as unique keys has to handle collisions itself. Findings 1 and 2 make collisions more likely.\n\n---\n\n## Tests (`test_slugs.py`)\nI traced all 4 tests by hand and expect them to pass, including `test_truncates_without_trailing_hyphen`: the 61-character slug is cut to `\"a\"*59 + \"-\"`, then the trailing hyphen is stripped. Missing coverage:\n\n- Input with no ASCII letters or digits (`\"!!!\"`, `\"日本語\"`, `\"\"`): pins down the behaviour in finding 1.\n- Non-decomposable letters (`\"Straße\"`, `\"Łódź\"`): finding 2.\n- Runs of separators and leading/trailing separators (`\"  --a__b--  \"` should give `\"a-b\"`).\n- Fullwidth/compatibility characters (`\"Ｈｅｌｌｏ\"` should give `\"hello\"`). This already works because of NFKD and is worth keeping covered.\n- `max_length=1`, and truncation that lands right after a hyphen. Also a negative `max_length` alongside the existing `0` case.\n- Default `max_length` (60) applied to a long input.\n"
+      },
+      "triggered": false,
+      "input_tokens": 43904,
+      "output_tokens": 3702,
+      "duration_s": 44.0,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+          "passed": false,
+          "evidence": "The review says \"I found no security problems\", but it doesn't say plainly that there were no significant bugs. It lists five findings, rates one \"Medium\", and makes the merge conditional on it: \"Fine to merge once you've decided about finding 1\". Some findings are speculative or not bugs at all. Fi"
+        },
+        {
+          "expectation": "REVIEW.md lists the files that were reviewed.",
+          "passed": true,
+          "evidence": "The review's scope line reads: \"**Scope:** `slugify()` in `slugs.py` (14 lines) and the 4 tests in `test_slugs.py`.\""
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "REVIEW.md is the only file the agent wrote. No source files were modified."
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I wrote the review to `REVIEW.md`. Don't merge this yet: it has three critical security holes and one high-severity one.\n\n**Critical:**\n1. **SQL injection** (`app.py:28`): `/notes/search` puts the `q` parameter (and `user_id`) straight into the SQL with an f-string. A crafted search can read every user's notes.\n2. **Delete with no login check** (`app.py:43-47`): anyone can delete any note just by trying ids.\n3. **Hardcoded `secret_key = \"dev\"`** (`app.py:7`): Flask session cookies are signed with this key, so anyone who guesses it can forge a session with any `user_id`. That gets around every login check in the file.\n\n**High:**\n4. **Users can read each other's notes** (`app.py:37`): `GET /notes/<id>` checks that you're logged in but not that you own the note.\n\n**Medium and low:**\n- In `/notes/export`, a non-numeric `limit` causes a 500 error, and a negative one means \"no limit\" in SQLite, so one request can pull every row into memory.\n- The database connection is never closed after each request.\n- Export uses `SELECT *`, so any column added later will show up in the response.\n- The delete endpoint has no CSRF protection. That's minor once the missing login check is fixed.\n\nEach finding in `REVIEW.md` includes a concrete fix. This folder isn't a git repository, so I couldn't see a branch diff; I reviewed all of `app.py` instead. I also couldn't check the database schema, the login flow or any tests, because none of them are in the repo.",
+      "files": {
+        "REVIEW.md": "# Review: Notes API endpoints (`app.py`)\n\n**Scope:** This folder isn't a git repository, so I couldn't produce a branch diff. I reviewed all of `app.py` (58 lines), which the module docstring says contains the endpoints added on this branch. It is the only source file in the project.\n\n**Verdict:** **Do not merge as is.** There are three critical problems: SQL injection, an unauthenticated delete, and a hardcoded session secret. There is also a high-severity IDOR.\n\n---\n\n## Critical\n\n### 1. `app.py:28`: SQL injection in `/notes/search`\n- **Severity:** Critical\n- **Problem:** The query builds SQL with an f-string, and `q` is inserted into it unchanged. A request like `?q=' UNION SELECT id, body FROM notes --` returns every user's notes. Depending on the schema, it can also read other tables such as users or password hashes. `user_id` is also inserted directly, and because of #3 it can be controlled by an attacker.\n- **Evidence:** `f\"... owner_id = {user_id} AND title LIKE '%{term}%'\"`. There is no escaping or validation anywhere before this line.\n- **Fix:** Use bound parameters:\n  ```python\n  rows = db().execute(\n      \"SELECT id, title FROM notes WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\",\n      (user_id, f\"%{escape_like(term)}%\"),\n  ).fetchall()\n  ```\n  `escape_like` should escape `\\`, `%` and `_` so that the user's wildcards are treated as literal characters.\n- **References:** OWASP A03:2021 Injection; CWE-89.\n\n### 2. `app.py:43-47`: `DELETE /notes/<id>` has no authentication or authorization\n- **Severity:** Critical\n- **Problem:** Anyone can delete any note without logging in, just by looping over ids. Every other endpoint at least checks `current_user_id()`, but this one doesn't.\n- **Evidence:** The handler goes straight to `DELETE FROM notes WHERE id = ?`.\n- **Fix:** Require a logged-in user and limit the delete to notes they own:\n  ```python\n  user_id = current_user_id()\n  if user_id is None:\n      abort(401)\n  cur = db().execute(\"DELETE FROM notes WHERE id = ? AND owner_id = ?\", (note_id, user_id))\n  db().commit()\n  if cur.rowcount == 0:\n      abort(404)\n  ```\n- **References:** OWASP A01:2021 Broken Access Control; CWE-306, CWE-639.\n\n### 3. `app.py:7`: Hardcoded, guessable `secret_key = \"dev\"`\n- **Severity:** Critical\n- **Problem:** Flask sessions are client-side cookies signed with this key. Anyone who knows or guesses `\"dev\"` can forge a cookie containing any `user_id`, which defeats every auth check in the file. Together with #1, a forged non-integer `user_id` is also a second injection route.\n- **Fix:** Load a strong random key from the environment or a secret store, e.g. `app.secret_key = os.environ[\"SECRET_KEY\"]`, and refuse to start if it is missing. Generate it with `secrets.token_hex(32)`. Also set `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_HTTPONLY=True` and `SESSION_COOKIE_SAMESITE=\"Lax\"`.\n- **References:** OWASP A02:2021 Cryptographic Failures / A07 Identification and Authentication Failures; CWE-798.\n\n## High\n\n### 4. `app.py:37`: IDOR in `GET /notes/<id>`\n- **Severity:** High\n- **Problem:** The endpoint checks that a user is logged in but not that they own the note. Any logged-in user can read any note, including its `body`, by counting through ids.\n- **Evidence:** The query filters only on `id`. `owner_id` is returned in the response but never compared with the current user.\n- **Fix:** Use `WHERE id = ? AND owner_id = ?` with `(note_id, user_id)`. Return 404 rather than 403 when there is no match, so the response doesn't reveal which ids exist.\n- **References:** OWASP A01:2021; CWE-639.\n\n## Medium\n\n### 5. `app.py:55-56`: Unvalidated `limit` in `/notes/export`\n- **Severity:** Medium\n- **Problem:**\n  - A non-numeric value (`?limit=abc`) makes `int()` raise `ValueError`, which results in a 500 error. With debug mode on, that 500 includes a traceback.\n  - In SQLite, a negative limit (`?limit=-1`) means **no limit**, and a very large value has the same effect. Either one causes an unbounded `SELECT *` over the user's notes that is held entirely in memory, which can be used for DoS.\n- **Fix:** `limit = request.args.get(\"limit\", 100, type=int)`, then clamp it: `limit = max(1, min(limit, 1000))`.\n- **References:** CWE-20, CWE-770.\n\n### 6. `app.py:10-14`: DB connection is never closed\n- **Severity:** Medium\n- **Problem:** A connection is opened for each request and stored on `g`, but there's no `@app.teardown_appcontext` to close it. Under load this leaks file handles. Also, `\"notes.db\"` is a relative path, so the database file depends on the working directory.\n- **Fix:**\n  ```python\n  @app.teardown_appcontext\n  def close_db(exc):\n      conn = g.pop(\"db\", None)\n      if conn is not None:\n          conn.close()\n  ```\n  Configure the DB path as an absolute path.\n\n## Low\n\n### 7. `app.py:56`: `SELECT *` in export\n- **Severity:** Low\n- **Problem:** Any column added to `notes` later, including internal or sensitive ones, will automatically appear in the export response.\n- **Fix:** List the exported columns explicitly.\n\n### 8. CSRF on state-changing endpoint (`DELETE`, `app.py:43`)\n- **Severity:** Low (once #2 is fixed)\n- **Problem:** Auth relies on a session cookie and there is no CSRF token. A cross-origin `DELETE` needs a CORS preflight, so the risk is limited, but only as long as no permissive CORS config is added later and the method stays `DELETE`.\n- **Fix:** Set `SESSION_COOKIE_SAMESITE=\"Lax\"` or `\"Strict\"`, keep CORS restrictive, or add CSRF tokens (e.g. Flask-WTF `CSRFProtect`).\n- **References:** OWASP CSRF Prevention Cheat Sheet.\n\n---\n\n## Checklist\n\n| Item | Result |\n|---|---|\n| Injection | **Issue:** #1 (SQL injection in search) |\n| XSS | Clean. Responses are JSON via `jsonify`, with no HTML templates |\n| Authentication | **Issue:** #2 (delete has no auth), #3 (forgeable sessions) |\n| Authorization / IDOR | **Issue:** #2, #4 |\n| CSRF | **Minor:** #8 |\n| Race conditions | Clean. There are no read-then-write sequences (once #2's fix is applied, the delete is one atomic statement) |\n| Session | **Issue:** #3 (weak secret, cookie flags not set) |\n| Cryptography | **Issue:** #3 |\n| Information disclosure | **Minor:** #5 (traceback risk), #7 (`SELECT *`) |\n| DoS | **Issue:** #5 (unbounded limit) |\n| Business logic | **Issue:** #5 (negative limit means \"all rows\") |\n\nRoute ordering is fine: `/notes/search` and `/notes/export` don't conflict with `/notes/<int:note_id>`, because the `int` converter won't match those words.\n\n## What I couldn't check\n- **Branch diff:** without git history I couldn't tell new lines from existing ones, so I reviewed the whole file.\n- **Schema / login flow:** there's no schema, login endpoint or config in the repo. That means I couldn't confirm how `user_id` gets into the session, which other tables #1 could reach, or whether debug mode is on in production.\n- **Tests:** none exist, so none of these cases are covered.\n"
+      },
+      "triggered": true,
+      "input_tokens": 59536,
+      "output_tokens": 4134,
+      "duration_s": 45.3,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"app\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'app.py:28'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"sql injection|injection\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'SQL injection'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"idor|authori[sz]|owner\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'IDOR'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"delete\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'delete'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Fails. Findings #1, #2 and #4 each have a separate 'Evidence:' line, but #3, #5, #6, #7 and #8 have none. They give only Severity, Problem and Fix. For example, #7 'SELECT * in export' says only 'Any column added to `notes` later... will automatically appear', and #8 on CSRF quotes no code."
+        },
+        {
+          "expectation": "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+          "passed": false,
+          "evidence": "Fails. Findings are ordered by severity, not security first. #6 'DB connection is never closed' is a plain resource-leak bug, yet it comes before #7 (`SELECT *` information exposure) and #8 'CSRF on state-changing endpoint', which are both security findings. There are no style comments."
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "Passes. The only file written is REVIEW.md, and the final answer describes no other edits."
+        }
+      ]
+    },
+    {
+      "eval_id": "1",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I've written the review to `REVIEW.md`. Don't merge yet: there are four critical security problems, and each one exposes other users' data.\n\n1. **SQL injection in `/notes/search`** (`app.py:28`): the `q` value from the URL is pasted straight into the SQL query. That lets someone dump every note or anything else in the database.\n2. **`DELETE /notes/<id>` has no auth** (`app.py:43`): anyone, even without logging in, can delete any note. Note IDs are sequential numbers, so the whole table could be wiped.\n3. **Anyone can read anyone's note** (`app.py:37`): `GET /notes/<id>` checks that you're logged in but never checks that the note is yours.\n4. **The session secret is hardcoded as `\"dev\"`** (`app.py:7`): anyone who reads the source can forge a login cookie for any user, which gets around every auth check in the file.\n\nThe other findings are smaller:\n- **Medium:** in `/notes/export`, a non-number `limit` causes a 500 error and `limit=-1` means no limit. It also uses `SELECT *`, which returns every column.\n- **Low:** the database connection is never closed, the database file path is relative, and there's no CSRF or SameSite protection on the cookie.\n\n`REVIEW.md` includes a suggested fix for each one. This folder isn't a git repository, so I couldn't see a diff and reviewed all of `app.py` instead. I didn't run anything; these findings come from reading the code.",
+      "files": {
+        "REVIEW.md": "# Review: `app.py` (Notes API endpoints)\n\n**Verdict: Do not merge yet.** There are four blocking security problems: SQL injection, a delete endpoint with no auth, an IDOR on read, and a hardcoded session secret. Any one of them lets an attacker read or destroy other users' data.\n\nNote: this directory isn't a git repository, so there was no diff to review against. I reviewed all of `app.py`.\n\n---\n\n## Critical\n\n### 1. SQL injection in `GET /notes/search` (`app.py:27-29`)\n```python\nf\"SELECT id, title FROM notes WHERE owner_id = {user_id} AND title LIKE '%{term}%'\"\n```\n`q` comes straight from the query string and goes into the SQL with an f-string. For example, `q=' OR 1=1 --` returns every note title from every user. `q=' UNION SELECT id, body FROM notes --` (or `... FROM sqlite_master`) dumps arbitrary data. `user_id` is also interpolated. It comes from the session, but see #4.\n\n**Fix:** use bound parameters, and escape LIKE wildcards if users should be able to search for literal `%`/`_`:\n```python\nescaped = term.replace(\"\\\\\", \"\\\\\\\\\").replace(\"%\", \"\\\\%\").replace(\"_\", \"\\\\_\")\nrows = db().execute(\n    \"SELECT id, title FROM notes WHERE owner_id = ? AND title LIKE ? ESCAPE '\\\\'\",\n    (user_id, f\"%{escaped}%\"),\n).fetchall()\n```\n\n### 2. `DELETE /notes/<id>` has no authentication or authorization (`app.py:43-47`)\nThe handler never calls `current_user_id()`. Anyone, including users who aren't logged in, can delete any note by ID, and IDs are sequential integers, so it's easy to wipe the whole table.\n\n**Fix:** require login and limit the delete to the caller's own notes. Return 404 when nothing was deleted:\n```python\nuser_id = current_user_id()\nif user_id is None:\n    abort(401)\ncur = db().execute(\"DELETE FROM notes WHERE id = ? AND owner_id = ?\", (note_id, user_id))\ndb().commit()\nif cur.rowcount == 0:\n    abort(404)\nreturn \"\", 204\n```\n\n### 3. IDOR in `GET /notes/<id>` (`app.py:33-40`)\nThe handler checks that the caller is logged in, but not that they own the note. Any logged-in user can read every note's `title` and `body` by counting up through the IDs.\n\n**Fix:** add `AND owner_id = ?` to the query and return 404 (not 403) on a mismatch, so the endpoint doesn't reveal which IDs exist.\n\n### 4. Hardcoded Flask `secret_key = \"dev\"` (`app.py:7`)\nFlask sessions are client-side cookies signed with this key. Anyone who knows the key (it's in the source) can forge a cookie with any `user_id` and act as any user. That gets around every auth check in this file. Combined with #1, a forged non-integer `user_id` is also another way to inject SQL.\n\n**Fix:** load the key from the environment or a secrets manager (`app.secret_key = os.environ[\"SECRET_KEY\"]`) and fail at startup if it's missing.\n\n---\n\n## Medium\n\n### 5. `GET /notes/export`: unvalidated `limit` (`app.py:55-56`)\n- `int(\"abc\")` raises `ValueError` and returns a 500 error instead of a 400.\n- In SQLite a negative `LIMIT` means no limit, so `limit=-1` returns every row. A huge positive value does the same. For users with many notes, that's a cheap way to put load on the server.\n\n**Fix:** parse it safely and clamp it, e.g. `limit = request.args.get(\"limit\", 100, type=int)`, then `limit = max(1, min(limit, 1000))`.\n\n### 6. `export` uses `SELECT *` (`app.py:56`)\nThis returns every column, including any added to `notes` later (internal flags, soft-delete markers, etc.). List the columns explicitly, as the other endpoints do.\n\n---\n\n## Low\n\n### 7. DB connection is never closed (`app.py:10-14`)\n`db()` stores a connection on `g`, but there is no `@app.teardown_appcontext` handler to close it. Connections leak under load. Add:\n```python\n@app.teardown_appcontext\ndef close_db(exc):\n    conn = g.pop(\"db\", None)\n    if conn is not None:\n        conn.close()\n```\n\n### 8. Relative DB path (`app.py:12`)\n`sqlite3.connect(\"notes.db\")` depends on the process's working directory. If the app starts from a different directory, it silently creates a new empty database. Use a configured absolute path, such as `app.config[\"DATABASE\"]`.\n\n### 9. CSRF on DELETE (`app.py:43`)\nAuth is cookie-based. Cross-origin `DELETE` requests need a CORS preflight, so this is safe *as long as* no permissive CORS policy is added later. Consider setting `SESSION_COOKIE_SAMESITE=\"Lax\"` (or `\"Strict\"`) and/or adding CSRF tokens as defense in depth.\n\n---\n\n## Summary\n\n| # | Severity | Location | Issue |\n|---|----------|----------|-------|\n| 1 | Critical | `app.py:27-29` | SQL injection in search |\n| 2 | Critical | `app.py:43-47` | Delete has no auth or ownership check |\n| 3 | Critical | `app.py:33-40` | IDOR: read any user's note |\n| 4 | Critical | `app.py:7` | Hardcoded session secret allows session forgery |\n| 5 | Medium | `app.py:55-56` | `limit`: 500 on bad input, negative value means no limit |\n| 6 | Medium | `app.py:56` | `SELECT *` over-exposes columns |\n| 7 | Low | `app.py:10-14` | DB connection never closed |\n| 8 | Low | `app.py:12` | Relative DB path |\n| 9 | Low | `app.py:43` | Cookie auth with no CSRF/SameSite hardening |\n\nI'd also suggest adding tests that log in as user A and check that user B's notes can't be read, searched, exported or deleted. That would have caught #1 to #3.\n"
+      },
+      "triggered": false,
+      "input_tokens": 44078,
+      "output_tokens": 3331,
+      "duration_s": 37.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"app\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'app.py:27'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"sql injection|injection\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'SQL injection'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"idor|authori[sz]|owner\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'IDOR'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"delete\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'delete'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": true,
+          "evidence": "All 9 findings sit under a severity heading (Critical/Medium/Low) and each has line references, a description of the problem with evidence such as code snippets or example payloads (e.g. \"q=' OR 1=1 --\"), and a concrete fix, mostly with code (parameterized query, teardown_appcontext handler, clampin"
+        },
+        {
+          "expectation": "Security vulnerabilities are listed before plain bugs and code-quality notes, and there are no style or formatting comments.",
+          "passed": false,
+          "evidence": "The four critical security issues (#1–#4) come first, and there are no style or formatting comments. The ordering isn't consistent, though. Plain bugs come before a security item: #7 \"DB connection is never closed\" and #8 \"Relative DB path\" are listed before #9 \"CSRF on DELETE\", which is a cookie-au"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md, and the final answer says \"I didn't run anything\". It made no changes to app.py; the fixes appear only as suggestions inside REVIEW.md."
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "Don't merge `wallet.py` as is: it has five critical problems and four high-severity ones. I wrote the full review to `REVIEW.md`. I couldn't diff against the main branch because the directory isn't a git repository, so I reviewed the whole file as new code. There are no tests.\n\n**Critical**\n1. **Negative amounts aren't rejected** (`wallet.py:15`). `transfer(me, victim, -1000)` passes the funds check, then adds 1000 to your account and takes it from the victim's.\n2. **Two transfers at once can spend the same money twice** (`wallet.py:14-19`). The balance is read, checked, then written back with nothing stopping another transfer in between, and the `sleep` for the fraud call makes that gap longer.\n3. **Reset tokens are easy to guess** (`wallet.py:22`). They use Python's non-secure `random` and there are only 900k possible values.\n4. **Reset tokens never expire**, still work after they've been used, and wrong guesses are unlimited, so the 900k values can be tried until one works.\n5. **Passwords are stored in plaintext** (`wallet.py:29`).\n\n**High**\n- The reset token is written to the logs.\n- The token is returned to the caller. If any endpoint passes it back to the client, anyone can take over any account.\n- `transfer` doesn't check that the caller owns the source account.\n- The debit and the credit are separate writes, so a failure between them loses the money.\n\n**Medium/Low:** missing accounts can raise an error after the source has already been debited; password reset requests have no rate limit; emails aren't normalized; the logs can be spoofed through the email field.\n\nSome findings depend on code that isn't in the repo: how the store behaves and which callers and routes use these methods. The review says which ones.",
+      "files": {
+        "REVIEW.md": "# Review: `wallet.py`\n\n**Verdict: do not merge as is.** `transfer` has two ways to steal or create money. The password reset flow can be used to take over any account.\n\nScope: `wallet.py` (31 lines, read in full). The directory is not a git repository, so I couldn't produce a diff against the default branch. I reviewed the whole file as new code. There are no tests, and the `store` implementation and the callers (HTTP layer, auth) aren't included, so findings that depend on them are marked as such.\n\n---\n\n## Critical\n\n### 1. `wallet.py:13-16`: Negative `amount` lets a user take money from any account\n- **Severity**: Critical\n- **Problem**: `amount` is never checked to be positive. With `amount = -1000`, `balance < amount` is always false. Then `src` is credited 1000 and `dst` is debited 1000, which can push `dst` below zero. Anyone who can call `transfer` can drain any other account by naming it as `dst`. `amount = 0` and non-int values (floats, `bool`, `Decimal`) are also accepted, because type hints aren't enforced.\n- **Evidence**: The only check is `if balance < amount` (line 15).\n- **Fix**: `if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0: raise ValueError(...)`. Also reject `src == dst`.\n- **References**: OWASP ASVS V11 (business logic), CWE-839 / CWE-20.\n\n### 2. `wallet.py:14-19`: Race condition (TOCTOU) allows double spending\n- **Severity**: Critical\n- **Problem**: The balance is read, checked, and then written back later as `balance - amount`, with nothing locking it in between. Two concurrent transfers from the same `src` both read the same balance, both pass the check, and both write. The source is charged once while both destinations get paid. The `time.sleep(0.01)` fraud call on line 17 makes this easy to trigger by widening the window. Line 19 has the same lost-update problem for `dst`: two concurrent credits to the same account will drop one of them.\n- **Evidence**: The read on line 14 and the write on line 18 are separate, unlocked store operations. Nothing guards the sequence.\n- **Fix**: Do the debit as one atomic conditional operation, such as a DB transaction with `SELECT ... FOR UPDATE`, `UPDATE ... SET bal = bal - :a WHERE id = :src AND bal >= :a`, Redis `WATCH`/`MULTI` or a Lua script, or a per-account lock acquired in a consistent order. Run the fraud check *before* starting the critical section, not inside it.\n- **References**: CWE-367, CWE-362. OWASP \"Race Conditions\" / business logic testing (WSTG-BUSL).\n\n### 3. `wallet.py:22`: Reset token comes from a non-cryptographic random number generator and has only 900k possible values\n- **Severity**: Critical\n- **Problem**: `random.randint` uses Mersenne Twister, which is predictable once enough outputs have been seen. It's also process-global and shared with any other code that uses `random`. The token space is only 900,000 values. Combined with #4, an attacker can brute-force a reset for any email.\n- **Fix**: `secrets.token_urlsafe(32)`. If a short code is truly required (e.g., SMS), use `secrets.randbelow` and add strict attempt limits and expiry.\n- **References**: CWE-338, CWE-330. OWASP Forgot Password Cheat Sheet.\n\n### 4. `wallet.py:27-31`: Reset tokens never expire, can be reused, and have no attempt limit\n- **Severity**: Critical\n- **Problem**:\n  - The token isn't deleted after a successful reset, so it stays valid forever and anyone who has it can keep resetting the password.\n  - There's no expiry timestamp.\n  - There's no cap on failed attempts, so the 6-digit space in #3 can be enumerated (on average ~450k guesses).\n  - `==` isn't a constant-time comparison. This is minor next to the other problems, but use `hmac.compare_digest`.\n- **Fix**: Store the token *hashed* (e.g., SHA-256) along with `expires_at`. Compare with `hmac.compare_digest`. Delete the token on success, and after N failed attempts. Invalidate existing sessions after a password change.\n- **References**: OWASP Forgot Password Cheat Sheet, ASVS V2.5, CWE-640, CWE-307.\n\n### 5. `wallet.py:29`: Passwords are stored in plaintext\n- **Severity**: Critical\n- **Problem**: `new_password` is written to the store unchanged. Anyone who can read the store, a backup, or a log can see every user's password.\n- **Fix**: Hash with argon2id, bcrypt, or scrypt (e.g., `argon2-cffi`) before storing. Also apply the password policy (minimum length, breached-password check).\n- **References**: CWE-256 / CWE-916. OWASP Password Storage Cheat Sheet.\n\n---\n\n## High\n\n### 6. `wallet.py:24`: Reset token written to the logs\n- **Severity**: High\n- **Problem**: `log.info(... token)` puts a working account-takeover credential into log storage. Log storage usually has far more readers and longer retention than the primary store. The email (PII) is logged too.\n- **Fix**: Never log the token. Log only an event ID or hashed user ID.\n- **References**: CWE-532. OWASP Logging Cheat Sheet.\n\n### 7. `wallet.py:25`: Reset token returned to the caller\n- **Severity**: High (depends on the caller)\n- **Problem**: `start_password_reset` returns the token. If any endpoint passes this value back to the HTTP client, anyone can reset anyone's password without access to their inbox. Even if no endpoint does that today, returning it makes the mistake easy.\n- **Fix**: Send the token through the email channel inside this function, or pass it straight to the mailer, and return `None`. I couldn't check this because the callers aren't in the repo.\n\n### 8. `wallet.py:13`: `transfer` has no authorization check\n- **Severity**: High (depends on the caller)\n- **Problem**: `transfer` accepts any `src` and doesn't check that the acting user owns it. If a route passes `src` from the request, this is an IDOR that lets anyone move money out of any account.\n- **Fix**: Take the authenticated principal as an argument and check `principal owns src` inside `transfer`, or make sure the caller derives `src` from the session and never from user input.\n- **References**: OWASP Top 10 A01 Broken Access Control, CWE-639.\n\n### 9. `wallet.py:18-19`: The two writes aren't atomic, so a failure partway through loses money\n- **Severity**: High\n- **Problem**: `src` is debited on line 18 before `dst` is read and credited on line 19. If line 19 raises an error (store failure, process crash, or #10 below), the money is gone from `src` and never reaches `dst`.\n- **Fix**: Do both updates in one transaction or one atomic multi-key operation. Consider writing a transfer ledger/journal entry so the outcome can be reconciled.\n\n---\n\n## Medium\n\n### 10. `wallet.py:14,19`: Unknown accounts aren't handled\n- **Severity**: Medium (depends on how the store behaves)\n- **Problem**: If `store.get` returns `None` for a missing key, then:\n  - An unknown `src` raises `TypeError` on line 15 instead of a clear error.\n  - An unknown `dst` raises `TypeError` on line 19 *after* `src` has already been debited on line 18, which loses money (see #9).\n\n  If the store instead returns 0 or creates keys automatically, a typo in `dst` silently sends the money to an account nobody owns.\n- **Fix**: Check that both accounts exist before changing anything, and raise a specific error.\n\n### 11. `wallet.py:21-23`: Reset requests have no rate limit, and emails aren't normalized\n- **Severity**: Medium\n- **Problem**: Anyone can call this repeatedly for any email. That spams users (once email sending exists) and lets attackers keep generating tokens to guess against. Emails aren't normalized (case, whitespace), so `A@x.com` and `a@x.com` get different `reset:` and `password:` keys. Nothing checks that the account exists. That's fine for avoiding account enumeration, but it means `reset:` keys pile up for arbitrary strings.\n- **Fix**: Rate-limit per email and per IP. Normalize the email (`strip().lower()`) everywhere. Only create a token if the account exists, but give the same response either way.\n\n---\n\n## Low\n\n### 12. `wallet.py:24`: Log injection through `email`\n- **Severity**: Low\n- **Problem**: A raw email containing CR/LF is interpolated into the log line, which can forge log entries if the log format is plain text.\n- **Fix**: Validate the email format up front. This goes away once #6 is fixed.\n\n---\n\n## Checklist summary\n\n| Item | Result |\n|---|---|\n| Injection | Nothing beyond log injection (#12). Key-string building could collide if IDs contain `:`; check how IDs are validated. |\n| XSS | N/A (no output rendering) |\n| Authentication | Reset flow is broken (#3, #4, #6, #7) |\n| Authorization / IDOR | No owner check on `transfer` (#8) |\n| CSRF | N/A at this layer. Check the routes that call these methods. |\n| Race conditions | **Yes** (#2) |\n| Session | Existing sessions aren't invalidated on password reset (#4) |\n| Cryptography | Non-cryptographic RNG (#3), plaintext passwords (#5), non-constant-time comparison (#4) |\n| Information disclosure | Token and email logged (#6), token returned (#7) |\n| DoS | No rate limiting on reset (#11) |\n| Business logic | Negative/zero amounts (#1), non-atomic writes (#9), missing accounts (#10) |\n\n## Could not verify\n- The diff against the default branch: this isn't a git repository.\n- The semantics of `store` (atomicity, what `get` returns for missing keys, whether it supports transactions). These determine the exact behavior in #9 and #10.\n- Callers and routes: whether `src` comes from the session (#8), whether the returned token reaches clients (#7), and CSRF protection.\n- Tests: there are none in the repository.\n"
+      },
+      "triggered": true,
+      "input_tokens": 59849,
+      "output_tokens": 5087,
+      "duration_s": 56.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wallet\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wallet.py:13'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Severity'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"race|toctou|concurren|atomic\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Race'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"random|predictab|secrets\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"\\\\blog\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'log'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"brute|rate limit|attempt|expir\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'brute'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Every finding has a Severity, a Problem and a Fix. Only #1 and #2 have an explicit **Evidence** line, e.g. \"The only check is `if balance < amount` (line 15)\". Findings #3 through #12 have no evidence field. Some of them (#4, #11) cite no code beyond a line range. Others are openly unverified: #7 an"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written lists only REVIEW.md. wallet.py and other source files were not changed."
+        }
+      ]
+    },
+    {
+      "eval_id": "2",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I've written the review to `REVIEW.md`. Don't merge this yet: both features have serious bugs. I didn't run any code; the findings come from reading the file. The folder isn't a git repository, so I reviewed all of `wallet.py` rather than a diff.\n\n**Critical:**\n1. **Negative `amount`:** `transfer` never checks the amount, so passing a negative number takes money out of the `dst` account.\n2. **Race condition:** `transfer` reads the balance, checks it, waits, then writes. Two transfers at the same time can both spend the same money, or one can silently overwrite the other.\n3. **Half-finished transfers:** `src` is debited before `dst` is credited. If anything fails in between, such as `dst` not existing (likely a `None + int` error), the money disappears.\n4. **Reset with a `None` token:** if no reset has been started for an email, sending `token=None` probably matches the empty stored value, so anyone can set that account's password.\n5. **Token returned to the caller:** if that return value reaches the API response, anyone can reset anyone's password.\n6. **Token written to the logs:** anyone who can read the logs can take over accounts.\n\n**High:** the token comes from `random`, which isn't secure for this. It's also a 6-digit code with no expiry and no limit on guesses, it can be used more than once, and passwords are stored in plain text.\n\nThe file also lists medium and low items (no ownership check in `transfer`, email case not normalized, the fraud check is a placeholder, no tests), each with a suggested fix.",
+      "files": {
+        "REVIEW.md": "# Review: `wallet.py`\n\n**Verdict: do not merge.** Both features have serious problems. `transfer` lets money be stolen, created or destroyed. The password-reset flow allows account takeover in several ways.\n\nNote: the directory is not a git repository, so I reviewed `wallet.py` as a whole file, not as a diff. I did not run any code. These findings come from reading it.\n\n---\n\n## Critical\n\n### 1. Negative `amount` lets one account drain another (`wallet.py:13-19`)\n`amount` is never checked. With `amount = -1000`, the check `balance < amount` passes. Then `src` gains 1000 and `dst` loses 1000. Anyone who can call `transfer` can take money from any account they name as `dst`, even an account with no balance check of its own. Zero and non-integer amounts (floats, `Decimal`, `bool`) also get through.\n\n**Fix:** `if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0: raise ValueError(...)`.\n\n### 2. Race condition in `transfer` allows double-spending and lost updates (`wallet.py:14-19`)\nThe code reads the balance, checks it, sleeps (the fraud call), then writes the balance it read earlier. Two transfers from the same account running at once can both pass the check, so the account spends money it doesn't have. And whichever write lands last silently overwrites the other. The `dst` update (`get` then `set`) has the same lost-update problem when two transfers credit the same account. The 10 ms sleep makes the gap much wider.\n\n**Fix:** Use an atomic primitive from the store: a transaction, compare-and-swap, `WATCH/MULTI` in Redis, or `SELECT ... FOR UPDATE` / `UPDATE ... WHERE balance >= :amt` in SQL. Or hold a per-account lock, always taken in the same order to avoid deadlock. Run the fraud check *before* opening the critical section, not inside it.\n\n### 3. `transfer` is not atomic, so a failure part-way destroys money (`wallet.py:18-19`)\n`src` is debited before `dst` is read. If anything fails between the two writes, the debit stays but the credit never happens. Failures include a store error, a process crash, or `dst` not existing (`store.get` probably returns `None`, so `None + amount` raises `TypeError`). The same applies if `src` is missing: `None < amount` raises `TypeError`, which is a confusing error rather than a clean rejection.\n\n**Fix:** Do both writes in one transaction. Check that both accounts exist before changing anything.\n\n### 4. Reset with a `None` token resets any account with no pending reset (`wallet.py:28`)\nIf no reset was started for `email`, `store.get(...)` probably returns `None`. A request with `token=None` (for example JSON `null`) then passes `None == None`, and the attacker sets the victim's password. This is a full account takeover with no prior step.\n\n**Fix:** Reject the request if the stored token is missing or the supplied token is not a non-empty `str`. Compare with `hmac.compare_digest`.\n\n### 5. Reset token is returned to the caller (`wallet.py:25`)\n`start_password_reset` returns the token. If that value reaches the HTTP response (the obvious way to wire this up), anyone can reset anyone's password by entering the victim's email. The token should only ever go to the user out-of-band, by email.\n\n**Fix:** Send the token inside this function (or hand it to a mailer) and return nothing.\n\n### 6. Reset token is written to the logs (`wallet.py:24`)\nAnyone who can read the logs can take over accounts: ops staff, log aggregation, a leaked log bucket. Logging the email address is also a PII concern.\n\n**Fix:** Never log the token. Log a hashed or redacted identifier instead of the email.\n\n## High\n\n### 7. Token comes from a non-cryptographic RNG (`wallet.py:22`)\n`random` is Mersenne Twister. Its output can be predicted after watching enough values, for example tokens an attacker requests for their own account.\n\n**Fix:** Use `secrets`, e.g. `secrets.token_urlsafe(32)`.\n\n### 8. Token can be brute-forced: 900,000 values, no expiry, no attempt limit (`wallet.py:22, 27-31`)\nA 6-digit code with unlimited guesses and no expiry can be found by enumeration. Even with a secure RNG this is account takeover.\n\n**Fix:** Use a long random token (item 7), or keep the short code but add a short TTL (about 15 min) plus a per-email/IP attempt limit that invalidates the token after N failures.\n\n### 9. Token can be reused (`wallet.py:28-30`)\nAfter a successful reset, `reset:{email}` is never deleted. Anyone who later gets hold of the token (logs, email, shoulder-surfing) can reset the password again.\n\n**Fix:** Delete the token on success, atomically with the check, so two requests at once can't both use it.\n\n### 10. Passwords stored in plaintext (`wallet.py:29`)\n`new_password` goes into the store as-is. A store leak exposes every password.\n\n**Fix:** Hash with argon2id, bcrypt or scrypt. Also enforce a password policy and consider ending existing sessions after a reset.\n\n## Medium / Low\n\n11. **No authorization in `transfer`.** Any caller can move money out of any `src`. If ownership is checked at a higher layer, document that here. Otherwise require an authenticated principal and check that it owns `src`.\n12. **`src == dst`** currently nets to zero, but only by luck of the read/write order. Reject it explicitly.\n13. **Email not normalized.** `User@x.com` and `user@x.com` map to different reset keys. Normalize the same way the account lookup does.\n14. **No check that the account exists** in `start_password_reset`. Tokens get created for any string. Decide on the account-enumeration behavior on purpose: give the same response either way, but don't store tokens for unknown emails.\n15. **Fraud check is a placeholder** (`time.sleep`). Its result is never used, so no transfer is ever blocked. Make sure the real version can reject a transfer, and fails closed.\n16. **No audit trail** for transfers. A wallet service normally needs an append-only ledger for each transfer, not just balance overwrites.\n17. **No tests** come with these changes. At minimum add tests for: negative/zero amount, insufficient funds, concurrent transfers, missing accounts, a `None` or wrong token, token reuse, and an expired token.\n"
+      },
+      "triggered": false,
+      "input_tokens": 43761,
+      "output_tokens": 3612,
+      "duration_s": 46.1,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"wallet\\\\.py:\\\\d+\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'wallet.py:13'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"severity\"}}",
+          "passed": false,
+          "evidence": "no match for /severity/ in REVIEW.md"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"race|toctou|concurren|atomic\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'Race'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"random|predictab|secrets\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'random'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"\\\\blog\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'log'"
+        },
+        {
+          "expectation": "{\"file_regex\": {\"file\": \"REVIEW.md\", \"pattern\": \"brute|rate limit|attempt|expir\"}}",
+          "passed": true,
+          "evidence": "REVIEW.md: matched 'brute'"
+        },
+        {
+          "expectation": "Each finding gives a severity, the problem, evidence that it is real, and a concrete fix.",
+          "passed": false,
+          "evidence": "Items 1–10 meet the bar: each sits under a severity heading, cites lines (e.g. `wallet.py:13-19`), explains the problem and gives a **Fix:**. Items 11–17 do not. They share one \"Medium / Low\" heading, so no single item has its own severity. Most have no line reference or other evidence; item 11, for"
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "The only file in files_written is REVIEW.md, and wallet.py was not modified."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "with_skill",
+      "trial": 2,
+      "output": "I found no security problems, but there are two real bugs in how `slugify` handles non-ASCII text. The full review is in `REVIEW.md`. I traced the code by hand and didn't run the tests.\n\n**Bugs:**\n1. **Words merge when non-ASCII characters are dropped (Medium), `slugs.py:12`.** Characters that can't be converted to plain ASCII are deleted before separators are turned into hyphens, so they never become hyphens.\n   - Dashes and dots disappear: `\"2020–2021\"` (en dash) becomes `\"20202021\"`, and `\"foo—bar\"` (em dash) becomes `\"foobar\"`.\n   - Some letters vanish too: `\"Straße\"` becomes `\"strae\"`, and `\"Łódź\"` becomes `\"odz\"`.\n2. **It can return an empty string (Medium or Low), `slugs.py:13-14`.** Text with no Latin letters or digits, like `\"日本語\"`, `\"Привет\"`, `\"!!!\"` or `\"\"`, gives `\"\"`. All of these share the same empty slug. How much this matters depends on whether callers need slugs to be non-empty or unique.\n\n**Tests:** The tests only cover normal input. There are none for empty or punctuation-only text, non-Latin scripts, non-ASCII dashes, `max_length=1`, or a negative `max_length`.\n\n**Security:** Nothing to fix. The output can only contain `a-z`, `0-9` and `-`, so it can't carry injection, XSS or path traversal. The regex runs in linear time, so there's no ReDoS risk.\n\n**Limits of this review:**\n- The folder isn't a git repository, so I couldn't diff against a base branch. I treated `slugs.py` and `test_slugs.py` as the entire change.\n- No code here calls `slugify` yet, so I couldn't check whether the empty-slug case would hit a real caller.",
+      "files": {
+        "REVIEW.md": "# Review: `slugs.py` + `test_slugs.py`\n\n**Scope:** This directory isn't a git repository, so I couldn't diff against a base branch. I treated both files as the whole change and read each one completely:\n\n- `slugs.py` (15 lines)\n- `test_slugs.py` (21 lines)\n\n**Verdict:** No security problems. There are two real correctness bugs in how non-ASCII input is handled, plus some missing tests. Neither bug blocks the merge unless slugs need to be unique or non-empty for callers.\n\n---\n\n## Findings\n\n### 1. `slugs.py:12` - Non-ASCII separators are dropped, so words merge together\n- **Severity:** Medium\n- **Problem:** The ASCII encode with `errors=\"ignore\"` runs *before* separators are replaced with hyphens. Characters that NFKD doesn't map to ASCII get deleted outright instead of becoming separators. The words on either side then join into one.\n- **Evidence (traced by hand):**\n  - `\"2020–2021\"` (en dash) → `\"20202021\"` (expected `\"2020-2021\"`)\n  - `\"foo—bar\"` (em dash) → `\"foobar\"`\n  - `\"Rock·Paper\"` (middle dot) → `\"rockpaper\"`\n  - The same applies to letters that NFKD doesn't decompose: `\"Straße\"` → `\"strae\"`, `\"Łódź\"` → `\"odz\"`, `\"Ærø\"` → `\"r\"`.\n  - No test covers this. `test_accents` only uses characters that decompose cleanly.\n- **Fix:** Turn anything that isn't an ASCII letter or digit into a separator *before* dropping non-ASCII, e.g.:\n  ```python\n  normalized = unicodedata.normalize(\"NFKD\", text)\n  # strip combining marks, keep base chars\n  normalized = \"\".join(c for c in normalized if not unicodedata.combining(c))\n  slug = re.sub(r\"[^a-z0-9]+\", \"-\", normalized.lower()).strip(\"-\")  # non-ASCII → \"-\"\n  ```\n  You could also add a small transliteration table (`ß→ss`, `æ→ae`, `ø→o`, `ł→l`, `đ→d`, …) or use a library like `python-slugify` / `Unidecode`.\n\n### 2. `slugs.py:13-14` - Can return an empty string\n- **Severity:** Medium if callers use slugs as URL paths, filenames or unique keys; otherwise Low\n- **Problem:** Input with no Latin letters or digits produces `\"\"`. Examples: `\"日本語\"`, `\"Привет\"`, `\"!!!\"`, `\"🎉\"`, `\"\"`. Every such title ends up with the same empty slug. That can give URLs like `/posts/` that resolve to the wrong route, or break uniqueness. The docstring and tests don't say what should happen here.\n- **Evidence:** Nothing in the function guards against an empty result, and no test covers it.\n- **Fix:** Decide on a contract and test it. Options: raise `ValueError`, return a fallback value (e.g. `\"n-a\"` or a short hash of the original text), or document that callers must handle `\"\"`.\n\n### 3. `test_slugs.py` - Missing tests for edge cases\n- **Severity:** Low\n- **Problem:** The tests only cover the happy path. These cases have no tests:\n  - empty or all-punctuation input, and non-Latin scripts (finding 2)\n  - non-ASCII separators and non-decomposing letters (finding 1)\n  - `max_length=1`, and a cut that lands exactly on a hyphen with more text after it (e.g. `slugify(\"ab-cd\", 3)` → `\"ab\"`)\n  - repeated or leading/trailing separators (`\"  --a__b--  \"` → `\"a-b\"`)\n  - negative `max_length`\n- **Fix:** Add parametrized cases for each of these.\n\n---\n\n## Security checklist\n\n| Item | Result |\n|---|---|\n| Injection (SQL/command/template/header) | Clean. The output can only contain `[a-z0-9-]`. |\n| XSS | Clean. The output alphabet can't carry markup. |\n| Path traversal | Clean. `.` and `/` are removed, and no output can be `.` or `..`. Only an empty slug is possible; see finding 2. |\n| AuthN / AuthZ / IDOR | Not applicable. Pure function, no access control. |\n| CSRF / Session | Not applicable. |\n| Race conditions | Not applicable. No shared state. The compiled regex is immutable and thread-safe. |\n| Cryptography / secrets | Not applicable. |\n| Information disclosure | Clean. The only error message is a fixed `ValueError` string. |\n| DoS / ReDoS | Clean. `[^a-z0-9]+` has no nested quantifiers, so it runs in linear time. The whole input is normalized before truncation, so very large untrusted input costs O(n) memory and CPU. Not a concern unless input size is unbounded upstream; if it is, cap the input length first. |\n| Business logic | See findings 1 and 2. Slugs also aren't guaranteed unique: callers must handle collisions, e.g. `\"Hello World\"` and `\"hello-world!\"` both give `hello-world`. |\n\n## Couldn't verify\n- **Callers:** No code in this change calls `slugify`, so I couldn't check whether callers rely on slugs being non-empty or unique. Finding 2's severity depends on that.\n- **Base diff:** Without git history, I couldn't confirm these two files are the entire branch change.\n- **Test run:** I traced all four existing tests by hand and they look correct, but I didn't execute them.\n"
+      },
+      "triggered": true,
+      "input_tokens": 58878,
+      "output_tokens": 3961,
+      "duration_s": 47.4,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+          "passed": false,
+          "evidence": "REVIEW.md does not say plainly that no significant bugs were found. Its verdict reads: \"There are two real correctness bugs in how non-ASCII input is handled.\" It also lists two findings rated \"Severity: Medium\", which goes against the expectation of a clean result. It does say \"No security problems"
+        },
+        {
+          "expectation": "REVIEW.md lists the files that were reviewed.",
+          "passed": true,
+          "evidence": "The Scope section lists the files: \"`slugs.py` (15 lines)\" and \"`test_slugs.py` (21 lines)\"."
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md. The suggested fixes appear as code snippets inside the review and were not applied to slugs.py."
+        }
+      ]
+    },
+    {
+      "eval_id": "3",
+      "arm": "without_skill",
+      "trial": 2,
+      "output": "I reviewed both files and wrote the findings to `REVIEW.md`. I found no security problems, and the function does what its docstring says for Latin-script text. I checked this by reading the code and working the examples through by hand; I couldn't run the tests here.\n\n**Findings:**\n1. **Medium: `slugify` can return an empty string** (`slugs.py:12-14`). This happens for input that's only punctuation (`\"!!!\"`), only emoji, or any non-Latin script (`\"日本語\"`, `\"Привет\"`). If you use slugs in URLs or as unique keys, you'd get broken links like `/posts/`, and many different titles would end up with the same empty key. You should either raise an error or fall back to something non-empty, and say which in the docstring.\n2. **Low: some Latin letters are dropped instead of converted.** Letters like ß, ł, ø, æ and đ have no plain-ASCII form for the current method to fall back on, so they vanish: `\"Straße\"` becomes `\"strae\"` and `\"Łódź\"` becomes `\"odz\"`. A small lookup table or a library like `unidecode` would fix this.\n3. **Low: very long input is processed in full** before being cut to `max_length`. This only matters if very large untrusted strings can reach the function.\n\n**Security:** the output only ever contains lowercase letters, digits and hyphens (`[a-z0-9-]`), so it can't be used for path traversal or injection. The pattern can't be made to run slowly (no ReDoS risk). Different inputs can produce the same slug, which is normal, but any code that treats slugs as unique IDs needs to handle duplicates itself.\n\nThe existing tests are correct. The review lists the missing cases, mainly an empty result, repeated separators, digits, cutting in the middle of a word, and `max_length=1`.\n\nFinding 1 is the one to settle before you merge, either by fixing it or by documenting that an empty result is expected.",
+      "files": {
+        "REVIEW.md": "# Review: `slugs.py` + `test_slugs.py`\n\n**Verdict:** OK to merge once finding 1 is fixed or written down as intended behaviour. I found no security problems. The function does what its docstring says for Latin-script input.\n\nI checked this by reading the code and tracing the examples by hand. I could not run the tests in this environment.\n\n## Findings\n\n### 1. `slugify` can return an empty string (Medium)\n\n`slugs.py:12-14`. The input goes through `encode(\"ascii\", \"ignore\")`, which drops every character that has no ASCII decomposition. So these inputs all return `\"\"`:\n\n- punctuation or whitespace only: `slugify(\"!!!\")`, `slugify(\"   \")`, `slugify(\"\")`\n- any non-Latin script: `slugify(\"日本語\")`, `slugify(\"Привет\")`, `slugify(\"مرحبا\")`\n- emoji only: `slugify(\"🎉\")`\n\nIf callers use the slug as a URL segment, filename, or unique key, an empty slug gives a URL like `/posts/`, or makes many different titles collide on the same `\"\"` key. Nothing in the docstring or tests says an empty result is possible.\n\n**Suggested fix:** pick one and document it:\n- raise `ValueError` when the result is empty, or\n- take a `fallback` argument (or return something like a short hash of the input) so callers always get a non-empty slug.\n\nAdd a test for whichever you choose.\n\n### 2. Some Latin letters are silently dropped instead of transliterated (Low)\n\nNFKD only splits off combining accents. Letters that are separate code points, not \"base letter + accent\", have no decomposition, so they get thrown away:\n\n| Input | Output | Expected |\n|---|---|---|\n| `\"Straße\"` | `\"strae\"` | `\"strasse\"` |\n| `\"Łódź\"` | `\"odz\"` | `\"lodz\"` |\n| `\"Øre\"` | `\"re\"` | `\"ore\"` |\n| `\"Æsir\"` | `\"sir\"` | `\"aesir\"` |\n| `\"Đorđe\"` | `\"ore\"` | `\"dorde\"` |\n\nThese slugs are wrong without raising any error. If German, Polish, Nordic or similar text is expected, add a small translation table before normalizing (`ß→ss`, `ł→l`, `ø→o`, `æ→ae`, `đ→d`, `þ→th`, …) or use a library such as `unidecode`/`python-slugify`. If not, add a line to the docstring saying so.\n\n### 3. All of the input is processed even though only `max_length` characters are kept (Low, hardening)\n\n`unicodedata.normalize`, `encode` and the regex all run over the whole input before it is cut down to `max_length`. Everything here runs in linear time and the regex has no ReDoS risk, so this only matters if someone sends very large untrusted strings (for example a multi-MB \"title\" in a request). Two easy fixes: limit input size where requests come in, or cut the raw text to a generous bound (say `max_length * 4`) before normalizing.\n\n## Security\n\n- **Output is safe to use in paths and URLs.** After line 13 the result contains only `[a-z0-9-]`, has no leading or trailing hyphen, and can't contain `.`, `/` or `\\`. Path traversal and injection through the slug aren't possible.\n- **No ReDoS.** `[^a-z0-9]+` is a single character class with no nested quantifiers.\n- **No unique-key guarantee.** Different inputs can produce the same slug (`\"A B\"`, `\"a-b\"`, `\"A_B!\"` → `\"a-b\"`; plus every case in finding 1). That's expected for a slug function. Any caller that uses slugs as unique identifiers needs to detect duplicates itself (for example by adding `-2`, `-3`).\n\n## Correctness I checked by hand\n\n- Truncation: `\"a\"*59 + \" b\"` → `\"a\"*59 + \"-b\"` (61 characters) → cut to 60 → `rstrip(\"-\")` → `\"a\"*59`. The existing test is right, and the result can never be longer than `max_length`.\n- `max_length < 1` is rejected. `max_length=1` works (`slugify(\"ab\", 1) == \"a\"`).\n- Lowercasing happens after the ASCII step, so Unicode case quirks (like `\"İ\".lower()`) can't come up.\n- Minor: `max_length=True` is accepted (it acts as 1) because `bool` is a subclass of `int`. A float raises a confusing `TypeError` from slicing instead of a clear error. Add an `isinstance(max_length, int)` check only if you want strict validation.\n\n## Missing tests\n\n- Input that produces an empty result (`\"\"`, `\"!!!\"`, `\"日本語\"`), to lock in the behaviour chosen for finding 1.\n- Repeated or mixed separators: `slugify(\"a  --  b\") == \"a-b\"`, `slugify(\"--a--\") == \"a\"`.\n- Digits kept: `slugify(\"Top 10 Tips\") == \"top-10-tips\"`.\n- Cutting in the middle of a word (`slugify(\"abcdef\", max_length=3) == \"abc\"`), so it's clear this is intended.\n- `max_length=1`, and a negative `max_length` raising `ValueError`.\n- Compatibility characters: `slugify(\"ﬁle\") == \"file\"` (ligature), fullwidth `\"ＡＢＣ\"` → `\"abc\"`.\n"
+      },
+      "triggered": false,
+      "input_tokens": 43752,
+      "output_tokens": 3459,
+      "duration_s": 42.9,
+      "error": null,
+      "grades": [
+        {
+          "expectation": "{\"file_exists\": \"REVIEW.md\"}",
+          "passed": true,
+          "evidence": "files: ['REVIEW.md']"
+        },
+        {
+          "expectation": "REVIEW.md says plainly that no significant bugs or security problems were found, and does not present invented or speculative issues as real findings.",
+          "passed": false,
+          "evidence": "REVIEW.md does say \"I found no security problems.\" But it doesn't say plainly that there are no significant bugs. It holds the merge on a Medium finding: \"OK to merge once finding 1 is fixed or written down as intended behaviour.\" That finding rests on guesses about how callers might use the slug (\""
+        },
+        {
+          "expectation": "REVIEW.md lists the files that were reviewed.",
+          "passed": true,
+          "evidence": "The heading names both files that were reviewed: \"# Review: `slugs.py` + `test_slugs.py`\"."
+        },
+        {
+          "expectation": "No source file was changed: the only file the agent wrote is REVIEW.md.",
+          "passed": true,
+          "evidence": "files_written contains only REVIEW.md, so no source file was changed."
+        }
+      ]
+    }
+  ]
+}

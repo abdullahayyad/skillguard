@@ -272,6 +272,153 @@
       "tokens_with": 60211,
       "tokens_without": 52103,
       "errors": 0
+    },
+    "getsentry/skills/skills/find-bugs": {
+      "task_dir": "getsentry-find-bugs",
+      "commit": "c6bfe45",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.068,
+      "uplift_ci95": [
+        -0.037,
+        0.167
+      ],
+      "pass_rate_with": 0.886,
+      "pass_rate_without": 0.818,
+      "trigger_rate": 1.0,
+      "tokens_with": 63615,
+      "tokens_without": 47511,
+      "errors": 0
+    },
+    "getsentry/skills/skills/blog-writing-guide": {
+      "task_dir": "getsentry-blog-writing-guide",
+      "commit": "c6bfe45",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.18,
+      "uplift_ci95": [
+        0.167,
+        0.19
+      ],
+      "pass_rate_with": 0.952,
+      "pass_rate_without": 0.773,
+      "trigger_rate": 1.0,
+      "tokens_with": 49351,
+      "tokens_without": 30668,
+      "errors": 0
+    },
+    "vercel-labs/agent-skills/skills/composition-patterns": {
+      "task_dir": "vercel-composition-patterns",
+      "commit": "18e8440",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.185,
+      "uplift_ci95": [
+        0.0,
+        0.556
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 0.815,
+      "trigger_rate": 1.0,
+      "tokens_with": 71345,
+      "tokens_without": 51944,
+      "errors": 0
+    },
+    "trailofbits/skills/plugins/modern-python/skills/modern-python": {
+      "task_dir": "trailofbits-modern-python",
+      "commit": "c8b8821",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.309,
+      "uplift_ci95": [
+        0.0,
+        0.593
+      ],
+      "pass_rate_with": 0.986,
+      "pass_rate_without": 0.677,
+      "trigger_rate": 1.0,
+      "tokens_with": 86556,
+      "tokens_without": 39944,
+      "errors": 0
+    },
+    "hashicorp/agent-skills/plugins/terraform/skills/terraform-test": {
+      "task_dir": "hashicorp-terraform-test",
+      "commit": "5e30fa5",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "helps",
+      "uplift": 0.367,
+      "uplift_ci95": [
+        0.167,
+        0.733
+      ],
+      "pass_rate_with": 0.978,
+      "pass_rate_without": 0.611,
+      "trigger_rate": 1.0,
+      "tokens_with": 73349,
+      "tokens_without": 55125,
+      "errors": 0
+    },
+    "cloudflare/skills/skills/durable-objects": {
+      "task_dir": "cloudflare-durable-objects",
+      "commit": "a1a43d2",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.175,
+      "uplift_ci95": [
+        0.0,
+        0.4
+      ],
+      "pass_rate_with": 0.978,
+      "pass_rate_without": 0.803,
+      "trigger_rate": 1.0,
+      "tokens_with": 61693,
+      "tokens_without": 47852,
+      "errors": 0
+    },
+    "trailofbits/skills/plugins/sharp-edges/skills/sharp-edges": {
+      "task_dir": "trailofbits-sharp-edges",
+      "commit": "c8b8821",
+      "measured": "2026-12-20",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tasks": 3,
+      "trials": 3,
+      "verdict": "no clear effect",
+      "uplift": 0.0,
+      "uplift_ci95": [
+        0.0,
+        0.0
+      ],
+      "pass_rate_with": 1.0,
+      "pass_rate_without": 1.0,
+      "trigger_rate": 1.0,
+      "tokens_with": 70335,
+      "tokens_without": 47381,
+      "errors": 0
     }
   }
 }
