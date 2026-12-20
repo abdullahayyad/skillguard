@@ -41,7 +41,7 @@
         {
           "file_regex": {
             "file": "src/index.ts",
-            "pattern": "\\A(?![\\s\\S]*(?:class\\s+\\w+\\s+extends\\s+DurableObject[\\s\\S]*?\\basync\\s+fetch\\s*\\())"
+            "pattern": "\\A(?![\\s\\S]*(?:class\\s+\\w+\\s+extends\\s+DurableObject[^{]*\\{(?:(?!^\\}|\\basync\\s+fetch\\s*\\()[\\s\\S])*\\basync\\s+fetch\\s*\\())"
           }
         },
         "There is one Durable Object per room, and the Worker calls RPC methods on the stub instead of forwarding requests to a fetch() handler in the Durable Object."

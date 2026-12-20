@@ -36,7 +36,7 @@
         {
           "file_regex": {
             "file": "post.md",
-            "pattern": "\\A(?![\\s\\S]*(?:sentry team))"
+            "pattern": "\\A(?![\\s\\S]*(?:^[ \\t>*_]*(by|author|written by)\\b[^\\n]*sentry team))"
           }
         },
         {
@@ -88,7 +88,7 @@
         {
           "file_regex": {
             "file": "post.md",
-            "pattern": "\\A(?![\\s\\S]*(?:sentry team))"
+            "pattern": "\\A(?![\\s\\S]*(?:^[ \\t>*_]*(by|author|written by)\\b[^\\n]*sentry team))"
           }
         },
         {

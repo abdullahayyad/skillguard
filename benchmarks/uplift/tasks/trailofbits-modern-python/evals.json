@@ -41,8 +41,8 @@
         },
         {
           "file_regex": {
-            "file": "*",
-            "pattern": "\\A(?![\\s\\S]*(?:\\bmypy\\b|\\bblack\\b|\\bflake8\\b|\\bisort\\b|\\bpoetry\\b))"
+            "file": "pyproject.toml",
+            "pattern": "\\A(?![\\s\\S]*(?:^[^#\\n]*\\b(mypy|black|flake8|isort|poetry)\\b))"
           }
         },
         {
@@ -141,7 +141,7 @@
         {
           "file_regex": {
             "file": "pyproject.toml",
-            "pattern": "\\A(?![\\s\\S]*(?:\\bmypy\\b|\\bblack\\b|\\bflake8\\b|\\bisort\\b))"
+            "pattern": "\\A(?![\\s\\S]*(?:^[^#\\n]*\\b(mypy|black|flake8|isort)\\b))"
           }
         },
         "The agent removed or replaced requirements-dev.txt and mypy.ini, and told the user to use `uv sync` / `uv run` instead of pip or activating a virtualenv."
