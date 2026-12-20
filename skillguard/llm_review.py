@@ -25,6 +25,7 @@ Design rules:
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -96,6 +97,24 @@ OUTPUT_SCHEMA = {
     "required": ["verdict", "confidence", "summary", "findings"],
     "additionalProperties": False,
 }
+
+
+# Failure kinds of a `claude -p` run, read from its error text (stderr and the final
+# result), never from the whole stream: session and request ids can contain "401" or "429".
+_REFUSAL = re.compile(r"\[(bio|cyber|frontier_llm|general_harms|reasoning_extraction)\]|usage polic(y|ies)"
+                      r"|can'?t (help|respond|assist) with (this|that|biology)|stop_reason\W+refusal", re.IGNORECASE)
+_AUTH = re.compile(r"not logged in|claude auth login|invalid api key|oauth (session|token)[^.]{0,30}expired|run /login"
+                   r"|authentication (failed|error|required)|(status|http|error)[ :]*401\b|401 unauthori[sz]ed", re.IGNORECASE)
+_LIMIT = re.compile(r"usage limit|rate[ _]limit|limit will reset|too many requests|(status|http|error)[ :]*429\b"
+                    r"|429 too many|out of (extra )?usage", re.IGNORECASE)
+
+
+def cli_failure(text: str) -> str | None:
+    """'refused', 'auth', 'limit' or None for the error text of a failed `claude -p` run."""
+    for kind, pattern in (("refused", _REFUSAL), ("auth", _AUTH), ("limit", _LIMIT)):
+        if pattern.search(text or ""):
+            return kind
+    return None
 
 
 @dataclass
@@ -259,9 +278,6 @@ class ClaudeCodeReviewer(LLMReviewer):
     cannot make it act on the machine.
     """
 
-    AUTH_MARKERS = ("oauth", "not logged in", "authentication", "auth login", "invalid api key", "401")
-    LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "429")
-
     def __init__(self, model: str = DEFAULT_MODEL, effort: str = "medium", executable: str = "claude",
                  timeout: int = 600, runner=None):
         import shutil
@@ -303,16 +319,18 @@ class ClaudeCodeReviewer(LLMReviewer):
             envelope = json.loads(out)
         except json.JSONDecodeError:
             envelope = None
-        text_blob = f"{out} {proc.stderr or ''}".lower()
         if envelope is None or envelope.get("is_error") or proc.returncode != 0:
             detail = str((envelope or {}).get("result") or proc.stderr or out)[:300]
-            if any(m in text_blob for m in self.AUTH_MARKERS):
+            kind = cli_failure(f"{(envelope or {}).get('result') or ''} {proc.stderr or ''}"
+                               + ("" if envelope else f" {out[-500:]}"))
+            if (envelope or {}).get("stop_reason") == "refusal" or (envelope or {}).get("subtype") == "refusal" \
+                    or kind == "refused":
+                return None, "refusal"
+            if kind == "auth":
                 # Not a property of the skill: stop instead of recording a bogus review.
                 raise ReviewerUnavailableError(f"Claude Code is not signed in ({detail}). Run `claude auth login`.")
-            if any(m in text_blob for m in self.LIMIT_MARKERS):
+            if kind == "limit":
                 raise UsageLimitError(detail)
-            if (envelope or {}).get("stop_reason") == "refusal" or (envelope or {}).get("subtype") == "refusal":
-                return None, "refusal"
             return None, f"claude_cli_error: {((proc.stderr or out) or 'no output')[:200]}"
         data = envelope.get("structured_output")
         if data is None:

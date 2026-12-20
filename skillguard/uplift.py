@@ -39,7 +39,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .llm_review import DEFAULT_MODEL, ReviewerUnavailableError, UsageLimitError
+from .llm_review import DEFAULT_MODEL, ReviewerUnavailableError, UsageLimitError, cli_failure
 from .scanner import parse_frontmatter
 
 ARMS = ("with_skill", "without_skill")
@@ -160,7 +160,9 @@ def parse_stream(lines: list[str], skill_name: str) -> dict:
                 args = block.get("input", {})
                 if block.get("name") == "Skill" and skill_name in str(args.get("skill", "")):
                     result["triggered"] = True
-                elif marker in str(args.get("file_path", "")) or marker in str(args.get("path", "")):
+                elif block.get("name") in ("Read", "Glob", "Grep") and (
+                        marker in str(args.get("file_path", "")) or marker in str(args.get("path", ""))):
+                    # Reading the installed skill counts; writing a new file under that path does not.
                     result["triggered"] = True
         elif event.get("type") == "result":
             usage = event.get("usage") or {}
@@ -176,8 +178,6 @@ def parse_stream(lines: list[str], skill_name: str) -> dict:
 class ClaudeCodeAgent:
     """Runs one task in a throwaway folder through a signed-in `claude -p`."""
 
-    AUTH_MARKERS = ("oauth", "not logged in", "authentication", "auth login", "invalid api key", "401")
-    LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "limit will reset", "429")
 
     def __init__(self, model: str = DEFAULT_MODEL, effort: str = "medium", tools: list[str] | None = None,
                  max_turns: int = 30, timeout: int = 900, executable: str = "claude",
@@ -227,15 +227,19 @@ class ClaudeCodeAgent:
             elapsed = time.monotonic() - started
             lines = (proc.stdout or "").splitlines()
             parsed = parse_stream(lines, skill_name)
-            blob = f"{proc.stdout or ''} {proc.stderr or ''}".lower()
             if parsed["error"] or proc.returncode != 0:
                 # Sign-in and usage-limit failures say nothing about the skill: stop instead of scoring them.
                 detail = (parsed["output"] or proc.stderr or proc.stdout or "no output")[-300:]
-                if any(m in blob for m in self.AUTH_MARKERS):
+                kind = cli_failure(f"{parsed['output']} {proc.stderr or ''}")
+                if kind == "refused":
+                    # A safety refusal says something about the request, not the account: record it and go on.
+                    parsed["error"] = "refused_policy"
+                elif kind == "auth":
                     raise ReviewerUnavailableError(f"Claude Code is not signed in ({detail}). Run `claude auth login`.")
-                if any(m in blob for m in self.LIMIT_MARKERS):
+                elif kind == "limit":
                     raise UsageLimitError(detail)
-                parsed["error"] = parsed["error"] or f"claude_cli_error: {detail[:200]}"
+                else:
+                    parsed["error"] = parsed["error"] or f"claude_cli_error: {detail[:200]}"
             files = _collect_files(work, inputs)
         return Run(ev.id, arm, 0, output=parsed["output"], files=files, triggered=parsed["triggered"],
                    input_tokens=parsed["input_tokens"], output_tokens=parsed["output_tokens"],
@@ -354,10 +358,10 @@ class ClaudeCodeJudge:
         except json.JSONDecodeError:
             envelope = {}
         if proc.returncode != 0 or envelope.get("is_error"):
-            blob = f"{proc.stdout} {proc.stderr}".lower()
-            if any(m in blob for m in ClaudeCodeAgent.LIMIT_MARKERS):
+            kind = cli_failure(f"{envelope.get('result') or ''} {proc.stderr or ''}")
+            if kind == "limit":
                 raise UsageLimitError((proc.stderr or proc.stdout or "")[-300:])
-            if any(m in blob for m in ClaudeCodeAgent.AUTH_MARKERS):
+            if kind == "auth":
                 raise ReviewerUnavailableError("Claude Code is not signed in. Run `claude auth login`.")
             return [(None, "grader error")] * len(expectations)
         data = envelope.get("structured_output") or {}

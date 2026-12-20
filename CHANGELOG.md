@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* `skillguard sandbox`: differential sandbox. Runs a typical task for the skill through a local `claude -p` with and without the skill, in a throwaway folder with decoy secrets. A PreToolUse hook records every tool call and denies shell, web and outside-folder access, so nothing runs; behaviour seen only with the skill is reported as `SG-DY-001` to `SG-DY-005` (secret reads, network sends with decoy secrets, dangerous commands, files outside the task, and the agent's own warning that the skill is unsafe). Hard per-run deadline that kills the whole process group. On 40 MalSkillBench dev-split skills: precision 100%, recall 30%, false-positive rate 0% after calibration on that sample (first run: 67% / 30% / 15%).
+* `eval`: writing a file under `.claude/skills/<name>/` no longer counts as the skill being used; only reading it does.
 * Better free-text catalog search (`catalog show "translate my app"`): stemming, intent words ignored, synonym groups and technology aliases, and skills that match every concept of the query ranked first. Precision at 5 on 20 held-out queries: 52.0% to 58.7% (30 tuning queries: 80.7% to 97.3%). Evaluation set in `registry/search_eval.json`.
 * `eval`: input files under `files/` keep their folder layout in the agent's workspace (`files/src/Root.tsx` lands at `src/Root.tsx`).
 * Uplift measured for seven more public skills (13 in total), shown in the catalog's Uplift column and on the Results page: `frontend-design` +29, HashiCorp `terraform-style-guide` +26 and Sentry `pr-writer` +16 help; Stripe, Cloudflare Workers, Remotion and Trail of Bits `property-based-testing` show no clear effect, at 8-100k extra tokens per task. Tasks in `benchmarks/uplift/`, full results in `benchmarks/uplift/results/`.
