@@ -143,7 +143,7 @@ const hb=document.getElementById('hideBlocked');if(hb)hb.addEventListener('chang
 const q=document.getElementById('q');if(q)q.addEventListener('input',()=>{const v=q.value.toLowerCase().trim();
  document.querySelectorAll('.chip').forEach(c=>c.style.display=!v||c.dataset.s.includes(v)?'':'none');
  document.querySelectorAll('.domain').forEach(d=>d.style.display=[...d.querySelectorAll('.chip')].some(c=>c.style.display!=='none')?'':'none')});
-""" + site_pages.SITE_JS
+""" + site_pages.SITE_JS + site_pages.HOME_JS
 
 
 def _uplift_cell(u: dict | None) -> str:
@@ -210,13 +210,17 @@ def _matrix(cmp: Comparison, limit: int = 14) -> str:
             f'{"".join(rows)}</table></div>')
 
 
-def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> str:
+def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None, heading: str | None = None) -> str:
+    """One comparison page. ``site_root`` (path to the site root) adds the site navigation and beginner
+    sections; ``heading`` replaces the default "<technology> skills" title, for task pages."""
     tech = cmp.technology
     title = tech.label if tech else cmp.query
+    heading = heading or f"{title} skills"
     domain = DOMAINS.get(tech.domain, "") if tech else ""
     in_site = site_root is not None
-    crumb = (site_pages.nav(site_root) + f'<div class="crumb"><a href="{site_root}index.html">All technologies</a> / '
-             f'{_e(domain)}</div>') if in_site else ""
+    where = _e(domain) if domain else "Popular jobs"
+    crumb = (site_pages.nav(site_root) + f'<div class="crumb"><a href="{site_root}index.html">Home</a> / '
+             f'{where}</div>') if in_site else ""
     shown = [a.entry for a in cmp.assessments]
     all_b = budget(shown)
     rec = cmp.recommended_entries
@@ -270,14 +274,16 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
             f'<td><div class="stack">{seg(t.metadata, "--s1", "Listing (every turn)")}'
             f'{seg(t.body, "--s2", "Body (on trigger)")}{seg(t.references, "--s3", "References (on demand)")}</div></td>'
             f'<td class="num">{t.scripts}</td><td>{_e(e.license or "none")}</td><td style="white-space:nowrap">{_e(e.updated)}</td></tr>')
-    table = (f'<h2>Side-by-side comparison</h2><div class="controls"><label><input type="checkbox" id="hideBlocked"> '
+    table = (f'<h2>{"All " + str(len(shown)) + " skills in detail" if in_site else "Side-by-side comparison"}</h2><div class="controls"><label><input type="checkbox" id="hideBlocked"> '
              f'Hide blocked skills</label><span class="sub">Click a column to sort.</span></div>'
              f'<div class="legend"><span style="--c:var(--s1)">Listing, every turn</span><span style="--c:var(--s2)">'
              f'Body, when triggered</span><span style="--c:var(--s3)">References, only if opened</span></div>'
              f'<div class="card" style="overflow:auto;padding:4px 8px"><table class="sortable"><thead><tr>'
              f'{"<th></th>" if in_site else ""}<th class="num" data-k="rank">#</th><th data-k="name">Skill</th><th data-k="pub">Publisher</th>'
-             f'<th class="num" data-k="q">Quality</th><th data-k="sec">Security</th><th class="num" data-k="up">Uplift</th><th class="num" data-k="list">Listing</th>'
-             f'<th class="num" data-k="trig">On trigger</th><th class="num" data-k="refs">References</th>'
+             f'<th class="num" data-k="q">Quality</th><th data-k="sec">Security</th><th class="num" data-k="up" data-tip="Measured gain: checklist points won on real tasks with the skill">Uplift</th>'
+             f'<th class="num" data-k="list" data-tip="Tokens paid on every message while the skill is installed">Listing</th>'
+             f'<th class="num" data-k="trig" data-tip="Tokens loaded each time the skill is used">On trigger</th>'
+             f'<th class="num" data-k="refs" data-tip="Extra documents, loaded only if the agent opens them">References</th>'
              f'<th>Token profile</th><th class="num">Scripts</th><th>License</th><th data-k="upd">Updated</th></tr></thead>'
              f'<tbody>{"".join(rows)}</tbody></table></div>')
 
@@ -311,13 +317,17 @@ def to_html(cmp: Comparison, catalog: Catalog, site_root: str | None = None) -> 
     details = f'<h2>Pros and cons</h2><div class="skills">{"".join(cards)}</div>'
 
     empty = "" if cmp.assessments else '<div class="card" style="margin-top:20px">No skills matched this query yet.</div>'
-    body = (f'{crumb}<h1>{_e(title)} skills</h1><div class="sub">{_e(domain)}'
-            f'{" · " if domain else ""}Catalog of {len(catalog.canonical):,} unique skills from '
-            f'{len(catalog.sources)} repositories, built {_e(catalog.generated)}</div>'
-            f'{tiles}{site_pages.tech_summary(cmp, site_root) if in_site else ""}{empty}{rec_html}{table if cmp.assessments else ""}{coll_html}{_matrix(cmp)}'
+    if in_site:  # beginners first: plain-language picks, then the numbers
+        top = f'{empty}{site_pages.beginner_picks(cmp, site_root)}<h2>At a glance</h2>{tiles}'
+    else:
+        top = f'{tiles}{empty}{rec_html}'
+    body = (f'{crumb}<h1>{_e(heading)}</h1><div class="sub">{_e(domain)}'
+            f'{" · " if domain else ""}{cmp.total_matches:,} matching skills in a catalog of {len(catalog.canonical):,} '
+            f'from {len(catalog.sources)} repositories, built {_e(catalog.generated)}</div>'
+            f'{top}{table if cmp.assessments else ""}{coll_html}{_matrix(cmp)}'
             f'{details if cmp.assessments else ""}{_method_note()}'
             f'{site_pages.compare_float(site_root) if in_site else ""}')
-    return _page(f"{title} skills compared · SkillGuard", body,
+    return _page(f"{heading} compared · SkillGuard", body,
                  f"{cmp.total_matches} agent skills for {title} compared side by side: security verdict, token cost, "
                  f"conflicts, pros and cons, and a recommended starter set.")
 
@@ -373,17 +383,25 @@ def build_site(catalog: Catalog, out_dir: str | Path, min_skills: int = 1, limit
     canon = catalog.canonical
     blocked = sum(1 for e in canon if e.security.verdict == "block")
     mirrors = len(catalog.entries) - len(canon)
-    body = (f'{site_pages.nav("", "index.html")}<h1>Find and compare agent skills for any technology</h1>'
-            f'<div class="sub">Pick a technology to see every matching skill side by side: pros and cons, '
-            f'security verdict, token cost and which skills compete with each other.</div>'
-            f'<div class="tiles"><div class="card tile"><div class="v">{len(canon):,}</div><div class="l">unique skills</div></div>'
+    tech_pages = {t.id for t, _ in counts}
+    tasks = site_pages.task_links(catalog, tech_pages)
+    (out / "task").mkdir(exist_ok=True)
+    for _, links in tasks:
+        for label, href, query in links:
+            if href.startswith("task/"):
+                cmp = compare(catalog, query, limit=limit)
+                page = to_html(cmp, catalog, site_root="../", heading=f"Skills to {label[0].lower()}{label[1:]}")
+                (out / href).write_text(page, encoding="utf-8")
+                pages += 1
+    steps, charts = site_pages.home_intro(catalog)
+    body = (f'{site_pages.nav("", "index.html")}{site_pages.home_top(catalog, tasks)}{steps}'
+            f'<h2>Browse by technology</h2><div class="techs">{"".join(sections)}</div>'
+            f'<h2>The catalog in numbers</h2><div class="tiles"><div class="card tile"><div class="v">{len(canon):,}</div><div class="l">unique skills</div></div>'
             f'<div class="card tile"><div class="v">{mirrors:,}</div><div class="l">mirrored copies folded</div></div>'
             f'<div class="card tile"><div class="v">{len(catalog.sources)}</div><div class="l">source repositories</div></div>'
             f'<div class="card tile"><div class="v">{len(counts)}</div><div class="l">technologies covered</div></div>'
             f'<div class="card tile"><div class="v">{blocked:,}</div><div class="l">blocked by the security scan</div></div></div>'
-            f'{site_pages.home_intro(catalog)}<h2>Browse by technology</h2>'
-            f'<div class="controls"><input type="search" id="q" placeholder="Search a technology: '
-            f'godot, figma, excel, k8s…" autofocus></div>{"".join(sections)}{_method_note()}{_site_footer(catalog)}')
+            f'{charts}{_method_note()}{_site_footer(catalog)}')
     (out / "index.html").write_text(_page("SkillGuard skill catalog", body,
                                           "Find and compare agent skills for any technology."), encoding="utf-8")
 

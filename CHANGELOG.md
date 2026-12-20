@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Catalog website, easier for beginners: one search box for jobs and technologies on the home page, popular jobs ("Make slides", "Review code", "Write a resume") with their own pages, "Best picks for beginners" on every technology and job page with plain safety and cost labels and copy-paste install steps (download one skill at the indexed commit, scan it, install it), install steps in the compare tool, a common-questions section in the guide, and a phone-friendly layout.
+
 ## 0.9.1 (2026-12-20)
 
 * GitHub Action: shorter `action.yml` description (GitHub Marketplace allows at most 125 characters), so the Action can be listed on the Marketplace.

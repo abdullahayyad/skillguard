@@ -331,7 +331,11 @@ def test_site_beginner_pages(catalog, tmp_path):
     index = (site / "index.html").read_text(encoding="utf-8")
     assert 'href="guide.html"' in index and "Skills per field" in index and "Security scan results" in index
     tech = (site / "tech/godot.html").read_text(encoding="utf-8")
-    assert '<nav class="nav">' in tech and 'class="pick"' in tech and "In short" in tech
+    assert '<nav class="nav">' in tech and 'class="pick"' in tech and "Best picks for beginners" in tech
+    assert "How to install" in tech and "npx degit" in tech
+    assert "Popular jobs" in index and 'id="qall"' in index
+    tasks = list((site / "task").glob("*.html"))
+    assert all("Best picks for beginners" in t.read_text(encoding="utf-8") for t in tasks)
     data = json.loads((site / "skills.json").read_text(encoding="utf-8"))
     assert len(data["rows"]) == len(catalog.canonical)
     assert all(len(r) == len(data["fields"]) for r in data["rows"])
@@ -358,3 +362,13 @@ def test_listing_tokens_use_folded_description(tmp_path):
     (skill / "SKILL.md").write_text(f"---\nname: folded\ndescription: >\n  {description}\n---\n# Body\n", encoding="utf-8")
     entry = index_skill(skill, tmp_path / "repo", {"repo": "o/r"}, SkillScanner(), "abc", "2026-01-01")
     assert entry.tokens.metadata >= len(description) // 4
+
+
+def test_install_recipe_pins_the_commit(catalog):
+    from skillguard.catalog.site_pages import install_recipe
+
+    import dataclasses
+
+    e = dataclasses.replace(catalog.canonical[0], path="skills/demo", commit="abc123")
+    html_ = install_recipe(e)
+    assert f"npx degit {e.repo}/{e.path}#{e.commit}" in html_ and "skillguard scan" in html_
