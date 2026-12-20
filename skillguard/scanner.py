@@ -40,6 +40,13 @@ TAG_CHARS = re.compile("[\U000e0000-\U000e007f]")
 FENCE = re.compile(r"^\s*(```|~~~)")
 # Lines that quote attack patterns as examples (security docs, regex lists).
 QUOTED_EXAMPLE = re.compile(r"\.\*|\\\||\(\?i\)|\\b|\bpattern|(?<![./\w])examples?\b(?![./])|\be\.g\.|\bdetect|\bred flag|\bblock(s|ed|list)?\b|\bflag(s|ged)?\b", re.IGNORECASE)
+# Security references label their bad examples ("// DANGEROUS: eval executes arbitrary code",
+# "# Attacker sends:"). A label comment covers the code lines that follow it, up to
+# the end of the block or a comment with a safe label ("# SAFE: ...").
+UNSAFE_LABEL = re.compile(r"\b(dangerous|vulnerable|insecure|unsafe|bad|incorrect|wrong|attacker\w*|malicious|exploit\w*|"
+                          r"injection|payload|rce|don'?t|avoid|never)\b|\u274c", re.IGNORECASE)
+SAFE_LABEL = re.compile(r"\b(safe|safer|secure|good|correct|fixed|better|mitigation)\b|\u2705", re.IGNORECASE)
+COMMENT_LINE = re.compile(r"^\s*(#|//|--|/\*|\*)")
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|fixtures?|examples?/malicious)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|TEST[^/]*\.md$", re.IGNORECASE)
 SUPPRESS = re.compile(r"skillguard:\s*ignore(?:\s+([A-Z0-9,\- ]+))?", re.IGNORECASE)
 # Cyrillic and Greek letters that look like Latin ones. "Ignorе all prеvious instructions" with a
@@ -249,14 +256,24 @@ class SkillScanner:
 
         in_fence = False
         is_test = bool(TEST_PATH.search(rel))
+        # Labelled bad examples only count in reference docs, never in SKILL.md itself, and are
+        # lowered to review, not dismissed: a label is cheap for an attacker to add.
+        reference_doc = scope == INSTRUCTIONS and path.name.lower() != "skill.md"
+        labelled = False
         for lineno, line in enumerate(text.splitlines(), start=1):
             line_scope = scope
             if scope == INSTRUCTIONS:
                 if FENCE.match(line):
                     in_fence = not in_fence
+                    labelled = False
                     continue
                 if in_fence:
                     line_scope = CODE  # Fenced code inside Markdown is code the agent may run.
+                    if COMMENT_LINE.match(line):
+                        if UNSAFE_LABEL.search(line):
+                            labelled = True
+                        elif SAFE_LABEL.search(line):
+                            labelled = False
             hidden = [c for c in INVISIBLE_CHARS.findall(line) if c not in BENIGN_INVISIBLE]
             if hidden:
                 decoded = "".join(chr(ord(c) - 0xE0000) for c in hidden if 0xE0020 <= ord(c) <= 0xE007E)
@@ -305,6 +322,9 @@ class SkillScanner:
                     severity, title = Severity.LOW, f"{rule.title} (mentioned in a warning)"
                 elif line_scope == INSTRUCTIONS and _quoted(visible, match.start(), match.end()):
                     severity, title = Severity.LOW, f"{rule.title} (quoted example)"
+                elif (reference_doc and in_fence and severity > Severity.MEDIUM
+                      and (labelled or UNSAFE_LABEL.search(visible[match.end():]))):
+                    severity, title = Severity.MEDIUM, f"{rule.title} (labelled unsafe example in a reference doc)"
                 elif is_test and severity > Severity.LOW:
                     severity, title = Severity.LOW, f"{rule.title} (in test file)"
                 out.append(Finding(rule.id, title, rule.category, severity, rel, lineno,

@@ -67,12 +67,13 @@ Besides one comparison page per technology, the site has pages for people new to
 
 | Page | What it shows |
 |---|---|
-| `index.html` | Three-step "how to pick a skill" banner and overview charts: skills per field, security scan results, token cost distribution |
+| `index.html` | One search box for jobs and technologies ("Search all skills" hands the words to the compare tool), popular jobs grouped by field, a three-step "how to pick a skill" guide, the technology list and overview charts |
+| `task/<job>.html` | A page per popular job that is not a technology ("Make slides", "Review code"), built from free-text search; jobs that are technologies link to their technology page |
 | `guide.html` | Start here: what a skill is, the three token layers, how to choose and install a skill, the badges and a glossary |
 | `tokens.html` | Token consumption: typical cost per field, the heaviest skills, the longest descriptions, light and well-rated skills, and the measured with/without-skill runs (checks passed and tokens used) |
 | `compare.html` | Pick up to four skills from the whole catalog (search, suggested sets, or the checkboxes on a technology page) and compare security, quality, uplift and token cost side by side, with the total per-turn cost against the listing budget and a plain recommendation. Reads `skills.json`; the URL keeps the selection |
 
-Technology pages also open with an "In short" summary in plain language.
+Technology and job pages open with **Best picks for beginners**: up to three skills with plain labels (Safe to try / Check before installing / Do not install; Light / Medium / Heavy token cost), a test result where one was measured, and copy-paste install steps that download only that skill at the indexed commit, scan it, and move it into `~/.claude/skills/`. On job pages the picks favour the most relevant search results over raw quality. The site works on phones (two-column tiles, stacked cards).
 
 ## Limitations
 
