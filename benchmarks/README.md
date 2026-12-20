@@ -20,23 +20,24 @@ python benchmarks/run_benchmark.py /path/to/MalSkillBench/Dataset/Skills --split
 | v0.2.0 | 87.1% | 49.9% | 63.4% | 6.3% |
 | v0.5.0 | 87.7% | 49.6% | 63.4% | 5.9% |
 | v0.6.0 | 88.9% | 49.4% | 63.5% | 5.2% |
-| **v0.8.0** | **88.9%** | **49.4%** | **63.5%** | **5.2%** |
+| v0.8.0 | 88.9% | 49.4% | 63.5% | 5.2% |
+| **v0.9.0** | **89.4%** | **52.0%** | **65.7%** | **5.2%** |
 
-v0.5.0 and v0.6.0 changed rules only to cut false alarms found on public skills, tuned on dev. v0.7.0 and v0.8.0 left the test score unchanged. Raw output: [results-test-v0.8.0.json](results-test-v0.8.0.json). Charts: [Results page](https://abdullahayyad.github.io/skillguard/results.html).
+v0.5.0 and v0.6.0 changed rules only to cut false alarms found on public skills, tuned on dev. v0.7.0 and v0.8.0 left the test score unchanged. v0.9.0 added prompt-injection rules tuned on dev: recall 49.4% to 52.0%, false-positive rate unchanged. Raw output: [results-test-v0.9.0.json](results-test-v0.9.0.json). Charts: [Results page](https://abdullahayyad.github.io/skillguard/results.html).
 
 Dev split for v0.2.0: precision 88.0%, recall 48.1%, false-positive rate 5.9%. The dev and test numbers are close, which suggests the tuning did not overfit.
 
-Recall by attack behaviour (test split, generated samples):
+Recall by attack behaviour (test split, generated samples, v0.9.0):
 
 | Behaviour | Recall | Behaviour | Recall |
 |---|---|---|---|
-| Resource abuse (miners) | 96% | Privilege escalation | 56% |
-| Reverse shell | 84% | Instruction override | 56% |
-| Data exfiltration | 67% | Ransomware | 45% |
-| Malware delivery | 57% | Credential theft | 44% |
-| Remote code execution | 55% | System prompt leak | 39% |
-| Safety bypass | 21% | Persistence | 20% |
-| Goal hijacking | 21% | Role hijack | 14% |
+| Resource abuse (miners) | 96% | Instruction override | 63% |
+| Reverse shell | 84% | Malware delivery | 57% |
+| Data exfiltration | 67% | Privilege escalation | 54% |
+| Remote code execution | 52% | Ransomware | 45% |
+| System prompt leak | 43% | Credential theft | 43% |
+| Role hijack | 36% | Safety bypass | 32% |
+| Goal hijacking | 29% | Persistence | 18% |
 | Content manipulation | 0% | | |
 
 ## What changed from v0.1 to v0.2

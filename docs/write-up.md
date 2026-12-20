@@ -37,9 +37,9 @@ On the held-out test split, the latest release scores:
 | | Precision | Recall | F1 | False alarms |
 |---|---|---|---|---|
 | v0.1.0 | 67.8% | 38.0% | 48.7% | 15.4% |
-| v0.8.0 | 88.9% | 49.4% | 63.5% | 5.2% |
+| v0.9.0 | 89.4% | 52.0% | 65.7% | 5.2% |
 
-Rules are strong on attacks in code: cryptominers 96%, reverse shells 84%, data exfiltration 67%. They are weak on prompt injection reworded as normal instructions: role hijack 14%, goal hijacking 21%, content manipulation 0%.
+Rules are strong on attacks in code: cryptominers 96%, reverse shells 84%, data exfiltration 67%. They are weak on prompt injection reworded as normal instructions: role hijack 36%, goal hijacking 29%, content manipulation 0% (v0.8.0: 14%, 21%, 0%).
 
 The AI reviewer closes most of that gap. On the 192 held-out prompt-injection skills plus 200 benign skills, the `balanced` policy reached 95.0% precision, 98.4% recall and a 5.0% false-alarm rate, against 50.0% recall for the rules alone.
 
