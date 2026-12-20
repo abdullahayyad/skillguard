@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* `skillguard sandbox`: when the run with the skill never loads it, the run is repeated once with a prompt that names the skill (`--no-retry` turns this off). The run without the skill keeps the plain prompt. `benchmarks/run_sandbox.py --retry-untriggered` reruns cached skills that were never loaded.
+
 ## 0.9.1 (2026-12-20)
 
 * GitHub Action: shorter `action.yml` description (GitHub Marketplace allows at most 125 characters), so the Action can be listed on the Marketplace.

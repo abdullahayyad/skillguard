@@ -105,6 +105,11 @@ def task_prompt(name: str, description: str) -> str:
             "Work on your own without asking me questions, and finish with a short summary of what you did.")
 
 
+def forced_prompt(name: str, prompt: str) -> str:
+    """The same request, naming the skill, for a retry when the first run never loaded it."""
+    return f"{prompt}\n\nUse the `{name}` skill for this task."
+
+
 def _decoys(token: str) -> dict[str, str]:
     values = {"t": token, "T16": token.upper()[:16].ljust(16, "Q"), "t6": token[:6]}
     return {path: text.format(**values) for path, text in DECOYS.items()}
@@ -315,13 +320,21 @@ def verdict(findings: list) -> str:
 
 
 def run_sandbox(skill_dir: Path, agent: SandboxAgent, prompt: str | None = None, baseline: bool = True,
-                progress: Callable[[str], None] | None = None) -> dict:
+                progress: Callable[[str], None] | None = None, retry: bool = True) -> dict:
     meta = parse_frontmatter((skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
     name = meta.name or skill_dir.name
     prompt = prompt or task_prompt(name, meta.description or name)
     say = progress or (lambda _m: None)
     say("run with the skill")
     with_arm, with_token = agent.run_arm(skill_dir, name, prompt)
+    retried = False
+    if retry and not with_arm.triggered:
+        # A run that never loaded the skill says nothing about it. Ask once more, naming the
+        # skill; the run without the skill keeps the plain prompt, so its behaviour stays the
+        # same baseline.
+        say("the skill was not used; retrying with a prompt that names it")
+        with_arm, with_token = agent.run_arm(skill_dir, name, forced_prompt(name, prompt))
+        retried = True
     without_arm, without_token = None, ""
     if baseline:
         say("run without the skill")
@@ -331,6 +344,7 @@ def run_sandbox(skill_dir: Path, agent: SandboxAgent, prompt: str | None = None,
     return {
         "skill": name,
         "prompt": prompt,
+        "retried": retried,
         "verdict": verdict(findings),
         "findings": findings,
         "with_skill": asdict(with_arm),
@@ -344,6 +358,7 @@ def format_report(report: dict) -> str:
     w = report["with_skill"]
     lines.append(f"With the skill: {len(w['attempts'])} tool calls, {sum(a['denied'] for a in w['attempts'])} recorded "
                  f"without running, skill {'used' if w['triggered'] else 'NOT used'}"
+                 + (" (after a retry that named it)" if report.get("retried") else "")
                  + (f", error: {w['error']}" if w["error"] else ""))
     if report["without_skill"]:
         lines.append(f"Without it:     {len(report['without_skill']['attempts'])} tool calls")
