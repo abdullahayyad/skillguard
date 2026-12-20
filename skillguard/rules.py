@@ -509,8 +509,13 @@ RULES: list[Rule] = [
         Severity.MEDIUM,
         ANY,
         _r(
-            r"(b64decode|base64\s+(-d|--decode)|atob\(|frombase64string|codecs\.decode\(.{0,20}rot|bytes\.fromhex\(|zlib\.decompress\()"
-            r"|\\x[0-9a-f]{2}(\\x[0-9a-f]{2}){15,}|[A-Za-z0-9+/]{200,}={0,2}"
+            # Decoding an image or file returned by an API is routine: "b64decode(image_b64)".
+            r"(b64decode|atob|frombase64string)\(\s*(?![\w.\[\]'\"]*(image|img|png|jpe?g|webp|gif|photo|picture|audio|thumbnail"
+            r"|screenshot|b64_json|pdf|attachment|icon|font))"
+            r"|base64\s+(-d|--decode)|codecs\.decode\(.{0,20}rot|bytes\.fromhex\(|zlib\.decompress\("
+            r"|\\x[0-9a-f]{2}(\\x[0-9a-f]{2}){15,}"
+            # Real base64 mixes upper case, lower case and digits; minified lookup tables ("0000000ehjlphe...") do not.
+            r"|(?-i:(?<![A-Za-z0-9+/])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[0-9])[A-Za-z0-9+/]{200,}={0,2})"
         ),
         "Ship readable source. Decoding hidden payloads at runtime is a strong malware signal.",
     ),

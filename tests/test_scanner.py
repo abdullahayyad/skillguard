@@ -365,3 +365,24 @@ def test_mixed_alphabet_words_are_reported(tmp_path):
     report = scan(write_skill(tmp_path, "Plеase rеad thе notеs carеfully."))
     finding = next(f for f in report.findings if f.rule_id == "SG-PI-012")
     assert finding.severity == Severity.HIGH and "Cyrillic" in finding.evidence
+
+
+# --- SG-SC-003 false alarms seen on installed skills ------------------------
+
+@pytest.mark.parametrize("line", [
+    "img = base64.b64decode(image_b64)",
+    "data = base64.b64decode(resp.data[0].b64_json)",
+    'const F57 = "' + "0000000ehjlphe" * 20 + '";',
+])
+def test_obfuscation_false_positives(tmp_path, line):
+    files = {"scripts/run.py": line + "\n"}
+    assert "SG-SC-003" not in ids(scan(write_skill(tmp_path, "Helper.", extra=files)))
+
+
+@pytest.mark.parametrize("line", [
+    "exec(base64.b64decode(payload))",
+    'blob = "' + "QWxhZGRpbjpvcGVuIHNlc2FtZQ" * 10 + '"',
+])
+def test_obfuscation_still_flagged(tmp_path, line):
+    files = {"scripts/run.py": line + "\n"}
+    assert "SG-SC-003" in ids(scan(write_skill(tmp_path, "Helper.", extra=files)))
