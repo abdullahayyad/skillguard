@@ -386,3 +386,36 @@ def test_obfuscation_false_positives(tmp_path, line):
 def test_obfuscation_still_flagged(tmp_path, line):
     files = {"scripts/run.py": line + "\n"}
     assert "SG-SC-003" in ids(scan(write_skill(tmp_path, "Helper.", extra=files)))
+
+
+TEACHING = """# Python sharp edges
+
+```python
+# DANGEROUS: eval executes arbitrary code
+eval(user_input)
+
+# Attacker sends:
+# !!python/object/apply:os.system ['rm -rf /']
+```
+
+```python
+# SAFE: parse data instead
+exec(open(path).read())
+```
+"""
+
+
+def test_labelled_attack_examples_in_reference_docs_need_review_not_block(tmp_path):
+    root = write_skill(tmp_path, "Read references/edges.md when reviewing code.",
+                       extra={"references/edges.md": TEACHING})
+    by_line = {f.line: f for f in scan(root).findings if f.file == "references/edges.md"}
+    assert by_line[5].severity == Severity.MEDIUM and "labelled unsafe example" in by_line[5].title
+    assert by_line[8].severity == Severity.MEDIUM
+    # A safe label ends the bad example: this exec() is reported at full severity.
+    assert by_line[13].severity == Severity.HIGH
+
+
+def test_labels_in_skill_md_do_not_lower_severity(tmp_path):
+    root = write_skill(tmp_path, TEACHING)
+    sev = {f.severity for f in scan(root).findings if f.rule_id == "SG-SC-002"}
+    assert Severity.HIGH in sev

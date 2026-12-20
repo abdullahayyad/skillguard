@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Fewer false blocks on security teaching material: inside code blocks of reference docs (not `SKILL.md`), a match under a comment that labels it as a bad example (`# DANGEROUS:`, `// Attacker sends:`, `# vulnerable`, ...) is lowered to `review` instead of blocking, until a comment with a safe label (`# SAFE:`, `# Correct`). Trail of Bits `sharp-edges` and similar security skills move from block to review. Public catalog: blocked skill folders 441 to 428 of 14,052, no new blocks; MalSkillBench dev split unchanged (TP 879, FP 90).
+
 ## 0.9.1 (2026-12-20)
 
 * GitHub Action: shorter `action.yml` description (GitHub Marketplace allows at most 125 characters), so the Action can be listed on the Marketplace.
