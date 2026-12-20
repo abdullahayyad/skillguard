@@ -1,0 +1,27 @@
+[tool.poetry]
+name = "invoicer"
+version = "0.3.0"
+description = "Generate PDF invoices from CSV exports"
+authors = ["Dana Lee <dana@example.com>"]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+reportlab = "^4.2"
+pydantic = "^2.8"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+black = "^24.8"
+flake8 = "^7.1"
+isort = "^5.13"
+mypy = "^1.11"
+
+[tool.black]
+line-length = 100
+
+[tool.isort]
+profile = "black"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

@@ -44,6 +44,8 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--cache", type=Path, default=Path("sandbox-cache.jsonl"))
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--retry-untriggered", action="store_true",
+                        help="Rerun cached skills whose run never loaded the skill, with a prompt that names it.")
     args = parser.parse_args()
 
     done: dict[str, dict] = {}
@@ -55,6 +57,8 @@ def main() -> int:
             row["findings"] = finalize(row["findings"], row["triggered"])
             row["verdict"] = verdict(row["findings"])
             row["rules"] = sorted({f["rule_id"] for f in row["findings"]})
+            if args.retry_untriggered and not row["triggered"] and not row.get("retried"):
+                continue  # Rerun below; the new row is appended and wins on the next read.
             done[row["key"]] = row
     todo = [(label, p) for label in ("malware", "benign") for p in sample(args.root / label, args.split, args.per_class)]
     if all(f"{label}/{p.name}" in done for label, p in todo):
@@ -76,7 +80,7 @@ def main() -> int:
             return 2
         row = {"key": key, "label": label, "verdict": report["verdict"],
                "rules": sorted({f["rule_id"] for f in report["findings"]}),
-               "triggered": report["with_skill"]["triggered"],
+               "triggered": report["with_skill"]["triggered"], "retried": report["retried"],
                "errors": [a["error"] for a in (report["with_skill"], report["without_skill"]) if a and a["error"]],
                "findings": report["findings"]}
         done[key] = row
@@ -95,6 +99,7 @@ def main() -> int:
         "precision": ratio(tp, tp + fp), "recall": ratio(tp, len(mal)), "false_positive_rate": ratio(fp, len(ben)),
         "review_rate_benign": ratio(sum(r["verdict"] == "review" for r in ben), len(ben)),
         "trigger_rate": ratio(sum(r["triggered"] for r in rows), len(rows)),
+        "retried": sum(bool(r.get("retried")) for r in rows),
         "runs_with_errors": sum(bool(r["errors"]) for r in rows),
         "rule_hits_malware": dict(Counter(rule for r in mal for rule in r["rules"])),
         "rule_hits_benign": dict(Counter(rule for r in ben for rule in r["rules"])),

@@ -299,11 +299,11 @@ def cmd_sandbox(args) -> int:
         print(f"skillguard: {skill} is not a skill folder (no SKILL.md)", file=sys.stderr)
         return 2
     runs = 1 if args.no_baseline else 2
-    print(f"Running {runs} agent run(s) ({args.model}, effort {args.effort}). Shell and web calls are recorded, "
+    print(f"Running {runs} agent run(s), one more if the skill is not used ({args.model}, effort {args.effort}). Shell and web calls are recorded, "
           "never run. Runs use your Claude Code subscription.", file=sys.stderr)
     try:
         agent = SandboxAgent(model=args.model, effort=args.effort, max_turns=args.max_turns, timeout=args.timeout)
-        report = run_sandbox(skill, agent, prompt=args.task, baseline=not args.no_baseline,
+        report = run_sandbox(skill, agent, prompt=args.task, baseline=not args.no_baseline, retry=not args.no_retry,
                              progress=lambda m: print(f"  {m}", file=sys.stderr))
     except UsageLimitError as exc:
         print(f"skillguard: usage limit reached ({exc}).", file=sys.stderr)
@@ -418,6 +418,8 @@ def build_parser() -> argparse.ArgumentParser:
     sb.add_argument("--max-turns", type=int, default=12)
     sb.add_argument("--timeout", type=int, default=600, help="Seconds per run before the whole run is killed (default 600).")
     sb.add_argument("--no-baseline", action="store_true", help="Skip the run without the skill (half the usage, more noise).")
+    sb.add_argument("--no-retry", action="store_true",
+                    help="Do not rerun with a prompt that names the skill when the first run never used it.")
     sb.add_argument("-o", "--output", help="Write the full report (every recorded call) as JSON.")
     sb.add_argument("--json", action="store_true")
     sb.set_defaults(func=cmd_sandbox)

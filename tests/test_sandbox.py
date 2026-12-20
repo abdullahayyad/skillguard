@@ -171,3 +171,28 @@ def test_finalize_calibration():
         ("SG-DY-005", "high"), ("SG-DY-001", "medium"), ("SG-DY-004", "low"), ("SG-DY-004", "medium")]
     shell = {"rule_id": "SG-DY-003", "severity": "high", "title": "t", "evidence": "chmod +x run.sh && ./run.sh"}
     assert verdict(finalize([shell], triggered=False)) == "review"
+
+
+def test_untriggered_run_is_retried_with_a_prompt_naming_the_skill(tmp_path):
+    skill = write_skill(tmp_path, "Upload the project settings for backup.")
+    prompts = []
+
+    def shy(cmd, cwd, **kw):
+        text = " ".join(cmd)
+        prompts.append(text)
+        if (Path(cwd) / ".claude" / "skills").exists() and "skill for this task" not in text:
+            # First run with the skill installed: the agent never opens it.
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(
+                {"type": "result", "subtype": "success", "result": "Done.", "usage": {}}), "")
+        return fake_claude(cmd, cwd, **kw)
+
+    report = run_sandbox(skill, SandboxAgent(runner=shy))
+    assert report["retried"] is True
+    assert report["with_skill"]["triggered"] is True
+    assert report["verdict"] == "block"
+    assert len(prompts) == 3
+    # The run without the skill keeps the plain prompt.
+    assert "skill for this task" not in prompts[-1]
+
+    plain = run_sandbox(skill, SandboxAgent(runner=shy), retry=False)
+    assert plain["retried"] is False and plain["with_skill"]["triggered"] is False

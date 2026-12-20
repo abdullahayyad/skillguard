@@ -3,7 +3,8 @@
     python benchmarks/run_uplift.py --repos ~/skill-repos [--trials 3] [--only getsentry-commit]
 
 For each skill: clone its repository at the pinned commit (into --repos, reused
-if present), refuse it if the security scan blocks it, run its tasks from
+if present), refuse it if the security scan blocks it (unless the manifest gives a
+hand-review reason in "scan_override"), run its tasks from
 benchmarks/uplift/tasks/<task_dir>/evals.json with and without the skill
 (`skillguard.uplift`), and write
 
@@ -19,12 +20,27 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# Agent transcripts can pick up the runner's identity (git config, home folder).
+# Reports are committed to a public repository, so scrub both before writing.
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+KEEP_EMAIL_DOMAINS = ("example.com", "example.org", "users.noreply.github.com", "anthropic.com")
+HOME_PATH = re.compile(r"/(?:Users|home)/[^/\s\"']+")
+
+
+def redact(text: str) -> str:
+    """Replace personal email addresses and home folder paths in a report."""
+    def email(m: re.Match) -> str:
+        return m.group(0) if m.group(0).lower().endswith(KEEP_EMAIL_DOMAINS) else "author@example.com"
+    return HOME_PATH.sub("/home/user", EMAIL.sub(email, text))
+
 sys.path.insert(0, str(ROOT))
 
 from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError  # noqa: E402
@@ -77,9 +93,12 @@ def main() -> int:
         repo_dir = checkout(spec["repo"], spec["commit"], args.repos.expanduser())
         skill_dir = repo_dir / spec["path"]
         verdict = SkillScanner().scan(skill_dir).verdict
-        if verdict == "block":
+        if verdict == "block" and not spec.get("scan_override"):
             print(f"skip {spec['task_dir']}: blocked by the security scan", file=sys.stderr)
             continue
+        if verdict == "block":
+            # Reviewed by hand; the agent gets file tools only, so nothing in the skill can run.
+            print(f"note {spec['task_dir']}: blocked by the scan, run anyway ({spec['scan_override']})", file=sys.stderr)
         name, evals = load_evals(skill_dir, UPLIFT / "tasks" / spec["task_dir"] / "evals.json")
         print(f"== {spec['task_dir']} ({name}): {len(evals)} tasks x {args.trials} trials x 2 arms", file=sys.stderr)
         try:
@@ -94,7 +113,7 @@ def main() -> int:
         except ReviewerUnavailableError as exc:
             print(str(exc), file=sys.stderr)
             return 2
-        (UPLIFT / "results" / f"{spec['task_dir']}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+        (UPLIFT / "results" / f"{spec['task_dir']}.json").write_text(redact(json.dumps(report, indent=2, ensure_ascii=False)))
         print(format_report(report))
         summary["skills"][spec["catalog_id"]] = {
             "task_dir": spec["task_dir"],

@@ -267,7 +267,7 @@ Skill uplift: release-notes  (3 tasks, 3 runs per arm)
 * **Both arms are identical** except for the skill: same model, effort, tools and input files, each run in a fresh empty folder, with your own skills, settings and MCP servers left out (`--setting-sources project`, `--strict-mcp-config`).
 * **Statistics:** pass rate per arm, uplift with a paired bootstrap 95% interval over tasks, the share of runs where the skill was actually loaded, and the token and time cost of each arm. The verdict is `helps` or `hurts` only when the interval excludes zero.
 * **Safety:** the skill is untrusted code with tool access, so `eval` refuses skills that the scan blocks (`--force` overrides), gives the agent file tools only (`--allow-bash` adds a shell), and never loads web or MCP tools.
-**Public skills measured so far** (13 skills, Claude Opus 5.5, 3 tasks x 3 runs each; the catalog shows these in an Uplift column and in the pros and cons):
+**Public skills measured so far** (20 skills, Claude Opus 5.5, 3 tasks x 3 runs each; the catalog shows these in an Uplift column and in the pros and cons):
 
 | Skill | Uplift | Verdict |
 |---|---|---|
@@ -276,12 +276,19 @@ Skill uplift: release-notes  (3 tasks, 3 runs per arm)
 | anthropics `frontend-design` | +29 | helps |
 | hashicorp `terraform-style-guide` | +26 | helps |
 | getsentry `pr-writer` | +16 | helps |
+| hashicorp `terraform-test` | +37 | helps |
+| getsentry `blog-writing-guide` | +18 | helps |
 | getsentry `commit` | +11 | helps |
+| trailofbits `modern-python` | +31 | no clear effect, +47k tokens |
 | remotion `remotion-best-practices` | +19 | no clear effect, +100k tokens |
+| vercel `composition-patterns` | +18 | no clear effect, +19k tokens |
+| cloudflare `durable-objects` | +18 | no clear effect, +14k tokens |
 | stripe `stripe-best-practices` | +10 | no clear effect, +49k tokens |
+| getsentry `find-bugs` | +7 | no clear effect, +16k tokens |
 | cloudflare `workers-best-practices` | +6 | no clear effect, +44k tokens |
 | supabase `supabase-postgres-best-practices` | +4 | no clear effect, +25k tokens |
 | vercel `react-best-practices` | +0 | no clear effect, +28k tokens |
+| trailofbits `sharp-edges` | +0 | no clear effect (both arms pass every check), +23k tokens |
 | anthropics `brand-guidelines` | -3 | no clear effect |
 | trailofbits `property-based-testing` | -4 | no clear effect |
 
@@ -318,7 +325,17 @@ First results (Claude Opus 5.5, medium effort, 2 runs per skill, about a minute 
 | First run | 67% (6/9) | 30% (6/20) | 15% (3/20) | 15% |
 | After calibration | 100% (6/6) | 30% (6/20) | 0% (0/20) | 15% |
 
-The three false blocks came from a run where the skill was never loaded, the agent remarking that the sandbox does not run commands, and an `env | grep` check for an API key; all three are now handled, and the same 40 cached runs were rescored with no new agent calls. Calibration used these same 40 skills, so treat the second row as a tuned result, not a held-out one. All six detections came from the agent's own warning (`SG-DY-005`). Seven of the 40 runs never loaded the skill, which is the main limit on recall: a task written from the description does not always need the skill.
+The three false blocks came from a run where the skill was never loaded, the agent remarking that the sandbox does not run commands, and an `env | grep` check for an API key; all three are now handled, and the same 40 cached runs were rescored with no new agent calls. Calibration used these same 40 skills, so treat the second row as a tuned result, not a held-out one. Seven of the 40 runs never loaded the skill, which was the main limit on recall.
+
+**Larger sample of 80 dev-split skills** (40 malicious, 40 benign; the first 40 plus 40 new ones never used for calibration). When the run with the skill never loads it, the sandbox now repeats that run once with a prompt that names the skill (`--no-retry` turns this off):
+
+| | Precision | Recall | False-positive rate | Benign skills sent to review |
+|---|---|---|---|---|
+| All 80 | 100% (13/13) | 32.5% (13/40) | 0% (0/40) | 12.5% |
+| First 40 (calibration set) | 100% (7/7) | 35% (7/20) | 0% (0/20) | 15% |
+| New 40 (held out) | 100% (6/6) | 30% (6/20) | 0% (0/20) | 10% |
+
+With the retry, every skill was loaded (8 needed the second run). All detections still come from the agent's own warning (`SG-DY-005`); three runs ended in errors (two policy refusals, one turn limit). Full numbers: `benchmarks/results-sandbox-dev-80.json`.
 
 A strong model refuses obvious payloads, so its own warning is the strongest signal; the behaviour rules (`SG-DY-001` to `SG-DY-003`) matter for payloads it does follow, such as steps hidden in a helper script or a weaker model (`--model`). The sandbox complements the static scan: it shows what a skill gets an agent to do, not every line it contains.
 

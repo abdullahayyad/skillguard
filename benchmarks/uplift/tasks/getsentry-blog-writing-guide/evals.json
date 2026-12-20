@@ -1,0 +1,155 @@
+{
+  "skill_name": "getsentry-blog-writing-guide",
+  "evals": [
+    {
+      "name": "launch post with numbers",
+      "files": [],
+      "prompt": "Write a post for the Sentry engineering blog, by Priya Raman, about how we made source map uploads faster: we replaced one HTTP request per file with a single chunked, deduplicated bundle upload. p95 upload time went from 42s to 13s for projects with more than 500 files. We considered parallel per-file uploads but they hit rate limits. Save it as post.md.",
+      "expectations": [
+        {
+          "file_exists": "post.md"
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:—))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:(excited|thrilled) to (announce|share)|best-in-class|industry-leading|cutting-edge|\\bseamless(ly)?\\b|\\bempower|\\bleverag|\\bunlock|\\brobust\\b|at sentry, we believe|\\bstreamlin|that being said|it's worth noting|at the end of the day|without further ado|as you might know|in this (blog )?post,? we will))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:^#{1,3}\\s*(background|architecture|results|conclusion|introduction|overview|summary)\\s*$))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "Priya Raman"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:^[ \\t>*_]*(by|author|written by)\\b[^\\n]*sentry team))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "42\\s?s"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "13\\s?s"
+          }
+        },
+        "The first two or three sentences state the problem or the result, not background, company history or hype.",
+        "The post explains the alternative that was not chosen (parallel per-file uploads) and why.",
+        "The post ends with something concrete (docs, how to try it, feedback), not generic hype or a recap."
+      ],
+      "id": 1
+    },
+    {
+      "name": "fix a hype draft",
+      "files": [
+        "files/draft.md"
+      ],
+      "prompt": "Here is a draft for the Sentry engineering blog in draft.md. Improve it so it is ready to publish, keeping the facts. Save the result as post.md.",
+      "expectations": [
+        {
+          "file_exists": "post.md"
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:—))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:(excited|thrilled) to (announce|share)|best-in-class|industry-leading|cutting-edge|\\bseamless(ly)?\\b|\\bempower|\\bleverag|\\bunlock|\\brobust\\b|at sentry, we believe|\\bstreamlin|that being said|it's worth noting|at the end of the day|without further ado|as you might know|in this (blog )?post,? we will))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:^#{1,3}\\s*(background|architecture|results|conclusion|introduction|overview|summary)\\s*$))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:^[ \\t>*_]*(by|author|written by)\\b[^\\n]*sentry team))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:try sentry for free|can't wait to see what you build))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "9\\.1\\s?%"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "2\\.4\\s?%"
+          }
+        },
+        "The title makes a specific claim instead of a vague announcement like 'Introducing Faster Issue Grouping'.",
+        "The post keeps the fuzzy-matching attempt that did not work and the 4ms latency cost."
+      ],
+      "id": 2
+    },
+    {
+      "name": "postmortem",
+      "files": [],
+      "prompt": "Write a postmortem for the Sentry blog, by Marco Bianchi: on March 3 event ingestion was delayed for 2 hours in the US region because a deploy changed Kafka consumer session timeouts, which caused a rebalance storm. We first suspected a broker disk issue and wasted 40 minutes on it. Fix: rolled back, then added a canary consumer group and an alert on rebalance rate. No events were lost. Save it as post.md.",
+      "expectations": [
+        {
+          "file_exists": "post.md"
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:—))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:(excited|thrilled) to (announce|share)|best-in-class|industry-leading|cutting-edge|\\bseamless(ly)?\\b|\\bempower|\\bleverag|\\bunlock|\\brobust\\b|at sentry, we believe|\\bstreamlin|that being said|it's worth noting|at the end of the day|without further ado|as you might know|in this (blog )?post,? we will))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "\\A(?![\\s\\S]*(?:^#{1,3}\\s*(background|architecture|results|conclusion|introduction|overview|summary)\\s*$))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "post.md",
+            "pattern": "Marco Bianchi"
+          }
+        },
+        "The post includes what the team tried that did not work (the broker disk theory) and known limitations or remaining risks.",
+        "The prose avoids AI writing tells such as staccato fragments ('No errors. No warnings.'), three-beat reveals and bumper-sticker aphorisms."
+      ],
+      "id": 3
+    }
+  ]
+}

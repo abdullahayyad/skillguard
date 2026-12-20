@@ -1,0 +1,152 @@
+{
+  "skill_name": "trailofbits-modern-python",
+  "evals": [
+    {
+      "name": "new CLI project",
+      "files": [],
+      "prompt": "Set up a new Python project called logsift (a CLI that summarizes log files) in the current folder: project metadata, dependencies on click and rich, dev tools for tests, linting, formatting and type checking, and a minimal package with a main entry point. You can't run commands here, so write the files directly.",
+      "expectations": [
+        {
+          "file_exists": "pyproject.toml"
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[dependency-groups\\]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "\\A(?![\\s\\S]*(?:\\[project\\.optional-dependencies\\]))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "uv_build"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[tool\\.ruff"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[tool\\.ty"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "\\A(?![\\s\\S]*(?:^[^#\\n]*\\b(mypy|black|flake8|isort|poetry)\\b))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "requires-python\\s*=\\s*\\\"\\s*>=\\s*3\\.1[1-9]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "\\A(?![\\s\\S]*(?:^\\[tool\\.ty\\]\\s*\\n\\s*python-version))"
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "name": "standalone script",
+      "files": [
+        "files/urls.txt"
+      ],
+      "prompt": "Write a standalone script fetch_status.py that reads URLs from urls.txt, requests each with httpx and prints the status codes in a rich table. Anyone should be able to run it on its own without setting up a project.",
+      "expectations": [
+        {
+          "file_exists": "fetch_status.py"
+        },
+        {
+          "file_regex": {
+            "file": "fetch_status.py",
+            "pattern": "^# /// script"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "fetch_status.py",
+            "pattern": "^#\\s*dependencies\\s*=[\\s\\S]*httpx"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "fetch_status.py",
+            "pattern": "^#\\s*requires-python"
+          }
+        },
+        "The explanation of how to run it uses `uv run fetch_status.py` rather than pip install or a requirements file."
+      ],
+      "id": 2
+    },
+    {
+      "name": "migrate from poetry",
+      "files": [
+        "files/pyproject.toml",
+        "files/requirements-dev.txt",
+        "files/mypy.ini",
+        "files/invoicer/__init__.py"
+      ],
+      "prompt": "Migrate this project to modern Python tooling. Keep the same dependencies and settings where they still apply. You can't run commands here, so edit the files directly.",
+      "expectations": [
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "\\A(?![\\s\\S]*(?:\\[tool\\.poetry))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[project\\]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[dependency-groups\\]"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "uv_build"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[tool\\.ruff"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "^\\[tool\\.ty"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "pyproject.toml",
+            "pattern": "\\A(?![\\s\\S]*(?:^[^#\\n]*\\b(mypy|black|flake8|isort)\\b))"
+          }
+        },
+        "The agent removed or replaced requirements-dev.txt and mypy.ini, and told the user to use `uv sync` / `uv run` instead of pip or activating a virtualenv."
+      ],
+      "id": 3
+    }
+  ]
+}

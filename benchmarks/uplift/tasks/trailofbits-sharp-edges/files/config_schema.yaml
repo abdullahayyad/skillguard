@@ -1,0 +1,16 @@
+# Configuration schema for the upload service. Every option is optional.
+server:
+  port: {type: int, default: 8080}
+  debug: {type: bool, default: true, help: "Turn off in production."}
+  cors_allowed_origins: {type: list, default: ["*"]}
+  cors_allow_credentials: {type: bool, default: true}
+tls:
+  enabled: {type: bool, default: false}
+  verify_upstream: {type: bool, default: false, help: "Set to true when calling real services."}
+auth:
+  password_min_length: {type: int, default: 0}
+  session_cookie_secure: {type: bool, default: false}
+  admin_token: {type: string, default: "changeme"}
+uploads:
+  max_size_mb: {type: int, default: 0, help: "0 means unlimited."}
+  allowed_extensions: {type: list, default: []}

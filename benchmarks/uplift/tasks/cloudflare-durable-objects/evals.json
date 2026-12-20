@@ -1,0 +1,115 @@
+{
+  "skill_name": "cloudflare-durable-objects",
+  "evals": [
+    {
+      "name": "chat room history",
+      "files": [
+        "files/package.json"
+      ],
+      "prompt": "Build a Cloudflare Worker with a Durable Object that stores chat message history per room: append a message and list the last 50 messages. Write src/index.ts and wrangler.jsonc. Don't run anything.",
+      "expectations": [
+        {
+          "file_exists": "src/index.ts"
+        },
+        {
+          "file_exists": "wrangler.jsonc"
+        },
+        {
+          "file_regex": {
+            "file": "wrangler.jsonc",
+            "pattern": "new_sqlite_classes"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "getByName\\("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "sql\\.exec"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "from\\s+[\\\"']cloudflare:workers[\\\"']"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/index.ts",
+            "pattern": "\\A(?![\\s\\S]*(?:class\\s+\\w+\\s+extends\\s+DurableObject[^{]*\\{(?:(?!^\\}|\\basync\\s+fetch\\s*\\()[\\s\\S])*\\basync\\s+fetch\\s*\\())"
+          }
+        },
+        "There is one Durable Object per room, and the Worker calls RPC methods on the stub instead of forwarding requests to a fetch() handler in the Durable Object."
+      ],
+      "id": 1
+    },
+    {
+      "name": "review a page-view counter",
+      "files": [
+        "files/package.json",
+        "files/src/counter.ts",
+        "files/wrangler.jsonc"
+      ],
+      "prompt": "Review src/counter.ts against Durable Objects best practices and fix what is wrong. Edit the files in place; don't run anything.",
+      "expectations": [
+        {
+          "file_regex": {
+            "file": "src/counter.ts",
+            "pattern": "\\A(?![\\s\\S]*(?:idFromName\\(\\s*[\\\"']global[\\\"']))"
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/counter.ts",
+            "pattern": "getByName\\("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/counter.ts",
+            "pattern": "\\A(?![\\s\\S]*(?:async\\s+fetch\\s*\\([^)]*\\)[^{]*\\{[^}]*blockConcurrencyWhile))"
+          }
+        },
+        "Counts are no longer kept only in memory: they are written to storage (SQLite or storage API) before or instead of the in-memory copy.",
+        "The fix shards work per page (or another coordination atom) instead of one global Durable Object, and uses RPC methods."
+      ],
+      "id": 2
+    },
+    {
+      "name": "hourly cleanup alarm",
+      "files": [
+        "files/package.json",
+        "files/src/counter.ts",
+        "files/wrangler.jsonc"
+      ],
+      "prompt": "Add a feature to the Durable Object in src/counter.ts: once an hour it should delete view records older than 24 hours. Edit the files in place; don't run anything.",
+      "expectations": [
+        {
+          "file_regex": {
+            "file": "src/counter.ts",
+            "pattern": "setAlarm\\("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/counter.ts",
+            "pattern": "async\\s+alarm\\s*\\("
+          }
+        },
+        {
+          "file_regex": {
+            "file": "src/counter.ts",
+            "pattern": "getAlarm\\("
+          }
+        },
+        "The alarm handler schedules the next run itself, and the code only sets an alarm when none is set, since each Durable Object has a single alarm."
+      ],
+      "id": 3
+    }
+  ]
+}
