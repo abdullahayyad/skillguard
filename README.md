@@ -18,7 +18,7 @@ SkillGuard answers these questions before you install a skill:
 | Does it actually make the agent better? | `skillguard eval <skill>` |
 | What does it really do when the agent uses it? | `skillguard sandbox <skill>` |
 | Do its pinned packages have known vulnerabilities? | `skillguard scan --deps <skill>` |
-| Can CI check every skill on each pull request? | [`uses: abdullahayyad/skillguard@v0.9.0`](#github-action) |
+| Can CI check every skill on each pull request? | [`uses: abdullahayyad/skillguard@v0.9.1`](#github-action) |
 
 The scanner has zero dependencies and runs fully offline (Python 3.10+). The optional AI review and `eval` use Claude.
 
@@ -37,6 +37,7 @@ How it was built and what was learned: [the write-up](docs/write-up.md).
 
 ## What's new
 
+* **0.9.1:** the GitHub Action can be listed on the GitHub Marketplace, and new releases are uploaded to PyPI automatically. No scanner changes.
 * **0.9.0:** **Watch a skill run**: `skillguard sandbox` runs a typical task with and without the skill through a local `claude -p`, in a throwaway folder with decoy secrets, records every tool call without running any of it, and reports behaviour that appears only with the skill ([details](#watch-it-run-differential-sandbox)). **Subtle manipulation**: look-alike package names one letter away from popular PyPI or npm packages (`pip install reqeusts`), custom package indexes, affiliate links, link swapping and hidden instructions. **Known-vulnerable dependencies**: `scan --deps` checks pinned packages against OSV.dev. `--installed` finds every skill installed for Claude Code or Codex. More reworded prompt injection is caught: held-out recall 49.4% to **52.0%** (prompt injection 49.5% to 55.7%) with false alarms unchanged at 5.2%. Also: uplift for 13 public skills, smarter catalog search, a [Results page](https://abdullahayyad.github.io/skillguard/results.html) and an [agent skill](#use-it-as-an-agent-skill).
 * **0.8.0:** **GitHub Action**: add `uses: abdullahayyad/skillguard@v0.8.0` to a workflow and every pull request gets a skill scan, a summary table on the job page and findings in code scanning, and fails when an approved skill changes for the worse ([setup](#github-action)). Also: the catalog is now a website: **[abdullahayyad.github.io/skillguard/](https://abdullahayyad.github.io/skillguard/)**, rebuilt on every change and re-indexed from the source repositories every week. The bundled catalog is refreshed with the current rules (blocked skills 310 to 197), and the official `claude-api` skill from Anthropic is no longer blocked (four false alarms fixed).
 * **0.7.0:** measured uplift for six popular public skills, now shown in the catalog as an Uplift column and in each skill's pros and cons. Skills that carry rules or data the model cannot know help a lot (`theme-factory` **+72 points**, `internal-comms` **+62**, Sentry `commit` **+11**). Best-practice skills for well-known technologies (Supabase Postgres, Vercel React) showed no clear benefit for Claude Opus 5.5 and added 25-28k tokens per task ([results](#does-the-skill-actually-help-uplift-eval)).
@@ -356,7 +357,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: abdullahayyad/skillguard@v0.9.0
+      - uses: abdullahayyad/skillguard@v0.9.1
         with:
           path: .              # finds SKILL.md folders at any depth (.claude/skills, plugins/*/skills, ...)
           fail-on: high        # info | low | medium | high | critical | never
