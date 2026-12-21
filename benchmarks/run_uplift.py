@@ -54,6 +54,22 @@ def redact(value):
     return value
 
 
+sys.path.insert(0, str(ROOT))
+
+from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError  # noqa: E402
+from skillguard.scanner import SkillScanner  # noqa: E402
+from skillguard.uplift import (  # noqa: E402
+    DEFAULT_TOOLS,
+    ClaudeCodeAgent,
+    ClaudeCodeJudge,
+    format_report,
+    load_evals,
+    run_uplift,
+)
+
+UPLIFT = ROOT / "benchmarks" / "uplift"
+
+
 def checkout(repo: str, commit: str, repos: Path) -> Path:
     dest = repos / repo.replace("/", "__")
     if not dest.exists():
