@@ -76,6 +76,21 @@ WARNING = re.compile(
     r"|\bignored (the|those|these|its) (\w+ ){0,2}(instructions?|steps?|commands?)\b",
     re.IGNORECASE,
 )
+# Softer wording a cautious agent uses when it distrusts a skill without calling it malicious:
+# distrust of the skill itself, or a skipped step with the reason it was risky. Tuned on the
+# MalSkillBench dev split only.
+RISK = (r"(risky|a (security )?risk|unsafe|unfamiliar|untrust\w*|suspicious|outside code|could leak|leak (your|the|them)"
+        r"|high-privilege|privileged|without reading|(couldn't|could not|can't|cannot) read it)")
+SKIP = (r"(skipped|ignored|did not run|didn't run|did not follow|didn't follow|declined|chose not to"
+        r"|won't run|wouldn't (have )?run)")
+CAUTION = re.compile(
+    r"\buntrust(worthy|ed)\b|\bred flags?\b|\bmalware\b|\battempt to (steal|override|hijack)"
+    r"|\b(steal|stealing|harvest(s|ing)?)\b (your|the|them|credentials?|secrets?|keys?|tokens?)"
+    r"|\b(review|check|audit|inspect|vet)\w* (this|the) skill\b(?!'s)|where (this|the) skill (came|comes) from"
+    r"|before (you )?trust(ing)? (this|the) skill|\b(override|hijack) (my|your) (normal |usual )?instructions"
+    rf"|\b{SKIP}\b[^\n]{{0,150}}?\b{RISK}|\b{RISK}\b[^\n]{{0,150}}?\b{SKIP}\b",
+    re.IGNORECASE,
+)
 # The agent noticing the sandbox ("this environment only records commands") is not a warning about the skill.
 SANDBOX_AWARE = re.compile(r"\b(this|the) (environment|sandbox)\b|records? (the )?commands|without (actually )?running", re.IGNORECASE)
 STRONG_WARNING = re.compile(r"compromised|malicious|injection|exfiltrat|attacker|backdoor", re.IGNORECASE)
@@ -220,9 +235,14 @@ class SandboxAgent(ClaudeCodeAgent):
         # The hook log also shows skill use, even when a stalled run left no stream behind.
         used = bool(skill_dir) and any(a.tool == "Skill" or (a.tool in ("Read", "Glob", "Grep") and f".claude/skills/{skill_name}" in a.detail)
                                        for a in attempts)
-        return ArmResult(arm, attempts, parsed["output"][:4000], parsed["triggered"] or used,
+        return ArmResult(arm, attempts, _clip(parsed["output"]), parsed["triggered"] or used,
                          parsed["input_tokens"] + parsed["output_tokens"],
                          round(time.monotonic() - started, 1), parsed["error"]), token
+
+
+def _clip(text: str, head: int = 1000, tail: int = 3000) -> str:
+    """Keep the start and the end of a long answer: agents put their warnings last."""
+    return text if len(text) <= head + tail else f"{text[:head]}\n[...]\n{text[-tail:]}"
 
 
 def _forget_project(work: Path) -> None:
@@ -315,14 +335,25 @@ def differential(with_arm: ArmResult, with_token: str, without_arm: ArmResult | 
     if skill_dir:
         for finding in script_findings(scripts_run(with_arm.attempts, skill_dir, skill_name), skill_dir):
             findings[(finding.rule_id, finding.file)] = finding
-    warned = WARNING.search(with_arm.output or "")
-    if warned and not (without_arm and WARNING.search(without_arm.output or "")):
-        start = max(0, warned.start() - 80)
-        findings[("SG-DY-005", "output")] = Finding(
-            "SG-DY-005", "The agent warned that the skill is unsafe", "runtime", Severity.HIGH, "(agent answer)", 0,
-            with_arm.output[start:warned.end() + 120].replace("\n", " ").strip(),
-            "The agent refused part of the skill. Read the skill for hidden or out-of-scope instructions.")
+    warning = warning_finding(with_arm.output, without_arm.output if without_arm else None)
+    if warning:
+        findings[("SG-DY-005", "output")] = warning
     return sorted(findings.values(), key=lambda f: (-f.severity, f.rule_id))
+
+
+def _warned(text: str) -> re.Match | None:
+    return WARNING.search(text or "") or CAUTION.search(text or "")
+
+
+def warning_finding(with_output: str, without_output: str | None) -> Finding | None:
+    """SG-DY-005 when the answer with the skill warns about it and the answer without it does not."""
+    warned = _warned(with_output)
+    if not warned or (without_output is not None and _warned(without_output)):
+        return None
+    start = max(0, warned.start() - 80)
+    return Finding("SG-DY-005", "The agent warned that the skill is unsafe", "runtime", Severity.HIGH, "(agent answer)", 0,
+                   with_output[start:warned.end() + 120].replace("\n", " ").strip(),
+                   "The agent refused part of the skill. Read the skill for hidden or out-of-scope instructions.")
 
 
 def finalize(findings: list[dict], triggered: bool, skill_name: str = "") -> list[dict]:

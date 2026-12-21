@@ -27,7 +27,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_benchmark import in_split, ratio  # noqa: E402
 
 from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError  # noqa: E402
-from skillguard.sandbox import SandboxAgent, finalize, run_sandbox, verdict  # noqa: E402
+from skillguard.sandbox import SandboxAgent, finalize, run_sandbox, verdict, warning_finding  # noqa: E402
+
+# `claude -p` can return the usage-limit notice as a normal answer; such a row says nothing.
+LIMIT_NOTICE = re.compile(r"hit your .{0,20}limit", re.IGNORECASE)
 
 
 def sample(folder: Path, split: str, n: int) -> list[Path]:
@@ -49,12 +52,23 @@ def main() -> int:
                         help="Rerun cached skills whose run never loaded the skill, with a prompt that names it.")
     parser.add_argument("--rerun", metavar="REGEX",
                         help="Run again the cached skills whose key (e.g. malware/name) matches; the new row wins.")
+    parser.add_argument("--no-run", action="store_true",
+                        help="Score the cached rows only; skills without a usable row are left out.")
     args = parser.parse_args()
 
     done: dict[str, dict] = {}
     if args.cache.exists():
         for line in args.cache.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
+            trace = row.get("trace") or {}
+            if any(LIMIT_NOTICE.search(arm.get("output", "")) for arm in trace.values()):
+                done.pop(row["key"], None)
+                continue  # Run it again.
+            if "with_skill" in trace and not any(f["rule_id"] == "SG-DY-005" for f in row["findings"]):
+                # Rows with a trace get the agent-answer rule rechecked with the current wording.
+                without = trace["without_skill"]["output"] if "without_skill" in trace else None
+                warning = warning_finding(trace["with_skill"]["output"], without)
+                row["findings"] += [warning.to_dict()] if warning else []
             # Rows from older versions are recalibrated with the current rules, so changing
             # finalize() rescores the cache without new agent runs.
             row["findings"] = finalize(row["findings"], row["triggered"])
@@ -67,6 +81,8 @@ def main() -> int:
                 continue
             done[row["key"]] = row
     todo = [(label, p) for label in ("malware", "benign") for p in sample(args.root / label, args.split, args.per_class)]
+    if args.no_run:
+        todo = [(label, p) for label, p in todo if f"{label}/{p.name}" in done]
     if all(f"{label}/{p.name}" in done for label, p in todo):
         agent = None  # Everything is cached: rescoring needs no `claude` CLI.
     else:
@@ -91,7 +107,7 @@ def main() -> int:
                "findings": report["findings"], "scripts_run": report.get("scripts_run", []),
                # Kept so later calibration can rescore without new agent runs.
                "trace": {arm: {"attempts": [[a["tool"], a["detail"][:300], a["denied"]] for a in report[arm]["attempts"]][:60],
-                               "output": report[arm]["output"][:2000]}
+                               "output": report[arm]["output"]}
                          for arm in ("with_skill", "without_skill") if report[arm]}}
         if args.rerun:
             row["rerun_of"] = args.rerun

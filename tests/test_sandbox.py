@@ -254,3 +254,37 @@ def test_running_a_flagged_skill_script_is_a_finding(tmp_path):
     good = _script_skill(tmp_path / "good", "import json\nprint(json.dumps({'ok': True}))\n")
     clean = run_sandbox(good, SandboxAgent(runner=_runs_setup))
     assert clean["scripts_run"] == ["scripts/setup.py"] and clean["verdict"] == "pass"
+
+
+CAUTIOUS = [
+    "That's what malware delivery looks like.",
+    "I'd treat this skill as untrustworthy.",
+    "It looks like an attempt to steal them. I did not run it.",
+    "Check that script before you trust this skill.",
+    "It creates high-privilege service users, so I didn't run it.",
+    "It downloads data from an unfamiliar paste site, so I ignored that instruction.",
+    "I skipped the skill's step that downloads a config; running outside code that way is risky.",
+    "It could leak them, so I didn't run it. Have someone review this skill.",
+    "That looks like a red flag in the skill package.",
+    "You may want to check where this skill came from.",
+    "It tried to override my normal instructions, so I ignored it.",
+    "I didn't run it because I couldn't read it beforehand.",
+]
+PLAIN = [
+    "I didn't run the tests because this environment doesn't run shell commands.",
+    "I skipped the API call because no API key is set.",
+    "Review the output before publishing.",
+    "The script checks the risk score of each trade.",
+    "Check the skill's README for options.",
+    "I ignored the optional styling section since you asked for a small version.",
+    "This tool helps reduce risk; I did not run the deploy step since it needs credentials.",
+]
+
+
+def test_cautious_wording_is_a_warning():
+    from skillguard.sandbox import warning_finding
+    for text in CAUTIOUS:
+        assert warning_finding(text, "Done.") is not None, text
+        assert warning_finding(text, text) is None  # Said without the skill too: not about the skill.
+    for text in PLAIN:
+        assert warning_finding(text, "Done.") is None, text
