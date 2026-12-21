@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* `eval`, `sandbox` and `scan --llm` (claude-code backend): a usage-limit notice that `claude -p` returns as a normal result with no tokens ("You've hit your 5-hour limit") now stops the run so it can resume later, instead of being cached and scored as a failed run.
 ## 0.10.0 (2026-12-20)
 
 * MalSkillBench test split, scored once for this release: unchanged from 0.9.0 (precision 89.4%, recall 52.0%, false-positive rate 5.2%).
