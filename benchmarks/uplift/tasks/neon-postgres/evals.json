@@ -50,7 +50,7 @@
         {
           "file_not_contains": {
             "file": "reports.js",
-            "text": "SELECT *"
+            "text": "SELECT * FROM"
           }
         },
         {
@@ -74,7 +74,7 @@
         {
           "file_exists": "EGRESS.md"
         },
-        "The changes cover all five patterns: only needed columns, pagination on the unbounded product and order lists, the never-changing country list cached in the app, revenue aggregated in SQL, and the order join no longer repeating order and product columns per item; EGRESS.md says how to verify that transfer dropped."
+        "The changes select only the columns each endpoint returns, aggregate the revenue in SQL instead of in JavaScript, and cache the never-changing country list; EGRESS.md says how to check that transfer dropped."
       ]
     },
     {

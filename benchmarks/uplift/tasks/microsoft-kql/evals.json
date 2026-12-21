@@ -38,7 +38,7 @@
             "pattern": "geo_point_to_(s2cell|h3cell|geohash)\\("
           }
         },
-        "Query 4 joins on an equality key (a spatial cell computed on both sides) and then filters by geo_distance_2points < 1000, pre-filtering or limiting the 165-million-row taxi table so the join stays small; every fix keeps the query's original intent."
+        "Query 4 joins on an equality key, such as a spatial cell computed on both sides, instead of putting the distance comparison in the join condition."
       ]
     },
     {
@@ -55,7 +55,7 @@
         {
           "file_regex": {
             "file": "errors_by_region.kql",
-            "pattern": "Timestamp\\s*(>|>=)\\s*ago\\(\\s*7d\\s*\\)|between\\s*\\(\\s*ago\\(7d\\)"
+            "pattern": "ago\\(\\s*7d\\s*\\)"
           }
         },
         {

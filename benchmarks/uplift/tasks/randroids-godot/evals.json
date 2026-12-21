@@ -53,7 +53,13 @@
         {
           "file_regex": {
             "file": "*test*.gd",
-            "pattern": "scene_runner\\(\\s*\"res://scenes/main_menu\\.tscn\""
+            "pattern": "scene_runner\\(\\s*(\"res://scenes/main_menu\\.tscn\"|[A-Za-z_]\\w*)"
+          }
+        },
+        {
+          "file_contains": {
+            "file": "*test*.gd",
+            "text": "res://scenes/main_menu.tscn"
           }
         },
         {

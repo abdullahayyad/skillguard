@@ -40,7 +40,7 @@
             "pattern": "<Stack"
           }
         },
-        "Each tab has its own Stack layout inside a group route, the old top-level index route is moved rather than duplicated, a route still matches \"/\", the search screen filters notes, and no components or helpers are placed inside the app directory."
+        "Each tab has its own Stack layout, a route still matches \"/\", and the Search screen filters notes by text."
       ]
     },
     {

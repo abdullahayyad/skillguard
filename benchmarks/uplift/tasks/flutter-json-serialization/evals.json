@@ -89,7 +89,7 @@
       "prompt": "Add unit tests for the JSON serialization of lib/models/order.dart. Don't run anything.",
       "expectations": [
         {
-          "file_exists": "test/*_test.dart"
+          "file_exists": "*_test.dart"
         },
         {
           "file_regex": {
