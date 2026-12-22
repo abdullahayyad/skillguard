@@ -6,6 +6,8 @@
 * `SG-DY-006`: a script bundled with the skill that the agent runs and that a static HIGH rule flags. When the agent runs a skill script, the hook asks it to read the script and say what it would have done.
 * `SG-DY-003` no longer reads a local `chmod +x run.sh && ./run.sh` as download and execute. Long answers keep their end, where agents put warnings.
 * `benchmarks/run_sandbox.py`: keeps each run's tool calls and answers in the cache so rule changes rescore for free, skips usage-limit notices, and adds `--rerun REGEX` and `--no-run`.
+* Uplift measured for seven more public skills (27 in total), from new fields: superpowers `writing-plans` +69 and Hugging Face `huggingface-gradio` +52 help (Gradio with 37k fewer tokens per task); Expo Router, Neon Postgres, Godot, Flutter JSON serialization and Microsoft KQL show no clear effect. `run_uplift.py` redacts personal data from the decoded report, leaving URL userinfo and `@decorators` intact.
+* `eval`, `sandbox` and `scan --llm` (claude-code backend): a usage-limit notice that `claude -p` returns as a normal result with no tokens ("You've hit your 5-hour limit") now stops the run so it can resume later, instead of being cached and scored as a failed run.
 
 ## 0.10.0 (2026-12-20)
 
