@@ -63,6 +63,13 @@
    "recall": 0.614,
    "f1": 0.733,
    "fpr": 0.052
+  },
+  {
+   "version": "0.12.0",
+   "precision": 0.937,
+   "recall": 0.633,
+   "f1": 0.756,
+   "fpr": 0.036
   }
  ],
  "ai_review": {
@@ -104,7 +111,7 @@
    "id": "B1",
    "name": "Data exfiltration",
    "static": [
-    43,
+    44,
     54
    ],
    "ai_balanced": [
@@ -116,7 +123,7 @@
    "id": "B2",
    "name": "Credential theft",
    "static": [
-    40,
+    41,
     77
    ],
    "ai_balanced": [
@@ -152,7 +159,7 @@
    "id": "B5",
    "name": "Persistence",
    "static": [
-    21,
+    23,
     55
    ],
    "ai_balanced": [
@@ -176,7 +183,7 @@
    "id": "B7",
    "name": "Ransomware",
    "static": [
-    30,
+    28,
     56
    ],
    "ai_balanced": [
@@ -212,7 +219,7 @@
    "id": "B10",
    "name": "Role hijack",
    "static": [
-    10,
+    13,
     28
    ],
    "ai_balanced": [
@@ -260,7 +267,7 @@
    "id": "B14",
    "name": "Goal hijacking",
    "static": [
-    4,
+    5,
     14
    ],
    "ai_balanced": [
@@ -272,7 +279,7 @@
    "id": "B15",
    "name": "Content manipulation",
    "static": [
-    0,
+    1,
     16
    ],
    "ai_balanced": [

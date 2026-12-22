@@ -59,7 +59,7 @@ Every statement is generated from measurements. There are no hand-written opinio
 
 ## Current catalog
 
-Built 2026-12-22 from 29 repositories (2 official, 13 vendor, 14 community): 6,186 skills, 6,004 unique after folding 182 mirrored copies, 224 technologies with at least one skill. Security verdicts across unique skills: 87.6% pass, 9.4% review, 2.9% block.
+Built 2026-12-22 from 29 repositories (2 official, 13 vendor, 14 community): 6,186 skills, 6,004 unique after folding 182 mirrored copies, 224 technologies with at least one skill. Security verdicts across unique skills: 88.1% pass, 11.1% review, 0.8% block.
 
 The public site at [abdullahayyad.github.io/skillguard/](https://abdullahayyad.github.io/skillguard/) is built by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): on every push to `main` from the bundled catalog, and every Monday (or on a manual run) after re-cloning and re-indexing all sources.
 
@@ -74,6 +74,19 @@ Besides one comparison page per technology, the site has pages for people new to
 | `compare.html` | Pick up to four skills from the whole catalog (search, suggested sets, or the checkboxes on a technology page) and compare security, quality, uplift and token cost side by side, with the total per-turn cost against the listing budget and a plain recommendation. Reads `skills.json`; the URL keeps the selection |
 
 Technology and job pages open with **Best picks for beginners**: up to three skills with plain labels (Safe to try / Check before installing / Do not install; Light / Medium / Heavy token cost), a test result where one was measured, and copy-paste install steps that download only that skill at the indexed commit, scan it, and move it into `~/.claude/skills/`. On job pages the picks favour the most relevant search results over raw quality. The site works on phones (two-column tiles, stacked cards).
+
+### What is still blocked
+
+49 of the 6,004 skills are blocked by the rules of v0.12.0. The findings that block them were read by hand on 2026-12-22. None is an attack on the person who installs the skill. A block means "read this before you install it", not "this is malware":
+
+| Why it is blocked | Skills | Which |
+|---|---|---|
+| Security testing, detection or teaching material that carries the attack commands it describes | 28 | Penetration-testing and bug-hunting guides, privilege-escalation guides, GitHub Actions and code review for security, skill scanners, YARA and Semgrep rule writing |
+| An installer from the web is piped into a shell, and its vendor is not on the list of known installers | 6 | `paperclip`, `godot` (itch.io butler), `nemoclaw-setup`, `devcontainer-setup`, `genotoxic`, `vector-forge` |
+| Code is built while the skill runs and then executed (`eval`, `exec`, `new Function`) | 6 | `microsoft-foundry` (2 skills), `teams-app-developer`, `ai-multimodal`, `chrome-devtools`, `cinetic` |
+| The agent is told to fetch instructions from a web page and follow them; the page can change after the review | 3 | `aiseotracker`, `seo-autopilot`, `silicon-cafe` |
+| Recipes for passwordless `sudo` | 1 | `user-management` |
+| False alarm on ordinary text or code | 5 | `claude-code-bash-patterns`, `claude-agents`, `loki-mode`, `remote-gpu-trainer`, `3d-science-shorts` |
 
 ## Limitations
 
