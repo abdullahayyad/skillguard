@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import __version__
 from .insights import find_conflicts, token_footprint
+from .llm_review import DEFAULT_MODEL as REVIEW_MODEL
 from .models import Severity
 from .report import to_json, to_markdown, to_sarif, to_text
 from .rules import BY_ID
@@ -370,7 +371,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--no-color", action="store_true")
     scan.add_argument("--llm", action="store_true",
                       help="Also run the AI reviewer (needs the [llm] extra and Anthropic credentials).")
-    scan.add_argument("--llm-model", default="claude-opus-5-5")
+    scan.add_argument("--llm-model", default=REVIEW_MODEL, help=f"Model for the AI review (default: {REVIEW_MODEL}).")
     scan.add_argument("--llm-policy", default="strict", choices=["strict", "balanced", "low-noise"],
                       help="How AI verdicts combine with static findings. strict: AI only adds findings. "
                            "balanced: confident 'suspicious' blocks and confident 'benign' lowers static HIGH "

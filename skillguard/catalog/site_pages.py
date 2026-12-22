@@ -29,7 +29,7 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from .compare import LISTING_BUDGET, compare, quality, uplift_results
+from .compare import LISTING_BUDGET, compare, model_label, quality, uplift_results
 from .models import Catalog, Entry
 from .taxonomy import DOMAINS, TECH_BY_ID
 
@@ -158,7 +158,6 @@ def _fmt(n: float) -> str:
 
 NAV_ITEMS = [("index.html", "Find skills"), ("compare.html", "Compare"), ("guide.html", "Start here"),
              ("tokens.html", "Token costs"), ("results.html", "Results")]
-MODEL_NAMES = {"claude-opus-5-5": "Claude Opus 5.5"}
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 REPO_URL = "https://github.com/abdullahayyad/skillguard"
 
@@ -967,7 +966,7 @@ def results_body(catalog: Catalog) -> str:
         f'<td class="num">{_pct(m["f1"])}</td><td class="num">{_pct(m["fpr"])}</td></tr>' for m in ai["modes"])
     ai_table = (
         '<h2>Rules alone or with AI review</h2><p class="sub">The optional reviewer (<code>skillguard scan --llm</code>) '
-        f'asks {_e(MODEL_NAMES.get(ai["model"], ai["model"]))} to read the whole skill and judge its intent. Policies were '
+        f'asks {_e(model_label(ai["model"]))} to read the whole skill and judge its intent. Policies were '
         f'chosen on the dev split and scored once on {_e(ai["subset"])}.</p>'
         '<div class="card"><table><thead><tr><th>Mode</th><th class="num">Precision</th><th class="num">Recall</th>'
         f'<th class="num">F1</th><th class="num">False alarms</th></tr></thead><tbody>{mode_rows}</tbody></table></div>')
