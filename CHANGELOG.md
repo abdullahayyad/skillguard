@@ -19,6 +19,12 @@
 * SARIF: findings carry the path from the repository root, so code scanning shows them on the right file when a repository holds several skills. All rule ids are described, with a security severity.
 * `lock` / `diff` notice changes in `node_modules` and virtual environments, in programs without an extension and in links to folders. Locks of skills that ship such folders need a refresh (`skillguard lock --update`).
 * AI review: links out of the skill folder are not followed (one could have sent a file of yours to the model); every file that was not reviewed is listed; a partial review never lowers a finding.
+* **Data flow, not only lines.** A new offline pass (`skillguard/dataflow.py`) follows values across lines and files:
+  * `SG-DF-001`: a file is downloaded and run later. It asks for review, and blocks when the source or place is suspicious: plain HTTP, a bare IP address, a tunnel host, a hidden file, or a fixed name in `/tmp`.
+  * `SG-DF-002`: data from the network decides which command a Python script runs, also through a downloaded config file.
+  * `SG-DF-003` / `SG-DF-004`: the whole environment, a credential file, or the machine and user name is sent out, in the body, the address or a DNS lookup.
+* New rule `SG-MW-005`: password-protected downloads, the trick behind the fake "driver" skills published on ClawHub. `SG-PE-006` also covers setuid bits set from Python and new Windows users or administrators.
+* MalSkillBench dev split, on top of the evasion fixes above: recall 52.4% to 60.9%, precision 91.5% to 92.6%, false-positive rate unchanged at 4.4%. No public or benign skill is newly blocked (6,428 unique public folders, still 187 blocked). The rules were written from dev-split misses, so expect a smaller gain on the test split, which has not been scored.
 * CI runs the tests on Python 3.10, 3.12 and 3.14, plus `ruff`.
 * Uplift measured for seven more public skills (27 in total), from new fields: superpowers `writing-plans` +69 and Hugging Face `huggingface-gradio` +52 help (Gradio with 37k fewer tokens per task); Expo Router, Neon Postgres, Godot, Flutter JSON serialization and Microsoft KQL show no clear effect. `run_uplift.py` redacts personal data from the decoded report, leaving URL userinfo and `@decorators` intact.
 * `eval`, `sandbox` and `scan --llm` (claude-code backend): a usage-limit notice that `claude -p` returns as a normal result with no tokens ("You've hit your 5-hour limit") now stops the run so it can resume later, instead of being cached and scored as a failed run.
