@@ -19,7 +19,7 @@ inputs:
     description: Optional lock file written by `skillguard lock`. When set, the job also fails on risky changes to locked skills.
     default: ""
   honor-suppressions:
-    description: Apply "skillguard: ignore" comments ("true" or "false"). Only for repositories whose skills you write yourself.
+    description: 'Apply "skillguard: ignore" comments ("true" or "false"). Only for repositories whose skills you write yourself.'
     default: "false"
   python-version:
     description: Python version used to run SkillGuard.
