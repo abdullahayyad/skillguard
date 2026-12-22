@@ -108,7 +108,12 @@ def overlaps(entries: list[Entry], threshold: float = CONFLICT_THRESHOLD, ignore
 
 
 UPLIFT_FILE = Path(__file__).parent / "data" / "uplift.json"
-MODEL_LABELS = {"claude-opus-5-5": "Claude Opus 5.5"}
+
+
+def model_label(model: str) -> str:
+    """``claude-opus-5-5`` as people write it: Claude Opus 5.5."""
+    name, _, version = re.sub(r"-(?=\d)", " ", model, count=1).partition(" ")
+    return f"{name.replace('-', ' ').title()} {version.replace('-', '.')}".strip()
 
 
 @functools.lru_cache(maxsize=1)
@@ -125,7 +130,7 @@ def _points(x: float) -> str:
 
 def uplift_notes(u: dict) -> tuple[list[str], list[str]]:
     """Pros and cons from a measured uplift."""
-    model = MODEL_LABELS.get(u.get("model", ""), u.get("model", "the model"))
+    model = model_label(u["model"]) if u.get("model") else "the model"
     low, high = u["uplift_ci95"]
     span = f"{u['tasks']} tasks, {u['trials']} runs each, 95% CI {_points(low)} to {_points(high)}, {model}"
     extra = u.get("tokens_with", 0) - u.get("tokens_without", 0)

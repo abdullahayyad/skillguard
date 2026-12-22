@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-23)
 
-* **Fewer false alarms, and more attacks caught.** MalSkillBench dev split: precision 92.6% to **96.7%**, recall 60.9% to **64.1%**, false-positive rate 4.4% to **2.0%**. Of 6,428 unique public skill folders, 187 were blocked and **51** are now; skills sent to review rise from 589 to 694. The test split is scored once, at the release.
+* MalSkillBench test split, scored once for this release: precision 90.9% to **93.7%**, recall 61.4% to **63.3%**, F1 73.3% to 75.6%, false-positive rate 5.2% to **3.6%**. Mistaken blocks fall by a third on these skills (106 to 73 of 2,027) and by more than half on the dev split (83 to 37 of 1,887), where false alarms were read and fixed. The smaller gain is the one to expect on other skills. Recall is as high as on dev (64.1%).
+* The bundled catalog is re-indexed with the current rules: 6,004 unique skills from 29 repositories. Blocked skills fall from 177 to **49**; skills sent to review rise from 567 to 668. The blocking findings of all 49 were read by hand: none is an attack on the person who installs the skill, and 28 of them are security-testing or teaching material ([the list](docs/catalog.md#what-is-still-blocked)).
+* **Fewer false alarms on public skills.** Of 6,428 unique public skill folders, 187 were blocked and **51** are now; skills sent to review rise from 589 to 694.
 * **Rules take a second look.** A pattern finds a command or a sentence. For 27 of the 47 line rules a small function then decides what it really does, and says why in the title of the finding:
   * `curl ... | bash` with the documented installer of a known vendor (uv, Bun, Docker, Homebrew and about 40 others) goes to review. From any other host, over plain HTTP, or with an option that redirects or weakens the connection, it still blocks.
   * `rm -rf` blocks for the home folder, the system and personal folders such as `~/.ssh` and `~/Documents`, not for caches and build folders. Overwriting a disk blocks, formatting one goes to review.
@@ -26,8 +28,19 @@
 * Findings in test files that the skill does not mention: high and critical ones go to review; they used to pass.
 * **More than twice as fast** as 0.11.0, with more rules (1,114 public skills: 78 to 33 seconds of processor time). The scan looks for the words a pattern needs before it runs the pattern. Without that step, all 10,023 skills of the measurement give the same findings. A large file that repeats one suspicious sentence no longer slows the scan down.
 * Code scanning shows a lowered finding with its own severity. GitHub takes the severity of an alert from its rule, so the rule id of such a finding now ends in the severity (`SG-SC-001/low`). Open alerts of this kind are closed once and opened under the new id.
+* **AI review:**
+  * **Claude Opus 5.6 is the default reviewer.** Compared with Opus 5.5 on the same 403 dev-split skills, it misses fewer attacks under every policy (of 203: `strict` 16 instead of 20, `balanced` 2 instead of 5, `low-noise` 9 instead of 18), raises one or two more false alarms in 200, and is faster and about a tenth cheaper ([comparison](benchmarks/README.md#choosing-the-model-dev-split)). On the held-out test split, scored once, `balanced` catches 97.9% of prompt injections with 4.5% false alarms; the rules alone catch 59.4% with 2.0%.
+  * Opus 5.6 needs 30-day data retention. For most organizations with zero data retention the API refuses it: use `--llm-model claude-opus-5-5` there.
+  * `--llm-policy balanced` blocks a `suspicious` verdict from a confidence of 0.7 instead of 0.6. The bar was chosen again, on the dev split, for the new model.
+  * An answer that does not fit the required format (a stop reason that is new with Opus 5.6) is asked for once more, then reported as not finished.
+  * `SG-AI-FAILED`: a review that was asked for and did not finish (cut off, timed out, no usable answer, or a skill too long for the model) is now a medium finding, so the skill goes to review. Before, only the text and JSON output mentioned it: SARIF, Markdown and the exit code looked as if the skill had been reviewed.
+  * Reports name the model that answered, which can differ from the one asked after a refusal, and what the review used: tokens, seconds and, through Claude Code, the cost.
+  * API errors are one sentence that says what to do (sign in, wait for the usage limit, choose another model) instead of a traceback.
+  * `--llm-backend claude-code` no longer loads your own `CLAUDE.md` and hooks, which could change a verdict.
+* `skillguard diff` says when a finding can come from a newer rule instead of the change: the lock file now stores the scanner version for each skill. After an upgrade, run `skillguard lock --update <skills>` once to refresh the stored verdicts.
 * `skillguard sandbox`: `SG-DY-003` weighs a command as the scan does, so `rm -rf node_modules` is no longer a dangerous command.
 * `skillguard rules` lists all 70 checks, not only the line rules, and `python -m skillguard` works.
+* Benchmarks: `run_benchmark.py --llm-workers N` runs reviews side by side, in a fixed shuffled order, so a run that stops at a usage limit still holds a fair sample and resumes where it stopped. `compare_reviewers.py` scores two reviewer models on the skills both have reviewed and says whether the difference is more than chance.
 * Tests: 646 commands, files and sentences with the verdict each must get ([`tests/cases`](tests/cases)), in pairs that look alike and do not mean the same; every attack inside every decoy; every pattern on text made to keep it busy.
 
 ## 0.11.0 (2026-12-22)

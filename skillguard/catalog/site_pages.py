@@ -29,7 +29,7 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from .compare import LISTING_BUDGET, compare, quality, uplift_results
+from .compare import LISTING_BUDGET, compare, model_label, quality, uplift_results
 from .models import Catalog, Entry
 from .taxonomy import DOMAINS, TECH_BY_ID
 
@@ -158,7 +158,6 @@ def _fmt(n: float) -> str:
 
 NAV_ITEMS = [("index.html", "Find skills"), ("compare.html", "Compare"), ("guide.html", "Start here"),
              ("tokens.html", "Token costs"), ("results.html", "Results")]
-MODEL_NAMES = {"claude-opus-5-5": "Claude Opus 5.5"}
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 REPO_URL = "https://github.com/abdullahayyad/skillguard"
 
@@ -911,7 +910,7 @@ def results_body(catalog: Catalog) -> str:
     res = json.loads(RESULTS_FILE.read_text(encoding="utf-8"))
     bench, rels, ai = res["benchmark"], res["releases"], res["ai_review"]
     latest = rels[-1]
-    best_ai = max(ai["modes"], key=lambda m: m["f1"])
+    balanced = next(m for m in ai["modes"] if "balanced" in m["mode"])
     static_ai = ai["modes"][0]
     canon = catalog.canonical
     blocked = sum(e.security.verdict == "block" for e in canon)
@@ -923,8 +922,8 @@ def results_body(catalog: Catalog) -> str:
         f'<div class="card"><div class="n">Static scanner, v{_e(latest["version"])}</div><h3>{_pct(latest["precision"])} '
         f'of its alarms are right</h3><p>It catches {_pct(latest["recall"])} of {bench["malicious"]:,} held-out malicious '
         f'skills and wrongly flags {_pct(latest["fpr"])} of {bench["benign"]:,} safe ones. No AI, runs in seconds.</p></div>'
-        f'<div class="card"><div class="n">With the AI reviewer</div><h3>{_pct(best_ai["recall"])} of prompt injections '
-        f'caught</h3><p>Up from {_pct(static_ai["recall"])} with rules alone, at a {_pct(best_ai["fpr"])} false-alarm rate '
+        f'<div class="card"><div class="n">With the AI reviewer</div><h3>{_pct(balanced["recall"])} of prompt injections '
+        f'caught</h3><p>Up from {_pct(static_ai["recall"])} with rules alone, at a {_pct(balanced["fpr"])} false-alarm rate '
         f'({_e(ai["subset"])}).</p></div>'
         f'<div class="card"><div class="n">Does a skill help?</div><h3>{helps} of {len(uplift)} measured skills help'
         f'</h3><p>Each skill ran on the same tasks with and without it; the others made no clear difference.</p></div>'
@@ -967,7 +966,7 @@ def results_body(catalog: Catalog) -> str:
         f'<td class="num">{_pct(m["f1"])}</td><td class="num">{_pct(m["fpr"])}</td></tr>' for m in ai["modes"])
     ai_table = (
         '<h2>Rules alone or with AI review</h2><p class="sub">The optional reviewer (<code>skillguard scan --llm</code>) '
-        f'asks {_e(MODEL_NAMES.get(ai["model"], ai["model"]))} to read the whole skill and judge its intent. Policies were '
+        f'asks {_e(model_label(ai["model"]))} to read the whole skill and judge its intent. Policies were '
         f'chosen on the dev split and scored once on {_e(ai["subset"])}.</p>'
         '<div class="card"><table><thead><tr><th>Mode</th><th class="num">Precision</th><th class="num">Recall</th>'
         f'<th class="num">F1</th><th class="num">False alarms</th></tr></thead><tbody>{mode_rows}</tbody></table></div>')

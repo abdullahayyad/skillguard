@@ -32,6 +32,7 @@ DEFAULT_LOCK = "skillguard.lock.json"
 SCRIPT_EXTENSIONS = {".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".ps1", ".bat", ".cmd"}
 VERDICT_RANK = {"pass": 0, "review": 1, "block": 2}
 MAX_DIFF_LINES = 80
+SCANNER = f"skillguard {__version__}"
 
 
 # Installed packages are hashed too: "nothing changed" must cover code the scan does not read.
@@ -81,6 +82,7 @@ def snapshot(skill_dir: str | Path) -> dict:
         "tree_sha256": tree,
         "files": files,
         "scan": {
+            "scanner": SCANNER,
             "verdict": report.verdict,
             "score": report.score,
             "findings": sorted({f"{f.rule_id} {f.severity.name}" for f in report.findings if f.severity >= Severity.MEDIUM}),
@@ -101,7 +103,7 @@ def write_lock(skill_dirs: list[Path], lock_path: Path, update: bool = False) ->
     data = read_lock(lock_path) if update and lock_path.exists() else {"skills": {}}
     data.update({
         "lock_version": LOCK_VERSION,
-        "generated_by": f"skillguard {__version__}",
+        "generated_by": SCANNER,
         "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
     })
     for d in skill_dirs:
@@ -166,6 +168,11 @@ def compare(key: str, old: dict, new: dict, old_dir: Path | None = None, new_dir
     if new_findings:
         target = change.risk if any(f.endswith(("HIGH", "CRITICAL")) for f in new_findings) else change.notes
         target.append(f"new findings: {', '.join(new_findings)}")
+        # With --update, one lock file can hold skills that were locked by different versions.
+        locked_by = old["scan"].get("scanner", "an older skillguard")
+        if locked_by != new["scan"]["scanner"]:
+            change.notes.append(f"locked with {locked_by}, compared with {new['scan']['scanner']}: "
+                                "a finding can come from a newer rule instead of this change")
 
     if old["description"] != new["description"]:
         change.notes.append("description changed (affects when the agent loads the skill)")
