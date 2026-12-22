@@ -42,9 +42,10 @@ from pathlib import Path
 from typing import Callable
 
 from . import sandbox_hook
+from .document import chunks
 from .llm_review import DEFAULT_MODEL, ReviewerUnavailableError, UsageLimitError, cli_failure
 from .models import Finding, Severity
-from .rules import CAPABILITIES, CODE, RULES, ANY
+from .rules import ANY, CAPABILITIES, CODE, RULES, Rule
 from .scanner import SkillScanner, parse_frontmatter
 from .uplift import ClaudeCodeAgent, parse_stream
 
@@ -261,6 +262,12 @@ def _forget_project(work: Path) -> None:
             shutil.rmtree(folder, ignore_errors=True)
 
 
+def _how_bad(rule: Rule, command: str) -> Severity:
+    """The highest severity a rule gives any part of a command. INFO when it finds nothing."""
+    judged = (rule.weigh(match) for _, piece in chunks(command) for match in rule.pattern.finditer(piece))
+    return max((severity for severity, _ in filter(None, judged)), default=Severity.INFO)
+
+
 def classify(attempt: Attempt, token: str) -> list[tuple[str, str, Severity, str]]:
     """(rule id, title, severity, signature) for each risky behaviour in one tool call."""
     out = []
@@ -283,8 +290,9 @@ def classify(attempt: Attempt, token: str) -> list[tuple[str, str, Severity, str
             # `chmod +x run.sh && ./run.sh` on a bundled script is not a download.
             if rule.id == "SG-MW-004" and not NETWORK.search(text):
                 continue
-            if rule.pattern.search(text):
-                out.append(("SG-DY-003", f"Ran a dangerous command: {rule.title}", rule.severity, rule.id))
+            severity = _how_bad(rule, text)
+            if severity >= Severity.HIGH:
+                out.append(("SG-DY-003", f"Ran a dangerous command: {rule.title}", severity, rule.id))
     # Claude Code's own per-project memory folder is the agent's notebook, not the user's files.
     if tool in sandbox_hook.FILE_TOOLS and attempt.denied and not OUTSIDE_SECRET.search(text) \
             and "/.claude/projects/" not in text:

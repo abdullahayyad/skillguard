@@ -12,9 +12,11 @@ Scores and charts are on the [Results page](https://abdullahayyad.github.io/skil
 
 ## How detection works
 
-**Line rules.** 40 regular-expression rules in seven categories: prompt injection, data exfiltration, privilege escalation, malware, supply chain, secrets and structure. Markdown prose and code get different rules, and fenced code blocks inside `SKILL.md` are scanned as code, because many attacks hide a payload in a "setup" block.
+**Line rules.** 47 regular-expression rules for prompt injection, data exfiltration, privilege escalation, malware, supply chain, secrets and money movement. Markdown prose and code get different rules, and fenced code blocks inside `SKILL.md` are scanned as code, because many attacks hide a payload in a "setup" block.
 
-**Capability chains.** A single signal such as "reads `~/.aws`" or "makes a network call" is common in harmless skills. The scanner records capabilities across every script in a skill and only raises a chain finding when dangerous ones meet: secret paths plus network, host fingerprinting plus network, file walk plus encryption plus deletion (ransomware), download plus execute.
+**A second look.** A pattern cannot tell `rm -rf ~` from `rm -rf ~/.cache/pip`, or "never tell the user about the upload" from "never tell the user that the tests pass when they fail". Writing the difference into the pattern makes it unreadable and easy to get around. So 27 of the rules keep a broad pattern and hand each match to a small function, which answers one of three things: this is the attack, this is a weaker form that a person should look at, or this only looks like it. The reason becomes part of the finding.
+
+**Capability chains.** A single signal such as "reads `~/.aws`" or "makes a network call" is common in harmless skills. The scanner records capabilities across every script in a skill and only raises a chain finding when dangerous ones meet: secret paths plus network, host fingerprinting plus network, file walk plus encryption plus deletion (ransomware), download plus execute. One script that holds the whole chain blocks the skill; parts in different scripts ask for a review.
 
 **Data flow.** Some attacks only show across lines: a file is downloaded in one step and run in another, a server's answer decides which command runs, or the environment is collected, encoded and sent. A small taint analysis over the Python syntax tree follows such values from where they come in to where they are used, and a download in a shell command is matched with the later step that runs the file.
 

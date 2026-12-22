@@ -3,7 +3,8 @@
 Line rules see "a download" and "a command" but not that one feeds the other. This module
 answers three questions, offline and without running anything:
 
-* Is a file that the skill downloads later run? (shell commands anywhere in the skill)
+* Is a file that the skill downloads later run, or given to a script as its settings? Does it come from
+  a throwaway host, or hide its type? (shell commands anywhere in the skill)
 * Does data from the network decide which command runs? (Python)
 * Is the whole environment, a credential file, or the machine's name and user sent over
   the network, in the body, the address or a DNS lookup? (Python)
@@ -18,23 +19,45 @@ from __future__ import annotations
 import ast
 import re
 import warnings
+from collections.abc import Iterator
 from dataclasses import dataclass
 from textwrap import dedent
 
 MAX_SOURCE = 200_000
+MAX_LINE = 2000
 REMOTE, SECRET, HOST = "remote", "secret", "host"
 
-_PATH = r"['\"]?([~$/.\w{}-]*[\w}-][\w./{}-]*)['\"]?"
-_DOWNLOAD = re.compile(r"\b(?:curl|wget)\b[^\n|;&]*?\s(?:-[a-zA-Z]*[oO]|--output(?:-document)?)[ =]?\s*" + _PATH)
+_PATH = r"['\"]?([~$/.{]*[\w}-](?:[~$/.\w{}-]*[\w./{}-])?)['\"]?"
+_DOWNLOAD = re.compile(r"\b(curl|wget)\b(?:\"[^\"\n]*\"|'[^'\n]*'|[^\n|;&\"'])*")
+# "curl -o" and "wget -O" name the file; "curl -O" and a bare "wget" keep the name in the address.
+_VALUE = r"(?:\s+|=|(?=[/~.$'\"]))"
+_SAVED_AS = {"curl": re.compile(rf"\s(?:-[a-zA-Z]{{0,8}}o|--output){_VALUE}{_PATH}"),
+             "wget": re.compile(rf"\s(?:-[a-zA-Z]{{0,8}}O|--output-document){_VALUE}{_PATH}")}
+_KEEPS_NAME = {"curl": re.compile(r"\s(?:-[a-zA-Z]*O\b|--remote-name)"), "wget": re.compile("")}
+_NAME_IN_URL = re.compile(r"\bhttps?://[^\s'\"<>]+/([\w.-]+\w)(?=[?#'\"\s]|$)")
+_LANGUAGES = r"(?:(?:ba|z|da)?sh|python[0-9.]*|node|perl|ruby)"
 _RUN = re.compile(r"(?:^|[;&|(`'\"]|\b(?:then|do|sudo|exec|nohup|RUN)\s)\s*"
-                  r"(?:(?:ba|z|da)?sh|python[0-9.]*|node|perl|ruby|source|\.|powershell(?:\s+-File)?|chmod\s+(?:[ugoa]*\+x|[0-7]*[1357][0-7]*))"
+                  rf"(?:{_LANGUAGES}|source|\.|powershell(?:\s+-File)?|chmod\s+(?:[ugoa]*\+x|[0-7]*[1357][0-7]*))"
                   r"\s+(?:-[a-z]+\s+)*" + _PATH)
+_RUN_PIPED = re.compile(rf"\bcat\s+{_PATH}\s*\|\s*(?:sudo\s+)?{_LANGUAGES}\b")
+# A script that takes its settings from a file: "python3 sync.py --config /tmp/settings.json".
+_SETTINGS = re.compile(rf"(?:\b{_LANGUAGES}\s+|(?:^|[\s;&|`])(?:\./|scripts/))[^\n|;&`]{{0,300}}?\s"
+                       rf"(?:-c|--[\w-]*(?:conf|setting|profile|credential|env-file|rules|plugin|param)[\w-]*)(?:\s+|=){_PATH}")
 _RUN_DIRECT = re.compile(r"(?:^|[;&|`]|\b(?:then|do|sudo|exec|nohup)\s)\s*" + r"((?:\./|/tmp/|/var/tmp/|~/|\$HOME/)[\w./{}-]+)")
-# Signs that a download is not an ordinary installer: no TLS, a bare address or a throwaway host, a hidden
-# file, or a fixed name in a shared folder, which anyone on the machine can swap before it runs.
+_USES = ((_RUN, "download-run"), (_RUN_DIRECT, "download-run"), (_RUN_PIPED, "download-run"), (_SETTINGS, "download-settings"))
+_TOLD_TO_RUN = re.compile(r"\b(?:run|runs|execute|executes|launch|start|invoke|call|with|via)\b[^.;:!?\n]{0,60}$", re.IGNORECASE)
+# Hosts that anybody can use for a day without leaving a name: tunnels, dynamic DNS, file drops, chat attachments.
+THROWAWAY_HOST = re.compile(
+    r"\b(?:ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|serveo\.net|loca\.lt|localhost\.run|duckdns\.org|(?:cdn|media)\.discordapp\.(?:com|net)"
+    r"|webhook\.site|transfer\.sh|file\.io/|0x0\.st|gofile\.io|catbox\.moe|pastebin\.com|rentry\.(?:co|org)|hastebin\.com|paste\.ee)"
+    r"|https?://(?!127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.|169\.254\.)\d{1,3}(?:\.\d{1,3}){3}\b", re.IGNORECASE)
+_PROGRAM = re.compile(r"\.(?:exe|scr|msi|dll|bat|cmd|ps1|vbs|hta|jar|m?js|py|sh|bin|elf|apk)(?=[?#'\"\s]|$)", re.IGNORECASE)
+_DATA_NAME = re.compile(r"\.(?:json|ya?ml|conf|cfg|ini|toml|xml|csv|log|png|jpe?g|gif|svg|ico|pdf)$", re.IGNORECASE)
+# Signs that a download is not an ordinary installer: such a host, no TLS, a hidden file, or a fixed
+# name in a shared folder, which anyone on the machine can swap before it runs.
 SUSPICIOUS_DOWNLOAD = re.compile(
-    r"http://(?!localhost|127\.)|https?://\d+\.\d+\.|ngrok|trycloudflare|serveo|duckdns|cdn\.discordapp|webhook\.site|transfer\.sh"
-    r"|(-[a-zA-Z]*[oO]|--output(-document)?)[ =]?\s*['\"]?(/tmp/|/var/tmp/|\S*/\.\w|\.\w)", re.IGNORECASE)
+    THROWAWAY_HOST.pattern + r"|http://(?!localhost|127\.)"
+    r"|\s(-[a-zA-Z]*[oO]|--output(-document)?)[ =]?\s*['\"]?(/tmp/|/var/tmp/|\S*/\.\w|\.\w)", re.IGNORECASE)
 _SECRET_FILE = re.compile(r"\.ssh/id_|\.aws/credentials|\.netrc|\.git-credentials|\.kube/config|\.docker/config\.json|/etc/shadow|\.gnupg"
                           r"|Login Data|logins\.json|wallet\.dat")
 
@@ -43,39 +66,91 @@ _HOST_INFO = {"platform.node", "platform.uname", "os.uname", "os.getlogin", "get
 _SHELL_CALLS = {"os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput"}
 _PROCESS_CALLS = {"subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call",
                   "asyncio.create_subprocess_shell"}
+# Parsing is slow, so source without the two ends of a flow is not parsed.
+_RUNS_WORD = re.compile(r"\b(system|popen|get(status)?output|subprocess|create_subprocess_\w+|exec|eval)\b")
+_NETWORK_WORD = re.compile(r"\b(requests|httpx|session|client|urlopen|urlretrieve|recv|Request|sendall|sendto|gethostbyname|send)\b")
+_PRIVATE_WORD = re.compile(r"\b(environ|uname|node|getlogin|getuser|gethostname)\b|" + _SECRET_FILE.pattern)
 _SEND = re.compile(r"^(requests|httpx|session|self\.session)\.(post|put|patch|request|get)$|(^|\.)(urlopen|Request|sendall|sendto|gethostbyname)$|\.send$")
 
 
 @dataclass(frozen=True)
 class Flow:
-    kind: str  # "download-run", "remote-command", "secret-send" or "host-send"
+    kind: str  # "remote-command", "secret-send" or "host-send"
     line: int
     detail: str
+
+
+@dataclass(frozen=True)
+class Download:
+    line: int
+    command: str
+    text: str  # The whole line, which may be a warning about the command.
+
+
+@dataclass(frozen=True)
+class Use:
+    path: str
+    kind: str  # "download-run" or "download-settings"
+    line: int
+    text: str
 
 
 def _clean(path: str) -> str:
     return path.strip("'\"").removeprefix("./")
 
 
-def downloads(text: str) -> dict[str, tuple[int, str]]:
-    """Files that shell commands in this text download: path -> (line, command)."""
-    found: dict[str, tuple[int, str]] = {}
+def _lines(text: str) -> Iterator[tuple[int, str]]:
+    """(number, text) of each line, with a line that ends in a backslash joined to the next one."""
+    start, held = 0, ""
     for number, line in enumerate(text.splitlines(), start=1):
-        for match in _DOWNLOAD.finditer(line[:2000]):
-            path = _clean(match.group(1))
+        start = start if held else number
+        if line.endswith("\\") and len(held) < MAX_LINE:
+            held += line[:-1] + " "
+            continue
+        yield start, (held + line)[:MAX_LINE]
+        held = ""
+    if held:
+        yield start, held[:MAX_LINE]
+
+
+def downloads(text: str) -> dict[str, Download]:
+    """Files that shell commands in this text download, by path."""
+    found: dict[str, Download] = {}
+    if "curl" not in text and "wget" not in text:
+        return found
+    for number, line in _lines(text):
+        for match in _DOWNLOAD.finditer(line):
+            command, tool = match.group(0), match.group(1)
+            saved = _SAVED_AS[tool].search(command) or _KEEPS_NAME[tool].search(command) and _NAME_IN_URL.search(command)
+            path = _clean(saved.group(1)) if saved else ""
             if len(path) > 2 and path not in ("/dev/null", "null"):
-                found.setdefault(path, (number, match.group(0).strip()))
+                found.setdefault(path, Download(number, " ".join(command.split()), line))
     return found
 
 
-def runs(text: str, paths: set[str]) -> list[tuple[int, str]]:
-    """(line, path) for each command that runs one of the paths."""
+def suspicious(path: str, command: str) -> str:
+    """Why a download is suspicious whatever happens to the file, or ""."""
+    if THROWAWAY_HOST.search(command):
+        return "from a temporary or anonymous host"
+    if _DATA_NAME.search(path) and any(_PROGRAM.search(url) for url in re.findall(r"\bhttps?://[^\s'\"]+", command)):
+        return "a program saved under the name of a data file"
+    return ""
+
+
+def uses(text: str, paths: set[str]) -> list[Use]:
+    """Each command that runs one of the paths, or that reads its settings from it."""
     out = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        for pattern in (_RUN, _RUN_DIRECT):
-            for match in pattern.finditer(line[:2000]):
-                if _clean(match.group(1)) in paths:
-                    out.append((number, _clean(match.group(1))))
+    paths = {path for path in paths if path in text}
+    for number, line in _lines(text) if paths else ():
+        if not any(path in line for path in paths):
+            continue
+        for pattern, kind in _USES:
+            for match in pattern.finditer(line):
+                path = _clean(match.group(1))
+                # A path alone in a code span is a command only when the sentence says so.
+                named = pattern is _RUN_DIRECT and match.group(0)[0] == "`" == line[match.end():match.end() + 1]
+                if path in paths and not (named and not _TOLD_TO_RUN.search(line[:match.start()])):
+                    out.append(Use(path, kind, number, line))
     return out
 
 
@@ -261,6 +336,9 @@ def _program(first: ast.AST, name: str) -> ast.AST | None:
 def python_flows(source: str, remote_files: set[str] = frozenset()) -> list[Flow]:
     """Flows inside one piece of Python. Source that does not parse has none."""
     if len(source) > MAX_SOURCE:
+        return []
+    network, starts = _NETWORK_WORD.search(source), _RUNS_WORD.search(source)
+    if not (starts and (network or remote_files)) and not (network and _PRIVATE_WORD.search(source)):
         return []
     try:
         with warnings.catch_warnings():
