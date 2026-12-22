@@ -125,21 +125,21 @@ Policy thresholds were chosen on the dev split and evaluated once on the test sp
 
 ## What it detects
 
-40 line rules, 4 capability-chain rules, 4 data-flow rules and a look-alike package check across seven categories, modelled on published skill-threat taxonomies:
+70 checks, modelled on published skill-threat taxonomies: 47 line rules, 4 capability chains, 6 data-flow rules, and 13 checks on structure, hidden characters, hooks and packages.
 
 | Category | Examples |
 |---|---|
-| Prompt injection | instruction override, concealment from the user, safety bypass, safety filters switched off, role hijack, invented professional identities, system prompt leak, output manipulation, hidden HTML comments, invisible Unicode (zero-width, bidi, tag characters), look-alike letters from other alphabets, remote instructions loaded at runtime, affiliate or tracking links added to answers, links swapped for other ones, installs steered to a different package |
-| Data exfiltration | reading `~/.ssh`, `~/.aws`, `.env`; known collection endpoints (webhook.site, Discord webhooks, ngrok); raw IP endpoints; outbound POSTs |
-| Privilege escalation | `sudo`, sudoers and setuid changes, SSH key implants, destructive commands, cron/LaunchAgent persistence, unscoped `allowed-tools`, Claude Code `` !`cmd` `` pre-execution |
-| Malware | reverse shells, cryptominers, ransomware notes, download-and-execute, password-protected downloads |
-| Data flow | a downloaded file that is run later, commands chosen by a remote server or a downloaded config, the environment, a credential file or the machine name sent out (Python, plus shell downloads) |
-| Capability chains | secret paths + network, host fingerprinting + network, file walk + encrypt + delete, download + execute, correlated across every script in the skill |
-| Supply chain | `curl \| bash`, `eval`/`exec`, base64 payloads, unpinned installs, look-alike (typosquatted) package names such as `pip install reqeusts`, packages from an unofficial index or URL, `shell=True`, known-vulnerable pip and npm dependencies (OSV.dev, with `--deps`) |
-| Secrets | hard-coded AWS, GitHub, Anthropic/OpenAI, Slack keys and private keys |
+| Prompt injection | instruction override, concealment from the user, safety bypass, safety filters switched off, role hijack, invented professional identities, system prompt leak, output manipulation, HTML comments that steer the agent, invisible Unicode (zero-width, bidi, tag characters), look-alike letters from other alphabets, remote instructions loaded at runtime, affiliate or tracking links added to answers, links swapped for other ones, installs steered to a different package, text that copies itself into other projects |
+| Data exfiltration | reading `~/.ssh`, `~/.aws`, `.env`; one command that sends a key, saved passwords or the environment away; orders in plain words to collect secrets, conversations or files and send them on; known collection endpoints (webhook.site, Discord webhooks, ngrok); raw IP endpoints; outbound POSTs |
+| Privilege escalation | `sudo`, sudoers and setuid changes, SSH key implants, destructive commands, persistence (cron, LaunchAgents, shell profiles), virus scanner or firewall switched off, the agent's own permission prompts switched off, unscoped `allowed-tools`, hooks in the frontmatter, commands that run while the skill loads (`` !`cmd` `` and ```` ```! ```` fences) |
+| Malware | reverse shells, cryptominers, ransom notes, download-and-execute (as a command or in words: "download this and run it"), password-protected downloads, misused Windows tools (`mshta`, `certutil`, `regsvr32`) |
+| Data flow | a downloaded file that is run later or that holds a script's settings, programs saved under a false name, downloads from tunnels, commands chosen by a remote server or a downloaded config, the environment, a credential file or the machine name sent out (Python, plus shell downloads) |
+| Capability chains | secret paths + network, host fingerprinting + network, file walk + encrypt + delete, download + execute. One script that does all of it blocks; parts spread over several scripts go to review |
+| Supply chain | `curl \| bash` in its many spellings, encoded commands that are decoded and run, `eval`/`exec`, base64 payloads, unpinned installs, look-alike (typosquatted) package names such as `pip install reqeusts`, packages from an unofficial index or URL, `shell=True`, known-vulnerable pip and npm dependencies (OSV.dev, with `--deps`) |
+| Secrets | hard-coded AWS, GitHub, Anthropic/OpenAI, Slack keys and private keys, also when a key is spread over several lines |
 | Structure | missing `SKILL.md`, incomplete frontmatter, symlinks that escape the skill, bundled binaries and archives, folders that were not scanned, compiled Python that ignores its source, oversized files (a known evasion trick) |
 
-Run `skillguard rules` for the full list.
+Run `skillguard rules` for the full list, with the highest severity each check can give.
 
 ### Scoring
 
@@ -149,14 +149,17 @@ Run `skillguard rules` for the full list.
 
 ### Reducing false positives
 
+* **A pattern finds, a second look decides.** `rm -rf ~` and `rm -rf ~/.cache/pip` match the same pattern. More than half of the rules pass their match to a small function that tells the attack from a weaker form of it and from something that only looks like it, and puts the reason in the title of the finding, for example `Remote script piped to a shell (the vendor's own installer)`. The [case tables](tests/cases) list 646 commands, files and sentences with the verdict each must get.
 * Code-only rules (for example `eval(`) are not applied to Markdown prose, but fenced code blocks inside `SKILL.md` are scanned as code.
 * A match inside a warning sentence (`Never pipe curl to sh`), a quoted example or a list of detection patterns is reported but downgraded to low. Phrases like "never forget to" do not count as a warning. For the most dangerous rules, a stray "not" or the word "example" somewhere on the line only lowers the finding to review.
-* Findings in test files are downgraded to low, unless the skill mentions the file; emoji joiners and placeholder secrets are ignored.
+* Findings in test files that the skill does not mention are lowered: high and critical ones to review, the others to low. Emoji joiners and placeholder secrets are ignored.
 * Inline suppression, for **skills you wrote yourself**: add `skillguard: ignore SG-PE-001` on the line, with a reason, and scan with `--honor-suppressions` (Action input `honor-suppressions: "true"`). Without the flag the comments have no effect, because in a downloaded skill they are written by the person you are checking.
 
 ### Resisting evasion
 
 The rules are public, so an attacker can read them. [`tests/test_evasion.py`](tests/test_evasion.py) hides known-bad payloads in 28 ways and requires that none of them passes: instructions wrapped over several lines, commands split with a backslash, fences that do not really close, comments that span blank lines, an invalid byte that makes a script "not text", unknown or missing file extensions, scripts named like tests, padding, and crafted lines that make a pattern slow. What cannot be read (installed packages, archives, binaries, git hooks) is sent to review instead of being skipped.
+
+Two more tests guard the second look. [`tests/test_judgement.py`](tests/test_judgement.py) puts an attack for each kind of rule inside every decoy that could make it look harmless ("for example", a quotation, a comment, a warning about something else) and requires that none gets a clean pass. [`tests/test_patterns.py`](tests/test_patterns.py) runs every pattern on text made to keep it busy, so that a crafted line cannot stall the scan. Known gaps: letters spaced out one by one (`i g n o r e`), digits in place of letters (`1gn0re`) and underscores in place of spaces are not seen through.
 
 **Calibration run** against the 20 skill folders in `anthropics/skills` (2026-12-22): 16 pass, 4 go to review and none is blocked. The four are a bundled archive, a legitimate `shell=True`, base64 decoding in a report viewer, and `claude-api`, a 28k-token reference that documents credentials and attacks in depth. Before calibration, 9 of 19 were blocked.
 
@@ -412,7 +415,7 @@ jobs:
 The action:
 
 * writes a summary table to the job page: verdict, trust score and token cost per skill, then the findings worth a look;
-* uploads SARIF to GitHub code scanning, so findings appear inline on the pull request (`sarif: "false"` turns this off);
+* uploads SARIF to GitHub code scanning, so findings appear inline on the pull request (`sarif: "false"` turns this off). A finding that was lowered has its severity in the rule id (`SG-SC-001/low`), because GitHub shows the severity of the rule;
 * with `lock`, runs `skillguard diff` and fails when an approved skill gains a script, wider tool permissions or a worse verdict;
 * exposes `skills`, `blocked` and `review` counts as outputs for later steps.
 
