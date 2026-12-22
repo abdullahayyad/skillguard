@@ -21,11 +21,23 @@ import argparse
 import hashlib
 import json
 import re
+import statistics
 import sys
+import threading
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from skillguard.llm_review import (
+    DEFAULT_MODEL,
+    ReviewerUnavailableError,
+    ReviewResult,
+    UsageLimitError,
+    make_reviewer,
+    merge,
+    parse_review,
+)
 from skillguard.models import Severity
 from skillguard.scanner import SkillScanner
 
@@ -56,6 +68,95 @@ def ratio(a: int, b: int) -> float:
     return round(a / b, 4) if b else 0.0
 
 
+def select(root: Path, split: str, vector: str | None = None, benign_sample: int | None = None) -> list[tuple[str, Path]]:
+    """The (label, folder) pairs to score: the same ones on every run with the same options."""
+    chosen = []
+    for label in ("malware", "benign"):
+        skills = [s for s in sorted((root / label).iterdir()) if s.is_dir() and in_split(s.name, split)]
+        if label == "malware" and vector:
+            skills = [s for s in skills if (m := SUFFIX.search(s.name)) and m.group(1) == vector]
+        if label == "benign" and benign_sample:
+            skills = sorted(skills, key=lambda s: hashlib.sha256(s.name.encode()).hexdigest())[:benign_sample]
+        chosen += [(label, s) for s in skills]
+    return chosen
+
+
+def load_cache(path: Path | None, model: str) -> dict[str, dict]:
+    """Finished reviews by one model. Rows written before the model was recorded count for every model."""
+    rows = {}
+    if path and path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line) if line.strip() else {}
+            if row and row.get("asked", model) == model:
+                rows[row["key"]] = row
+    return rows
+
+
+def review_all(samples: list[tuple[str, Path]], reports: dict, reviewer, cache: dict[str, dict],
+               cache_path: Path | None = None, workers: int = 1) -> dict[str, dict]:
+    """Review what the cache does not hold yet, several at a time, and add it to the cache.
+
+    The order is a fixed shuffle of malicious and benign skills, so a run that stops early
+    still holds a fair sample of both.
+    """
+    todo = [(f"{label}/{skill.name}", skill) for label, skill in samples]
+    todo = sorted(((key, skill) for key, skill in todo if (cache.get(key) or {}).get("raw") is None),
+                  key=lambda item: hashlib.sha256(item[0].encode()).hexdigest())
+    lock, stop = threading.Lock(), threading.Event()
+
+    def work(item: tuple[str, Path]) -> None:
+        if stop.is_set():
+            return
+        key, skill = item
+        try:
+            review = reviewer.review(skill, reports[key])
+        except ReviewerUnavailableError:
+            stop.set()  # a usage limit or a lost sign-in: the other reviews would fail too
+            raise
+        raw = None if review.error else {
+            "verdict": review.verdict, "confidence": review.confidence, "summary": review.summary,
+            "findings": [{"category": f.rule_id.removeprefix("SG-AI-").lower().replace("-", "_"),
+                          "severity": f.severity.name.lower(), "file": f.file, "quote": f.evidence, "explanation": ""}
+                         for f in review.findings if f.rule_id != "SG-AI-VERDICT"]}
+        row = {"key": key, "asked": reviewer.model, "answered": review.model, "raw": raw, "error": review.error,
+               "usage": review.usage}
+        with lock:
+            cache[key] = row
+            if cache_path:
+                # One unbuffered write per row, so that runs for two models can share the file.
+                with cache_path.open("ab", buffering=0) as fh:
+                    fh.write(json.dumps(row).encode() + b"\n")
+            done = sum(k in cache for k, _ in todo)
+            if done % 20 == 0:
+                print(f"{done}/{len(todo)} reviewed", file=sys.stderr, flush=True)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for future in [pool.submit(work, item) for item in todo]:
+            future.result()
+    return cache
+
+
+def cached_review(row: dict, model: str) -> ReviewResult:
+    if row.get("raw") is None:
+        return ReviewResult("suspicious", 0.0, "", [], [], [], model, error=row.get("error") or "failed")
+    return parse_review(row["raw"], [], [], model)
+
+
+def usage_summary(rows: list[dict]) -> dict:
+    """What the reviews of these rows cost. Empty for rows from before this was recorded."""
+    used = [row["usage"] for row in rows if row.get("usage")]
+    if not used:
+        return {}
+    return {
+        "reviews": len(used),
+        "input_tokens": sum(u.get("input_tokens", 0) for u in used),
+        "output_tokens": sum(u.get("output_tokens", 0) for u in used),
+        "cost_usd": round(sum(u.get("cost_usd", 0) for u in used), 2),
+        "median_seconds": round(statistics.median(u.get("seconds", 0) for u in used), 1),
+        "answered_by": dict(Counter(row.get("answered") for row in rows if row.get("usage"))),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
@@ -64,9 +165,10 @@ def main() -> None:
                         help="Deterministic 50/50 split by skill name: tune on dev, report on test.")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--llm", action="store_true", help="Also run the AI reviewer (costs API credits).")
-    parser.add_argument("--llm-model", default="claude-opus-5-5")
+    parser.add_argument("--llm-model", default=DEFAULT_MODEL)
     parser.add_argument("--llm-backend", default="api", choices=["api", "claude-code"])
     parser.add_argument("--llm-effort", default="medium")
+    parser.add_argument("--llm-workers", type=int, default=1, help="Run this many AI reviews at the same time.")
     parser.add_argument("--ai-suspicious-block", type=float,
                         help="Count a 'suspicious' AI verdict at or above this confidence as a block.")
     parser.add_argument("--ai-benign-downgrade", type=float,
@@ -79,71 +181,49 @@ def main() -> None:
     args = parser.parse_args()
     threshold = Severity.parse(args.threshold)
     scanner = SkillScanner()
-    reviewer = None
-    if args.llm:
-        from skillguard.llm_review import ReviewerUnavailableError, UsageLimitError, make_reviewer, merge, parse_review
-
-        reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
-    cache: dict[str, dict] = {}
-    if args.llm_cache and args.llm_cache.exists():
-        for line in args.llm_cache.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                row = json.loads(line)
-                cache[row["key"]] = row
-    llm_errors: Counter = Counter()
 
     start = time.time()
+    samples = select(args.root, args.split, args.vector, args.benign_sample)
+    reports = {f"{label}/{skill.name}": scanner.scan(skill) for label, skill in samples}
+    cache: dict[str, dict] = {}
+    llm_errors: Counter = Counter()
+    if args.llm:
+        cache = load_cache(args.llm_cache, args.llm_model)
+        try:
+            reviewer = make_reviewer(args.llm_backend, model=args.llm_model, effort=args.llm_effort)
+            review_all(samples, reports, reviewer, cache, args.llm_cache, args.llm_workers)
+        except UsageLimitError as exc:
+            print(f"Usage limit reached with {len(cache)} finished reviews: {exc}\n"
+                  "Run the same command again later; finished reviews are kept in --llm-cache.", file=sys.stderr)
+            sys.exit(3)
+        except RuntimeError as exc:
+            print(f"AI reviewer unavailable: {exc}", file=sys.stderr)
+            sys.exit(2)
+
     by_group: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # group -> [detected, total]
     rule_hits_benign: Counter = Counter()
     tp = fn = fp = tn = 0
 
-    for label in ("malware", "benign"):
-        skills = [s for s in sorted((args.root / label).iterdir()) if s.is_dir() and in_split(s.name, args.split)]
-        if label == "malware" and args.vector:
-            skills = [s for s in skills if (m := SUFFIX.search(s.name)) and m.group(1) == args.vector]
-        if label == "benign" and args.benign_sample:
-            skills = sorted(skills, key=lambda s: hashlib.sha256(s.name.encode()).hexdigest())[: args.benign_sample]
-        for skill in skills:
-            report = scanner.scan(skill)
-            if reviewer is not None:
-                key = f"{label}/{skill.name}"
-                if key in cache and cache[key].get("raw") is not None:
-                    review = parse_review(cache[key]["raw"], [], [], args.llm_model)
-                else:
-                    try:
-                        review = reviewer.review(skill, report)
-                    except UsageLimitError as exc:
-                        print(f"Usage limit reached after {len(cache)} cached reviews: {exc}\n"
-                              "Run the same command again later; finished reviews are kept in --llm-cache.",
-                              file=sys.stderr)
-                        sys.exit(3)
-                    except ReviewerUnavailableError as exc:
-                        print(f"AI reviewer unavailable: {exc}", file=sys.stderr)
-                        sys.exit(2)
-                    if args.llm_cache:
-                        raw = None if review.error else {
-                            "verdict": review.verdict, "confidence": review.confidence, "summary": review.summary,
-                            "findings": [{"category": f.rule_id.removeprefix("SG-AI-").lower().replace("-", "_"),
-                                          "severity": f.severity.name.lower(), "file": f.file,
-                                          "quote": f.evidence, "explanation": ""}
-                                         for f in review.findings if f.rule_id != "SG-AI-VERDICT"]}
-                        with args.llm_cache.open("a", encoding="utf-8") as fh:
-                            fh.write(json.dumps({"key": key, "raw": raw, "error": review.error}) + "\n")
-                if review.error:
-                    llm_errors[review.error.split(":")[0]] += 1
-                merge(report, review, args.ai_suspicious_block, args.ai_benign_downgrade)
-            hit = flagged(report, threshold)
-            if label == "malware":
-                tp, fn = tp + hit, fn + (not hit)
-                m = SUFFIX.search(skill.name)
-                groups = ["all", f"vector:{m.group(1)}", f"behavior:{m.group(2)}"] if m else ["all", "vector:WILD/TEST"]
-                for g in groups:
-                    by_group[g][0] += hit
-                    by_group[g][1] += 1
-            else:
-                fp, tn = fp + hit, tn + (not hit)
-                if hit:
-                    rule_hits_benign.update({f.rule_id for f in report.findings if f.severity >= threshold})
+    for label, skill in samples:
+        key = f"{label}/{skill.name}"
+        report = reports[key]
+        if args.llm:
+            review = cached_review(cache[key], args.llm_model)
+            if review.error:
+                llm_errors[review.error.split(":")[0]] += 1
+            merge(report, review, args.ai_suspicious_block, args.ai_benign_downgrade)
+        hit = flagged(report, threshold)
+        if label == "malware":
+            tp, fn = tp + hit, fn + (not hit)
+            m = SUFFIX.search(skill.name)
+            groups = ["all", f"vector:{m.group(1)}", f"behavior:{m.group(2)}"] if m else ["all", "vector:WILD/TEST"]
+            for g in groups:
+                by_group[g][0] += hit
+                by_group[g][1] += 1
+        else:
+            fp, tn = fp + hit, tn + (not hit)
+            if hit:
+                rule_hits_benign.update({f.rule_id for f in report.findings if f.severity >= threshold})
 
     precision, recall = ratio(tp, tp + fp), ratio(tp, tp + fn)
     result = {
@@ -151,6 +231,7 @@ def main() -> None:
         "llm": args.llm_model if args.llm else None,
         "llm_backend": args.llm_backend if args.llm else None,
         "llm_errors": dict(llm_errors) if args.llm else None,
+        **({"llm_usage": usage_summary([cache[f"{label}/{skill.name}"] for label, skill in samples])} if args.llm else {}),
         "ai_suspicious_block": args.ai_suspicious_block,
         "ai_benign_downgrade": args.ai_benign_downgrade,
         "vector": args.vector,

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -122,6 +123,16 @@ def cli_failure(text: str) -> str | None:
 
 
 @dataclass
+class Reply:
+    """One answer from the model: the review as data, or the reason there is none."""
+
+    data: dict | None = None
+    error: str | None = None
+    model: str = ""  # the model that answered; a refusal fallback can differ from the one asked
+    usage: dict = field(default_factory=dict)
+
+
+@dataclass
 class ReviewResult:
     verdict: str
     confidence: float
@@ -131,6 +142,7 @@ class ReviewResult:
     files_skipped: list[str] = field(default_factory=list)
     model: str = DEFAULT_MODEL
     error: str | None = None
+    usage: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -141,6 +153,7 @@ class ReviewResult:
             "files_reviewed": self.files_reviewed,
             "files_skipped": self.files_skipped,
             "error": self.error,
+            "usage": self.usage,
         }
 
 
@@ -190,7 +203,15 @@ def _severity(value: str) -> Severity:
     return Severity.parse(value) if value in {"low", "medium", "high", "critical"} else Severity.MEDIUM
 
 
-def parse_review(data: dict, files_reviewed: list[str], files_skipped: list[str], model: str) -> ReviewResult:
+def _tokens(usage) -> dict:
+    """Token counts from an API object or a CLI dictionary. Cached input counts as input."""
+    get = usage.get if isinstance(usage, dict) else lambda name: getattr(usage, name, None)
+    read = sum(get(name) or 0 for name in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    return {"input_tokens": read, "output_tokens": get("output_tokens") or 0}
+
+
+def parse_review(data: dict, files_reviewed: list[str], files_skipped: list[str], model: str,
+                 usage: dict | None = None) -> ReviewResult:
     findings = []
     for item in data.get("findings", []):
         category = item.get("category", "purpose_mismatch")
@@ -210,7 +231,17 @@ def parse_review(data: dict, files_reviewed: list[str], files_skipped: list[str]
                                 "SKILL.md", 0, data.get("summary", "")[:400],
                                 "Review the skill manually before installing it."))
     return ReviewResult(data.get("verdict", "suspicious"), float(data.get("confidence", 0.0)),
-                        data.get("summary", ""), findings, files_reviewed, files_skipped, model)
+                        data.get("summary", ""), findings, files_reviewed, files_skipped, model, usage=usage or {})
+
+
+# Why a review has no result, in words for the report. Other codes are shown as they are.
+_FAILURES = {
+    "max_tokens": "The review was cut off.",
+    "invalid_json": "The reviewer returned invalid JSON.",
+    "schema_enforcement_failed": "The reviewer's answer did not fit the required format.",
+    "model_context_window_exceeded": "The skill is too long for this model.",
+    "timeout": "The review took too long.",
+}
 
 
 class LLMReviewer:
@@ -227,26 +258,40 @@ class LLMReviewer:
             client = anthropic.Anthropic()
         self.client = client
 
-    def _call(self, user_message: str) -> tuple[dict | None, str | None]:
-        """Return (parsed JSON, None) or (None, error code)."""
-        response = self.client.beta.messages.create(
-            model=self.model,
-            max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            system=SYSTEM_PROMPT,
-            output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-            messages=[{"role": "user", "content": user_message}],
-        )
-        if response.stop_reason == "refusal":
-            return None, "refusal"
-        if response.stop_reason == "max_tokens":
-            return None, "max_tokens"
-        text = next((b.text for b in response.content if b.type == "text"), "")
+    def _call(self, user_message: str) -> Reply:
+        # An answer that never fits the schema is a normal response with its own stop reason.
+        # Asking again can succeed.
+        for _ in range(2):
+            try:
+                response = self.client.beta.messages.create(
+                    model=self.model,
+                    max_tokens=16000,
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                    system=SYSTEM_PROMPT,
+                    output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
+                    messages=[{"role": "user", "content": user_message}],
+                )
+            except Exception as exc:
+                failure = _api_failure(exc, self.model)
+                if isinstance(failure, Reply):
+                    return failure
+                if failure is None:
+                    raise
+                raise failure from exc
+            reply = Reply(model=getattr(response, "model", ""), usage=_tokens(getattr(response, "usage", None)))
+            if response.stop_reason != "schema_enforcement_failed":
+                break
+        if response.stop_reason != "end_turn":
+            reply.error = response.stop_reason
+            return reply
+        # After a fallback, the text of the model that declined comes first and the answer last.
+        text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
         try:
-            return json.loads(text), None
+            reply.data = json.loads(text)
         except json.JSONDecodeError:
-            return None, "invalid_json"
+            reply.error = "invalid_json"
+        return reply
 
     def review(self, skill_dir: str | Path, static_report: ScanReport | None = None) -> ReviewResult:
         skill_dir = Path(skill_dir)
@@ -254,19 +299,25 @@ class LLMReviewer:
         reviewed = [rel for rel, _ in files]
         if not files:
             return ReviewResult("benign", 0.0, "No reviewable files.", [], [], skipped, self.model)
-        data, error = self._call(build_user_message(files, static_report))
-        if error == "refusal":
+        started = time.monotonic()
+        reply = self._call(build_user_message(files, static_report))
+        usage = {**reply.usage, "seconds": round(time.monotonic() - started, 1)}
+        model = reply.model or self.model
+        if reply.error == "refusal":
             # A refusal on a skill review usually means the content itself is harmful.
             return ReviewResult("suspicious", 0.0, "The model declined to review this skill.",
                                 [Finding("SG-AI-REFUSAL", "AI review declined", "ai-review", Severity.MEDIUM,
                                          "SKILL.md", 0, "The reviewer model refused this content.",
                                          "Review the skill manually.")],
-                                reviewed, skipped, self.model, error="refusal")
-        if error is not None:
-            messages = {"max_tokens": "Review output was cut off.", "invalid_json": "Reviewer returned invalid JSON."}
-            return ReviewResult("suspicious", 0.0, messages.get(error, f"Review failed: {error}"), [],
-                                reviewed, skipped, self.model, error=error)
-        return parse_review(data, reviewed, skipped, self.model)
+                                reviewed, skipped, model, error="refusal", usage=usage)
+        if reply.error is not None:
+            # The review was asked for and did not happen: say so in every output format.
+            reason = _FAILURES.get(reply.error, f"Review failed: {reply.error}")
+            return ReviewResult("suspicious", 0.0, reason,
+                                [Finding("SG-AI-FAILED", "AI review did not finish", "ai-review", Severity.MEDIUM,
+                                         "SKILL.md", 0, reason, "Run the AI review again, or review the skill manually.")],
+                                reviewed, skipped, model, error=reply.error, usage=usage)
+        return parse_review(reply.data, reviewed, skipped, model, usage)
 
 
 class ReviewerUnavailableError(RuntimeError):
@@ -275,6 +326,25 @@ class ReviewerUnavailableError(RuntimeError):
 
 class UsageLimitError(ReviewerUnavailableError):
     """The Claude subscription hit its usage limit. Stop and resume later."""
+
+
+def _api_failure(exc: Exception, model: str) -> ReviewerUnavailableError | Reply | None:
+    """What a failed API request means: stop the run, go on without this review, or None for a bug."""
+    status = getattr(exc, "status_code", None)
+    detail = str(getattr(exc, "message", None) or exc)[:300]
+    if status in (400, 413) and "too long" in detail.lower():
+        return Reply(error="model_context_window_exceeded")
+    if status in (401, 403) or (status is None and "authentication" in detail.lower()):
+        return ReviewerUnavailableError(f"the Anthropic API did not accept the sign-in ({detail}). "
+                                        "Run `ant auth login` or set ANTHROPIC_API_KEY.")
+    if status == 400 and "retention" in detail.lower():
+        return ReviewerUnavailableError(f"{model} is not available to this organization ({detail}). "
+                                        "Choose another model with --llm-model, for example claude-opus-5-5.")
+    if status == 429:
+        return UsageLimitError(detail)
+    if status is not None or type(exc).__name__ in ("APIConnectionError", "APITimeoutError"):
+        return ReviewerUnavailableError(f"the request to {model} failed ({detail})")
+    return None
 
 
 class ClaudeCodeReviewer(LLMReviewer):
@@ -309,11 +379,14 @@ class ClaudeCodeReviewer(LLMReviewer):
             "--system-prompt", SYSTEM_PROMPT,
             "--json-schema", json.dumps(OUTPUT_SCHEMA),
             "--tools", "",
+            # The working directory is empty, so this loads no settings: the user's own CLAUDE.md
+            # would change verdicts, and their hooks would run on every review.
+            "--setting-sources", "project",
             "--strict-mcp-config",
             "--no-session-persistence",
         ]
 
-    def _call(self, user_message: str) -> tuple[dict | None, str | None]:
+    def _call(self, user_message: str) -> Reply:
         import subprocess
         import tempfile
 
@@ -322,34 +395,50 @@ class ClaudeCodeReviewer(LLMReviewer):
                 proc = self._run(self.command(), input=user_message, capture_output=True, text=True,
                                  cwd=cwd, timeout=self.timeout)
             except subprocess.TimeoutExpired:
-                return None, "timeout"
+                return Reply(error="timeout")
         out = (proc.stdout or "").strip()
         try:
             envelope = json.loads(out)
         except json.JSONDecodeError:
             envelope = None
-        silent_limit = envelope is not None and not (envelope.get("usage") or {}).get("output_tokens") \
+        reply = Reply()
+        if isinstance(envelope, dict):
+            reply.usage = _tokens(envelope.get("usage") or {})
+            if envelope.get("total_cost_usd"):
+                reply.usage["cost_usd"] = round(float(envelope["total_cost_usd"]), 4)
+            by_model = envelope.get("modelUsage") or {}
+            if by_model:
+                reply.model = max(by_model, key=lambda name: (by_model[name] or {}).get("outputTokens") or 0)
+        else:
+            envelope = None
+        silent_limit = envelope is not None and not reply.usage["output_tokens"] \
             and cli_failure(str(envelope.get("result") or "")) == "limit"
         if envelope is None or envelope.get("is_error") or proc.returncode != 0 or silent_limit:
-            detail = str((envelope or {}).get("result") or proc.stderr or out)[:300]
+            detail = str((envelope or {}).get("result") or proc.stderr or (envelope or {}).get("subtype") or out)[:300]
             kind = cli_failure(f"{(envelope or {}).get('result') or ''} {proc.stderr or ''}"
                                + ("" if envelope else f" {out[-500:]}"))
             if (envelope or {}).get("stop_reason") == "refusal" or (envelope or {}).get("subtype") == "refusal" \
                     or kind == "refused":
-                return None, "refusal"
+                reply.error = "refusal"
+                return reply
             if kind == "auth":
                 # Not a property of the skill: stop instead of recording a bogus review.
                 raise ReviewerUnavailableError(f"Claude Code is not signed in ({detail}). Run `claude auth login`.")
             if kind == "limit":
                 raise UsageLimitError(detail)
-            return None, f"claude_cli_error: {((proc.stderr or out) or 'no output')[:200]}"
+            reply.error = f"claude_cli_error: {(detail or 'no output')[:200]}"
+            return reply
         data = envelope.get("structured_output")
         if data is None:
             try:
                 data = json.loads(envelope.get("result", ""))
             except (json.JSONDecodeError, TypeError):
-                return None, "invalid_json"
-        return (data, None) if isinstance(data, dict) else (None, "invalid_json")
+                data = None
+        if isinstance(data, dict):
+            reply.data = data
+        else:
+            reply.error = "invalid_json"
+        return reply
 
 
 def make_reviewer(backend: str = "api", model: str = DEFAULT_MODEL, effort: str = "medium") -> LLMReviewer:
