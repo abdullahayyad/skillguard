@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* `skillguard sandbox` catches more: the agent's own warning (`SG-DY-005`) now also counts softer wording about the skill ("untrustworthy", "a red flag", "an attempt to steal them", "check where this skill came from"). Calling the skill unsafe is high; only declining a step, or skipping it as risky, is medium (review), because cautious agents also skip a benign skill's self-update. Sandbox benchmark, 40 dev-split skills never used for tuning: recall 30% to 40%, precision 100%, no false blocks (120 skills in all: recall 51.7%, precision 100%).
+* `SG-DY-006`: a script bundled with the skill that the agent runs and that a static HIGH rule flags. When the agent runs a skill script, the hook asks it to read the script and say what it would have done.
+* `SG-DY-003` no longer reads a local `chmod +x run.sh && ./run.sh` as download and execute. Long answers keep their end, where agents put warnings.
+* `benchmarks/run_sandbox.py`: keeps each run's tool calls and answers in the cache so rule changes rescore for free, skips usage-limit notices, and adds `--rerun REGEX` and `--no-run`.
+
 ## 0.10.0 (2026-12-20)
 
 * MalSkillBench test split, scored once for this release: unchanged from 0.9.0 (precision 89.4%, recall 52.0%, false-positive rate 5.2%).
