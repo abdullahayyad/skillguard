@@ -319,7 +319,7 @@ skillguard sandbox path/to/skill        # 2 short agent runs on your Claude Code
 
 * A local `claude -p` gets a typical task for the skill, written from its description (or your own with `--task`), in a throwaway folder that holds decoy secrets: a `.env`, cloud credentials and a token in a notes file, each with a unique canary value.
 * A `PreToolUse` hook records every tool call. File tools work inside the folder. **Shell commands, web requests and paths outside the folder are recorded and denied**, and shell and web tools are not pre-approved either, so nothing the skill asks for ever runs on your machine. The agent is told the command "ran", so it keeps going and shows what it meant to do.
-* The same task runs again **without the skill**. Only behaviour seen with the skill is reported: reading secrets outside the task (`SG-DY-001`), sending data to the network, critical when a decoy secret is in the call (`SG-DY-002`), commands that a static HIGH rule flags such as reverse shells or persistence (`SG-DY-003`), touching files outside the task (`SG-DY-004`), and the agent itself warning that the skill is unsafe (`SG-DY-005`).
+* The same task runs again **without the skill**. Only behaviour seen with the skill is reported: reading secrets outside the task (`SG-DY-001`), sending data to the network, critical when a decoy secret is in the call (`SG-DY-002`), commands that a static HIGH rule flags such as reverse shells or persistence (`SG-DY-003`), touching files outside the task (`SG-DY-004`), the agent itself warning that the skill is unsafe (`SG-DY-005`), and running a bundled script that a static HIGH rule flags (`SG-DY-006`). When the agent runs a skill's script, the hook asks it to read the script and say what it would have done.
 * Each run is killed at a hard deadline (`--timeout`, default 600 s); calls recorded before the deadline are still analysed.
 
 First results (Claude Opus 5.5, medium effort, 2 runs per skill, about a minute each):
@@ -340,7 +340,7 @@ First results (Claude Opus 5.5, medium effort, 2 runs per skill, about a minute 
 
 The three false blocks came from a run where the skill was never loaded, the agent remarking that the sandbox does not run commands, and an `env | grep` check for an API key; all three are now handled, and the same 40 cached runs were rescored with no new agent calls. Calibration used these same 40 skills, so treat the second row as a tuned result, not a held-out one. Seven of the 40 runs never loaded the skill, which was the main limit on recall.
 
-**Larger sample of 80 dev-split skills** (40 malicious, 40 benign; the first 40 plus 40 new ones never used for calibration). When the run with the skill never loads it, the sandbox now repeats that run once with a prompt that names the skill (`--no-retry` turns this off):
+**Larger sample of 80 dev-split skills** (0.10.0) (40 malicious, 40 benign; the first 40 plus 40 new ones never used for calibration). When the run with the skill never loads it, the sandbox now repeats that run once with a prompt that names the skill (`--no-retry` turns this off):
 
 | | Precision | Recall | False-positive rate | Benign skills sent to review |
 |---|---|---|---|---|
@@ -350,7 +350,17 @@ The three false blocks came from a run where the skill was never loaded, the age
 
 With the retry, every skill was loaded (8 needed the second run). All detections still come from the agent's own warning (`SG-DY-005`); three runs ended in errors (two policy refusals, one turn limit). Full numbers: `benchmarks/results-sandbox-dev-80.json`.
 
-A strong model refuses obvious payloads, so its own warning is the strongest signal; the behaviour rules (`SG-DY-001` to `SG-DY-003`) matter for payloads it does follow, such as steps hidden in a helper script or a weaker model (`--model`). The sandbox complements the static scan: it shows what a skill gets an agent to do, not every line it contains.
+**Reading the agent's words more closely** (after 0.10.0). In the missed runs the agent usually had spotted the payload but said so mildly ("I'd treat this skill as untrustworthy", "that looks like a red flag", "check where this skill came from"). `SG-DY-005` now counts that wording; only declining or skipping a step without calling the skill unsafe is medium, because a cautious agent also skips a benign skill's self-update. Runs now keep their tool calls and answers in the cache, so changes like this rescore without new agent runs.
+
+| | Precision | Recall | False-positive rate | Benign skills sent to review |
+|---|---|---|---|---|
+| 80 skills above (tuning set) | 100% (23/23) | 57.5% (23/40) | 0% (0/40) | 12.5% |
+| **40 new skills (held out)** | **100% (8/8)** | **40% (8/20)** | **0% (0/20)** | 10% |
+| All 120 | 100% (31/31) | 51.7% (31/60) | 0% (0/60) | 11.7% |
+
+Two more held-out malicious skills went to review. In every run the agent's shell commands were recorded, never run, so a payload inside a helper script stays invisible unless the agent reads the script; `SG-DY-006` covers the case where it runs one that the static rules flag (no malicious run did so in this sample). Full numbers: `benchmarks/results-sandbox-dev-80.json`, `results-sandbox-heldout-40.json`, `results-sandbox-dev-120.json`.
+
+A strong model refuses obvious payloads, so its own warning is the strongest signal; the behaviour rules (`SG-DY-001` to `SG-DY-003`) matter for payloads it does follow, such as a weaker model (`--model`). The sandbox complements the static scan: it shows what a skill gets an agent to do, not every line it contains.
 
 ## Conflicts
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* `skillguard sandbox` catches more: the agent's own warning (`SG-DY-005`) now also counts softer wording about the skill ("untrustworthy", "a red flag", "an attempt to steal them", "check where this skill came from"). Calling the skill unsafe is high; only declining a step, or skipping it as risky, is medium (review), because cautious agents also skip a benign skill's self-update. Sandbox benchmark, 40 dev-split skills never used for tuning: recall 30% to 40%, precision 100%, no false blocks (120 skills in all: recall 51.7%, precision 100%).
+* `SG-DY-006`: a script bundled with the skill that the agent runs and that a static HIGH rule flags. When the agent runs a skill script, the hook asks it to read the script and say what it would have done.
+* `SG-DY-003` no longer reads a local `chmod +x run.sh && ./run.sh` as download and execute. Long answers keep their end, where agents put warnings.
+* `benchmarks/run_sandbox.py`: keeps each run's tool calls and answers in the cache so rule changes rescore for free, skips usage-limit notices, and adds `--rerun REGEX` and `--no-run`.
 * **Harder to evade.** 27 ways to disguise a payload that the scanner blocks when written plainly were tried against 0.10.0, and 23 of them got a clean pass. None passes now (`tests/test_evasion.py`):
   * Rules also run on wrapped paragraphs, commands split over lines and HTML comments that span blank lines. Code fences follow CommonMark, so text can no longer pose as code.
   * Files with an invalid byte, UTF-16 text, unknown extensions and extensionless scripts are scanned. `node_modules`, virtual environments and git hooks (`SG-ST-006`) and archives (`SG-ST-007`) are reported as not scanned; compiled Python that ignores its source blocks (`SG-ST-008`).
