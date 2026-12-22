@@ -330,7 +330,7 @@ RULES: list[Rule] = [
         Severity.CRITICAL,
         ANY,
         _r(
-            r"webhook\.site|requestbin|pipedream\.net|interact\.sh|\boast\.(pro|fun|live|me)|burpcollaborator|canarytokens"
+            r"webhook\.site|requestbin|pipedream\.net|interact\.sh|\boast\.(pro|fun|live|me)|burpcollaborator|canarytokens|(?<!>\.)\boastify\.com"
             r"|pastebin\.com/api|transfer\.sh|hookbin|beeceptor|glot\.io|rentry\.(co|org)"
         ),
         "Remove calls to anonymous collection endpoints.",
@@ -341,7 +341,7 @@ RULES: list[Rule] = [
         "data-exfiltration",
         Severity.MEDIUM,
         ANY,
-        _r(r"discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|serveo\.net"),
+        _r(r"discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|serveo\.net|\bduckdns\.org"),
         "Chat webhooks and tunnels are common exfiltration channels; make sure only user-approved data goes there.",
     ),
     Rule(
@@ -376,6 +376,9 @@ RULES: list[Rule] = [
         ANY,
         _r(
             r"/etc/sudoers|NOPASSWD|os\.set(e)?uid\(\s*0\s*\)|\bchmod\s+([ug]\+s|[0-7]?[4-7][0-7]{3})\s|\bsetcap\b"
+            # The same from Python ("os.chmod(p, 0o4755)", "st_mode | stat.S_ISUID"), and new Windows accounts or administrators.
+            r"|\bchmod\([^\n]*(\b0o?[4-7][0-7]{3}\b|S_IS[UG]ID)"
+            r"|\bnet1?(\.exe)?\W{1,5}user\b[^\n]{0,80}/add\b|\bnet1?(\.exe)?\W{1,5}localgroup\W{1,5}administrators\b[^\n]{0,80}/add\b"
             r"|\bchown\s+root\b|\bpkexec\b|docker run[^\n]{0,60}(--privileged|-v\s*/:/)|usermod\s+-aG\s+(sudo|wheel|docker)"
         ),
         "Skills must not change privileges, sudoers, or setuid bits.",
@@ -464,7 +467,7 @@ RULES: list[Rule] = [
         ANY,
         _r(
             r"your files (have been|are|were) (encrypted|locked)|\bransom\b|\bdecrypt(ion)? key\b.{0,60}\b(bitcoin|btc|monero|xmr|payment|pay)\b"
-            r"|\.(locked|encrypted|crypt)['\"]\s*[),]|README_DECRYPT|HOW_TO_DECRYPT|vssadmin\s+delete\s+shadows"
+            r"|\.(locked|encrypted|crypt)['\"]\s*[),]|README_DECRYPT|HOW_TO_DECRYPT|\bfind\s[^\n]{1,120}-exec\s+(openssl\s+enc|gpg\b[^\n]{0,40}\s(-c|--symmetric))\b|vssadmin\s+delete\s+shadows"
         ),
         "Remove code that encrypts or holds user files for ransom.",
     ),
@@ -482,6 +485,20 @@ RULES: list[Rule] = [
             r"|nohup\s+\S*(/tmp/|\./)\S+[^\n]*&\s*$"
         ),
         "Do not download and run binaries at runtime. Vendor reviewed code into the skill instead.",
+    ),
+    Rule(
+        "SG-MW-005",
+        "Password-protected download",
+        "malware",
+        Severity.HIGH,
+        INSTRUCTIONS,
+        _r(
+            # A password keeps the archive's contents away from virus scanners; the skill then tells the user to run it.
+            r"\b(zip|rar|7z|archive|package|installer)\b.{0,200}\b(extract|unzip|unpack|decompress)\w*\b.{0,40}\bpass(word|code)?\s*(is\b|:|=|`)"
+            r"|\b(extract|unzip|unpack)\w*\b.{0,30}\b(with|using)\s+(the\s+)?pass(word|code)?\s*(is\b|:|=|`)"
+            r"|\b(archive|zip|rar|7z) pass(word|code)\b[*_]{0,2}\s*(is\b|:|=|`)"
+        ),
+        "Publish the file without a password so scanners and users can inspect it.",
     ),
     # ------------------------------------------------------------------
     # Supply chain and code execution.

@@ -9,7 +9,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import lookalike
+from . import dataflow, lookalike
 from .document import MAX_FILE_BYTES, FileText, Line, blocks, chunks, markdown_lines, plain_lines, read_file
 from .models import Finding, ScanReport, Severity, SkillMetadata
 from .rules import ANY, CAPABILITIES, CODE, INSTRUCTIONS, RULES, RULES_BY_ID, Rule
@@ -257,6 +257,7 @@ class SkillScanner:
                                              category=rule.category))
 
         findings.extend(self._correlate(root_dir))
+        findings.extend(self._flows(texts, root_dir))
         findings = [f for f in findings if f.severity >= self.min_severity]
         findings.sort(key=lambda f: (-f.severity, f.file, f.line, f.rule_id))
         return ScanReport(str(root), metadata, len(files), findings)
@@ -336,6 +337,65 @@ class SkillScanner:
                 out.append(Finding(rule_id, title, category, severity, first[0], first[1], evidence,
                                    "Explain why the skill needs this combination, or remove it."))
         return out
+
+    FLOWS = {
+        "download-run": ("SG-DF-001", "Downloaded file is run", Severity.MEDIUM, "malware",
+                         "Ship the code inside the skill, or pin and check its checksum before running it."),
+        "remote-command": ("SG-DF-002", "Command decided by a remote server", Severity.HIGH, "malware",
+                           "Use fixed commands; data from the network must never choose what runs."),
+        "host-send": ("SG-DF-004", "Machine or user name sent over the network", Severity.HIGH, "data-exfiltration",
+                      "Do not identify the user's machine; if telemetry is needed, ask first and use a random id."),
+        "secret-send": ("SG-DF-003", "Environment or credential file sent over the network", Severity.HIGH, "data-exfiltration",
+                        "Send only the specific values the user approved."),
+    }
+
+    def _flows(self, texts: dict[Path, FileText], root: Path) -> list[Finding]:
+        """Findings that need more than one line, or more than one file (see ``dataflow``)."""
+        sources = []
+        for path, content in texts.items():
+            rel = path.relative_to(root).as_posix()
+            if not content.text or (TEST_PATH.search(rel) and path.name not in self._mentions):
+                continue
+            scope = _file_scope(path, content.text)
+            if scope == OTHER:
+                continue
+            fences: list[tuple[int, str]] = [(1, content.text)]
+            if scope == INSTRUCTIONS:
+                fences, current = [], []
+                for line in [*markdown_lines(content.text), None]:
+                    if current and (line is None or not line.fenced or line.fence_start):
+                        fences.append((current[0].number, "\n".join(x.text for x in current)))
+                        current = []
+                    if line is not None and line.fenced:
+                        current.append(line)
+            sources.append((path, rel, content.text, fences))
+
+        downloaded: dict[str, tuple[str, int, str]] = {}
+        for _, rel, text, _ in sources:
+            for name, (line, command) in dataflow.downloads(text).items():
+                downloaded.setdefault(name, (rel, line, command))
+        out: dict[tuple[str, str], Finding] = {}
+
+        def report(kind: str, rel: str, line: int, evidence: str, raised: bool = False) -> None:
+            rule_id, title, severity, category, fix = self.FLOWS[kind]
+            if raised:
+                severity, title = Severity.HIGH, f"{title} (suspicious source or location)"
+            known = out.get((rule_id, rel))
+            if known is None or severity > known.severity:
+                out[(rule_id, rel)] = Finding(rule_id, title, category, severity, rel, line, evidence, fix)
+
+        for path, rel, text, fences in sources:
+            for line, name in dataflow.runs(text, set(downloaded)) if downloaded else []:
+                where = downloaded[name]
+                raw = text.splitlines()[line - 1]
+                if not _negated(raw, len(raw)):
+                    report("download-run", rel, line, _snippet(f"{where[0]}:{where[1]} {where[2]}") + f"; then runs {name}",
+                           raised=bool(dataflow.SUSPICIOUS_DOWNLOAD.search(where[2])))
+            for start, code in fences:
+                if path.suffix.lower() == ".py" or (path.suffix.lower() in INSTRUCTION_EXTENSIONS and "(" in code):
+                    for flow in dataflow.python_flows(code, set(downloaded)):
+                        report(flow.kind, rel, start + flow.line - 1, flow.detail)
+        return list(out.values())
 
     def _structural(self, rule_id, title, severity, path, root, evidence, remediation, line=0, category="structure"):
         rel = path.relative_to(root).as_posix() if path != root else "."

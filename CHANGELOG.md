@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* **Data flow, not only lines.** A new offline pass (`skillguard/dataflow.py`) follows values across lines and files:
+  * `SG-DF-001`: a file is downloaded and run later. It asks for review, and blocks when the source or place is suspicious: plain HTTP, a bare IP address, a tunnel host, a hidden file, or a fixed name in `/tmp`.
+  * `SG-DF-002`: data from the network decides which command a Python script runs, also through a downloaded config file.
+  * `SG-DF-003` / `SG-DF-004`: the whole environment, a credential file, or the machine and user name is sent out, in the body, the address or a DNS lookup.
+* New rule `SG-MW-005`: password-protected downloads, the trick behind the fake "driver" skills published on ClawHub. `SG-PE-006` also covers setuid bits set from Python and new Windows users or administrators.
+* MalSkillBench dev split, on top of the evasion fixes below: recall 52.4% to 60.9%, precision 91.5% to 92.6%, false-positive rate unchanged at 4.4%. No public or benign skill is newly blocked (6,428 unique public folders, still 187 blocked). The rules were written from dev-split misses, so expect a smaller gain on the test split, which has not been scored.
 * **Harder to evade.** 27 ways to disguise a payload that the scanner blocks when written plainly were tried against 0.10.0, and 23 of them got a clean pass. None passes now (`tests/test_evasion.py`):
   * Rules also run on wrapped paragraphs, commands split over lines and HTML comments that span blank lines. Code fences follow CommonMark, so text can no longer pose as code.
   * Files with an invalid byte, UTF-16 text, unknown extensions and extensionless scripts are scanned. `node_modules`, virtual environments and git hooks (`SG-ST-006`) and archives (`SG-ST-007`) are reported as not scanned; compiled Python that ignores its source blocks (`SG-ST-008`).
