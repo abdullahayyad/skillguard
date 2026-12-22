@@ -35,7 +35,9 @@ from .document import MAX_FILE_BYTES, read_file
 from .models import Finding, ScanReport, Severity
 from .scanner import SKIP_DIRS
 
-DEFAULT_MODEL = "claude-opus-5-5"
+# Chosen by comparison with claude-opus-5-5 on the same skills (see benchmarks/README.md). It needs
+# the standard 30-day data retention; an organization with zero data retention can use claude-opus-5-5.
+DEFAULT_MODEL = "claude-opus-5-6"
 MAX_REVIEW_CHARS = 300_000
 # Files with no text to review. Every other file is reviewed or listed as skipped.
 MEDIA_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".ttf", ".otf", ".woff", ".woff2",
@@ -450,8 +452,8 @@ def make_reviewer(backend: str = "api", model: str = DEFAULT_MODEL, effort: str 
 # Verdict policies calibrated on the MalSkillBench dev split (see benchmarks/README.md).
 POLICIES = {
     "strict": (None, None),        # AI review only adds findings; static findings are never lowered.
-    "balanced": (0.6, 0.85),       # best F1: test recall 98.4%, false-positive rate 5.0%
-    "low-noise": (0.8, 0.85),      # fewest false alarms: test recall 93.2%, false-positive rate 3.5%
+    "balanced": (0.7, 0.85),       # best F1 on dev; test recall 97.9%, false-positive rate 4.5%
+    "low-noise": (0.8, 0.85),      # fewest false alarms; test recall 97.4%, false-positive rate 3.5%
 }
 
 

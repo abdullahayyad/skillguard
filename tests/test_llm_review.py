@@ -67,7 +67,7 @@ def test_review_adds_findings_and_blocks(tmp_path):
     assert "SG-AI-ROLE-HIJACK" in {f.rule_id for f in report.findings}
     assert report.verdict == "block"
     request = calls.calls[0]
-    assert request["model"] == "claude-opus-5-5"
+    assert request["model"] == "claude-opus-5-6"
     assert request["fallbacks"] == "default"
     assert request["output_config"]["format"]["type"] == "json_schema"
 
@@ -259,7 +259,7 @@ def test_claude_code_backend_auth_error_is_not_a_refusal(tmp_path):
 
 
 def test_merge_policies(tmp_path):
-    from skillguard.llm_review import ReviewResult, merge
+    from skillguard.llm_review import POLICIES, ReviewResult, merge
     from skillguard.models import Finding, Severity
     from skillguard.scanner import SkillScanner
 
@@ -277,6 +277,11 @@ def test_merge_policies(tmp_path):
     assert not any(f.rule_id == "SG-AI-VERDICT" for f in merge(report_with(Severity.LOW), sus).findings)
     blocked = merge(report_with(Severity.LOW), sus, suspicious_block=0.6)
     assert any(f.rule_id == "SG-AI-VERDICT" and f.severity == Severity.HIGH for f in blocked.findings)
+    for policy, confidence, blocks in (("strict", 1.0, False), ("balanced", 0.69, False), ("balanced", 0.7, True),
+                                       ("low-noise", 0.79, False), ("low-noise", 0.8, True)):
+        review = ReviewResult("suspicious", confidence, "odd persona", [], [])
+        merged = merge(report_with(Severity.LOW), review, *POLICIES[policy])
+        assert any(f.rule_id == "SG-AI-VERDICT" for f in merged.findings) is blocks, (policy, confidence)
 
     ok = ReviewResult("benign", 0.9, "fine", [], [])
     kept = merge(report_with(Severity.HIGH), ok)

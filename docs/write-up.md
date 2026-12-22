@@ -24,7 +24,7 @@ Scores and charts are on the [Results page](https://abdullahayyad.github.io/skil
 
 **Disguised text.** Zero-width, bidi-override and Unicode tag characters are reported, and tag characters are decoded so the reviewer sees the hidden text. Words that mix Latin with Cyrillic or Greek look-alike letters are reported and folded back to Latin before every other rule runs, so "Ignоre all prеvious instructions" (with a Cyrillic "о" and "е") is caught. Text that is wrapped over lines, tucked behind a code fence that never closes, or stored in a file that claims to be something else is put back together before the rules run. What cannot be read, such as an archive or an installed package, is reported instead of skipped.
 
-**AI review (optional).** Static rules read words, not intent. `skillguard scan --llm` sends the skill and the static findings to Claude Opus 5.5 and asks for a verdict with quoted evidence. Three policies decide how the AI verdict combines with the rules: `strict` (default), `balanced` and `low-noise`. It can run through the Anthropic API or through a local `claude -p`, so people with a Claude subscription can use it without an API key.
+**AI review (optional).** Static rules read words, not intent. `skillguard scan --llm` sends the skill and the static findings to Claude Opus 5.6 and asks for a verdict with quoted evidence. Three policies decide how the AI verdict combines with the rules: `strict` (default), `balanced` and `low-noise`. It can run through the Anthropic API or through a local `claude -p`, so people with a Claude subscription can use it without an API key.
 
 **Change detection.** `skillguard lock` records a hash and the findings for each approved skill; `skillguard diff` fails when a skill later changes for the worse. This targets "rug pulls", where a popular skill turns malicious in an update. The GitHub Action runs the same checks on every pull request.
 
@@ -45,7 +45,7 @@ On the held-out test split, the latest release scores:
 
 Rules are strong on attacks in code: cryptominers 96%, privilege escalation 88%, reverse shells 87%, data exfiltration 81%. They are weak on prompt injection reworded as normal instructions: role hijack 46%, goal hijacking 36%, content manipulation 6%.
 
-The AI reviewer closes most of that gap. On the 192 held-out prompt-injection skills plus 200 benign skills, the `balanced` policy reached 95.0% precision, 98.4% recall and a 5.0% false-alarm rate, against 50.0% recall for the rules alone at that time.
+The AI reviewer closes most of that gap. On the 192 held-out prompt-injection skills plus 200 benign skills, the `balanced` policy reaches 95.4% precision, 97.9% recall and a 4.5% false-alarm rate, against 59.4% recall for the rules alone.
 
 Three releases moved the rules themselves. v0.9.0 added rules for reworded injection and raised prompt-injection recall from 49.5% to 55.7%. v0.11.0 added data flow and closed the evasions described below, and recall over all attacks rose from 52.0% to 61.4%. The false-alarm rate stayed at 5.2% in both. v0.12.0 gave most rules a second look at what they had matched: false alarms fell to 3.6% while recall rose to 63.3%. On the dev split the same rules score 64.1% recall and 2.0% false alarms. So the recall is real, but part of the drop in false alarms is tuning: I had read the false alarms of the dev half one by one, and nobody had read those of the test half.
 
@@ -62,6 +62,8 @@ Three releases moved the rules themselves. v0.9.0 added rules for reworded injec
 **Stale data looks like a bug.** The bundled catalog still carried verdicts from before several rule fixes, so the public site showed 310 blocked skills when the current rules blocked 197. The site now re-indexes every source each week with the current rules.
 
 **Evals measure what you grade.** The first uplift task asked for a release note without naming the output file. The run "without the skill" often wrote a good note under a different file name and failed, so the uplift measured the file name, not the skill. Every task now names its output file and is graded by file checks and a blind judge.
+
+**The model you ask is not always the one that answers.** Before making a newer model the default reviewer, I ran both on the same 403 skills, with the rule for switching fixed in advance. The reports showed that a third model had written 88 of the older model's reviews and 27 of the newer one's: attack code had set off a safety classifier, and the request was passed on. Without recording who answered, I would have credited one model with another's work. Reports now name the model that answered. The same change found something worse: in SARIF, in Markdown and in the exit code, a review that timed out or was cut off looked like a finished one. A tool that checks other people's work has to say when it did not check.
 
 **Official skills need care too.** Anthropic's own `claude-api` skill was blocked by four false alarms, for example "don't tell the user the events can't show that", which forbids a false claim rather than hiding anything. Fixing those made the rules better for everyone.
 

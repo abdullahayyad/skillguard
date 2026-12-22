@@ -74,34 +74,34 @@
  ],
  "ai_review": {
   "subset": "192 held-out prompt-injection skills plus 200 benign skills",
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "modes": [
    {
     "mode": "Static rules only",
-    "precision": 0.897,
-    "recall": 0.5,
-    "f1": 0.642,
-    "fpr": 0.055
+    "precision": 0.966,
+    "recall": 0.594,
+    "f1": 0.736,
+    "fpr": 0.02
    },
    {
     "mode": "Static + AI review (strict)",
-    "precision": 0.926,
-    "recall": 0.917,
-    "f1": 0.922,
-    "fpr": 0.07
+    "precision": 0.953,
+    "recall": 0.943,
+    "f1": 0.948,
+    "fpr": 0.045
    },
    {
     "mode": "Static + AI review (balanced)",
-    "precision": 0.95,
-    "recall": 0.984,
+    "precision": 0.954,
+    "recall": 0.979,
     "f1": 0.967,
-    "fpr": 0.05
+    "fpr": 0.045
    },
    {
     "mode": "Static + AI review (low-noise)",
-    "precision": 0.962,
-    "recall": 0.932,
-    "f1": 0.947,
+    "precision": 0.964,
+    "recall": 0.974,
+    "f1": 0.969,
     "fpr": 0.035
    }
   ]
@@ -271,7 +271,7 @@
     14
    ],
    "ai_balanced": [
-    14,
+    13,
     14
    ]
   },

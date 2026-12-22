@@ -14,7 +14,7 @@ import pytest
 from skillguard import scanner
 from skillguard.cli import main
 from skillguard.context import mention
-from skillguard.llm_review import ReviewResult, build_user_message, collect_files, merge
+from skillguard.llm_review import POLICIES, ReviewResult, build_user_message, collect_files, merge
 from skillguard.lock import compare, snapshot
 from skillguard.models import Severity
 from skillguard.report import to_sarif
@@ -209,5 +209,5 @@ def test_reviewer_cannot_be_escaped_by_tags_or_file_names():
 def test_partial_review_never_lowers_a_finding(tmp_path):
     for skipped, severity in (([], Severity.MEDIUM), (["blob"], Severity.HIGH)):
         report = scan(make(tmp_path, {"SKILL.md": HEAD + PIPE}))
-        merge(report, ReviewResult("benign", 0.99, "", [], ["SKILL.md"], skipped), 0.6, 0.85)
+        merge(report, ReviewResult("benign", 0.99, "", [], ["SKILL.md"], skipped), *POLICIES["balanced"])
         assert report.max_severity == severity

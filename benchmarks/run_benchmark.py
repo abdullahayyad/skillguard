@@ -96,11 +96,16 @@ def review_all(samples: list[tuple[str, Path]], reports: dict, reviewer, cache: 
                cache_path: Path | None = None, workers: int = 1) -> dict[str, dict]:
     """Review what the cache does not hold yet, several at a time, and add it to the cache.
 
+    A failed review, such as a timeout, is tried again on the next run. A refusal is an answer: asking
+    again would cost usage, and could change the score, each time the cache is only scored.
     The order is a fixed shuffle of malicious and benign skills, so a run that stops early
     still holds a fair sample of both.
     """
+    def finished(row: dict | None) -> bool:
+        return row is not None and (row.get("raw") is not None or row.get("error") == "refusal")
+
     todo = [(f"{label}/{skill.name}", skill) for label, skill in samples]
-    todo = sorted(((key, skill) for key, skill in todo if (cache.get(key) or {}).get("raw") is None),
+    todo = sorted(((key, skill) for key, skill in todo if not finished(cache.get(key))),
                   key=lambda item: hashlib.sha256(item[0].encode()).hexdigest())
     lock, stop = threading.Lock(), threading.Event()
 

@@ -53,6 +53,16 @@ def test_a_stopped_run_goes_on_where_it_stopped(tmp_path, corpus):
     assert usage_summary(list(cache.values()))["output_tokens"] == 120
 
 
+def test_a_refusal_is_an_answer_and_a_timeout_is_not(corpus):
+    samples, reports = corpus
+    cache = {key: {"raw": None, "error": error} for key, error in zip(reports, ("refusal", "timeout"))}
+    reviewer = Reviewer()
+    review_all(samples, reports, reviewer, cache)
+    refused, timed_out, *others = reports
+    assert sorted(reviewer.seen) == sorted([timed_out, *others])
+    assert cache[refused]["error"] == "refusal" and cache[timed_out]["error"] is None
+
+
 def test_reviews_of_two_models_share_a_file(tmp_path):
     path = tmp_path / "cache.jsonl"
     raw = {"verdict": "malicious", "confidence": 0.8, "summary": "", "findings": []}

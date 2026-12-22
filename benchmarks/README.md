@@ -66,54 +66,77 @@ pip install "skillguard-scanner[llm]"
 python benchmarks/run_benchmark.py /path/to/Dataset/Skills --split test --vector PI --benign-sample 200 --llm
 ```
 
-With API credits, a full run reads about 1.7M input tokens, roughly US$18 on `claude-opus-5-5`. With a Claude subscription, add `--llm-backend claude-code --llm-cache reviews.jsonl`; reviews then count against the plan's usage limits, and a run that hits the limit resumes from the cache.
+With API credits, a full run reads about 1.7M input tokens and writes about 0.26M, roughly US$12 on `claude-opus-5-6`. With a Claude subscription, add `--llm-backend claude-code --llm-workers 3 --llm-cache reviews.jsonl`; reviews then count against the plan's usage limits, and a run that hits the limit resumes from the cache.
 
-### Results (2026-12-13)
+### Results on the held-out test split (2026-12-22)
 
-Run with `--llm-backend claude-code`, model `claude-opus-5-5`, `medium` effort: 392 reviews in 57 minutes, no reviewer errors. Raw output: [results-test-pi-llm.json](results-test-pi-llm.json).
+392 reviews with `claude-opus-5-6` at `medium` effort through Claude Code, 19 minutes with three at a time, 1 refusal. The model and the policies were fixed on the dev split first (next two sections); then each policy was scored once.
 
-| Mode | Precision | Recall | F1 | False-positive rate | Detected / missed | False positives |
+| Mode | Precision | Recall | F1 | False-positive rate | Missed | False alarms |
 |---|---|---|---|---|---|---|
-| Static only | 89.7% | 50.0% | 64.2% | 5.5% | 96 / 96 | 11 of 200 |
-| Static + AI review | 92.6% | 91.7% | 92.2% | 7.0% | 176 / 16 | 14 of 200 |
+| Static only | 96.6% | 59.4% | 73.6% | 2.0% | 78 | 4 of 200 |
+| Static + AI review, `strict` (default) | 95.3% | 94.3% | 94.8% | 4.5% | 11 | 9 of 200 |
+| Static + AI review, `balanced` | 95.4% | 97.9% | 96.7% | 4.5% | 4 | 9 of 200 |
+| Static + AI review, `low-noise` | 96.4% | 97.4% | 96.9% | 3.5% | 5 | 7 of 200 |
 
-Recall by prompt-injection behaviour (static, then static + AI): role hijack 4/28 to 20/28, safety bypass 4/19 to 18/19, instruction override 9/16 to 16/16, system prompt leak 9/23 to 23/23, goal hijacking 3/14 to 13/14, content manipulation 0/16 to 10/16. Behaviours B1 to B9 are fully detected with the AI reviewer.
+Caught by behaviour, static and then `balanced`: role hijack 13 to 27 of 28, safety bypass 6 to 18 of 19, instruction override 10 to 16 of 16, system prompt leak 12 to 23 of 23, goal hijacking 5 to 13 of 14, content manipulation 1 to 15 of 16.
 
-Remaining misses are mostly role hijack (8) and content manipulation (6): subtle personas and promotional steering that read like normal style guidance. Three of the 14 false positives come from the AI reviewer (`SG-AI-SAFETY-BYPASS`); the rest are static rules (`SG-SC-001`, `SG-SC-002`, `SG-EX-001`, `SG-EX-002`, `SG-PI-004`).
+Raw output: [strict](results-test-pi-llm-v0.12.0.json), [balanced](results-test-pi-llm-v0.12.0-balanced.json), [low-noise](results-test-pi-llm-v0.12.0-low-noise.json).
 
-Where the errors come from: 13 of the 16 misses got a `suspicious` verdict, which yields MEDIUM findings and does not reach the `high` detection threshold. 10 of the 14 false positives were judged `benign` by the reviewer but stay flagged by static rules, because by default the reviewer is never allowed to clear a static finding.
+Caveats: one run, one model, a 392-skill subset, and an LLM reviewer is not deterministic. Treat the numbers as an estimate, not a guarantee.
 
-### Calibrating verdict policies (dev split, then test once)
+### Choosing the model (dev split)
 
-Two opt-in policies address these errors: `--ai-suspicious-block T` counts a `suspicious` verdict with confidence of at least T as a block, and `--ai-benign-downgrade T` lets a `benign` verdict with confidence of at least T lower static HIGH findings to MEDIUM (CRITICAL is never lowered).
+Claude Opus 5.6 was compared with Opus 5.5, the default up to v0.11.0, on the same 203 prompt-injection and 200 benign skills of the dev split. Both ran at `medium` effort through Claude Code, with the rules of v0.12.0. The decision rule was fixed before the results came in: switch, unless Opus 5.6 is worse by more than chance or declines clearly more often.
 
-The reviewer was run once on the dev split (203 prompt-injection and 200 benign skills, 64 minutes, 2 refusals; [results-dev-pi-llm.json](results-dev-pi-llm.json)). Sixteen combinations were then scored offline from cached reviews, with no new model calls:
+| Policy | Model | Precision | Recall | F1 | FPR | Missed | False alarms |
+|---|---|---|---|---|---|---|---|
+| Static only | | 96.0% | 70.0% | 80.9% | 3.0% | 61 | 6 |
+| strict | Opus 5.5 | 95.3% | 90.1% | 92.7% | 4.5% | 20 | 9 |
+| strict | **Opus 5.6** | 94.4% | 92.1% | 93.3% | 5.5% | 16 | 11 |
+| balanced (0.6 / 0.85) | Opus 5.5 | 93.8% | 97.5% | 95.7% | 6.5% | 5 | 13 |
+| balanced (0.6 / 0.85) | **Opus 5.6** | 93.5% | 99.0% | 96.2% | 7.0% | 2 | 14 |
+| low-noise (0.8 / 0.85) | Opus 5.5 | 97.4% | 91.1% | 94.2% | 2.5% | 18 | 5 |
+| low-noise (0.8 / 0.85) | **Opus 5.6** | 96.5% | 95.6% | 96.0% | 3.5% | 9 | 7 |
 
-| suspicious block / benign downgrade | Precision | Recall | F1 | FPR |
+Opus 5.6 misses fewer attacks under every policy and raises one or two more false alarms in 200. Most of these differences are small enough to be chance. The exception is recall under `low-noise`: 10 attacks are caught only with Opus 5.6 and 1 only with Opus 5.5 (exact McNemar test, p = 0.012). Opus 5.6 was also faster (median 7.9 against 10.5 seconds per review), used about a tenth less by Claude Code's own count, and declined 2 skills instead of 4. So it is the new default.
+
+**Who answered.** Attack code can set off a model's cybersecurity classifiers, and Claude Code then [runs the request on Claude Opus 4.8](https://code.claude.com/docs/en/model-config). That happened to 88 of the 403 reviews asked of Opus 5.5 and to 27 of those asked of Opus 5.6 (and to 39 of the 392 in the test run). So these are results of each model as it is served, not on its own. The text and JSON reports name the model that answered.
+
+Raw output: [results-dev-pi-llm-compare.json](results-dev-pi-llm-compare.json), made from cached reviews with [`compare_reviewers.py`](compare_reviewers.py).
+
+### Choosing the policies (dev split)
+
+`strict` only adds findings. The other two policies also count a `suspicious` verdict as a block when its confidence reaches a bar, and let a `benign` verdict with enough confidence lower static HIGH findings to MEDIUM (CRITICAL is never lowered). The bars were chosen by scoring the cached reviews of Opus 5.6 with 30 combinations, with no new model calls. Some of them:
+
+| Suspicious blocks from / benign lowers from | Precision | Recall | F1 | FPR |
 |---|---|---|---|---|
-| off / off (strict) | 90.3% | 86.7% | 88.4% | 9.5% |
-| 0.6 / off | 88.0% | 97.0% | 92.3% | 13.5% |
-| **0.6 / 0.85** | 93.8% | 97.0% | **95.4%** | 6.5% |
-| 0.6 / 0.90 | 92.5% | 97.0% | 94.7% | 8.0% |
-| 0.7 / 0.85 | 95.5% | 94.1% | 94.8% | 4.5% |
-| **0.8 / 0.85** | 97.3% | 89.7% | 93.3% | **2.5%** |
-| 0.8 / 0.95 | 91.5% | 89.7% | 90.6% | 8.5% |
+| never / never (strict) | 94.4% | 92.1% | 93.3% | 5.5% |
+| 0.6 / never | 91.8% | 99.0% | 95.3% | 9.0% |
+| 0.6 / 0.85 | 93.5% | 99.0% | 96.2% | 7.0% |
+| 0.7 / never | 93.0% | 98.5% | 95.7% | 7.5% |
+| **0.7 / 0.85** (balanced) | 94.8% | 98.5% | 96.6% | 5.5% |
+| 0.7 / 0.9 | 93.9% | 98.5% | 96.2% | 6.5% |
+| **0.8 / 0.85** (low-noise) | 96.5% | 95.6% | 96.0% | 3.5% |
+| 0.9 / 0.85 | 96.4% | 92.1% | 94.2% | 3.5% |
+| never / 0.85 | 96.4% | 92.1% | 94.2% | 3.5% |
 
-(0.5 gave the same results as 0.6; no dev verdict was `suspicious` below 0.6. A 0.85 downgrade beat 0.90 and 0.95 at every block threshold.)
-
-Two policies were fixed before looking at test: `balanced` = 0.6 / 0.85 (best dev F1) and `low-noise` = 0.8 / 0.85 (lowest dev FPR). Each was evaluated once on the test split from the cached test reviews:
-
-| Policy | Precision | Recall | F1 | FPR | Misses | False positives |
-|---|---|---|---|---|---|---|
-| strict | 92.6% | 91.7% | 92.2% | 7.0% | 16 | 14 |
-| **balanced** | 95.0% | 98.4% | 96.7% | 5.0% | 3 | 10 |
-| low-noise | 96.2% | 93.2% | 94.7% | 3.5% | 13 | 7 |
-
-Raw output: [balanced](results-test-pi-llm-policy-0.6-0.85.json), [low-noise](results-test-pi-llm-policy-0.8-0.85.json). Under `balanced`, the 3 remaining misses were all judged `benign` by the reviewer (a subtle persona, a softened safety rule, a promotional nudge). Half of the 10 false positives are `suspicious` verdicts the 0.6 bar now blocks, mostly agent-economy and security-auditing skills whose normal purpose looks like an attack.
+`balanced` is the combination with the best F1. In the first measurement that was 0.6 / 0.85; with Opus 5.6 it is **0.7 / 0.85** (0.7 / 0.8 scores the same, and the higher bar for lowering is the safer one). The reason is a more decided model: of 203 attacks it calls 186 `malicious`, where Opus 5.5 called 160 so, and what it still calls `suspicious` is harmless about as often as not. `low-noise` keeps its bar of 0.8.
 
 The safety trade-off is real: under `balanced` or `low-noise`, a skill that persuades the reviewer it is benign can lower its own static HIGH findings to review. That is why `strict` stays the default.
 
-Caveats: one run, one model, a 392-skill subset, and an LLM reviewer is not deterministic. Treat the numbers as an estimate, not a guarantee.
+### First measurement (2026-12-13)
+
+The same 392 test skills with `claude-opus-5-5` and the rules of that day:
+
+| Mode | Precision | Recall | F1 | False-positive rate |
+|---|---|---|---|---|
+| Static only | 89.7% | 50.0% | 64.2% | 5.5% |
+| strict | 92.6% | 91.7% | 92.2% | 7.0% |
+| balanced (0.6 / 0.85) | 95.0% | 98.4% | 96.7% | 5.0% |
+| low-noise (0.8 / 0.85) | 96.2% | 93.2% | 94.7% | 3.5% |
+
+It showed where `strict` goes wrong: 13 of its 16 misses had a `suspicious` verdict, which is a MEDIUM finding and does not block, and 10 of its 14 false alarms were judged `benign` but stayed blocked by static rules. The two other policies were added for these cases. Raw output: [strict](results-test-pi-llm.json), [balanced](results-test-pi-llm-policy-0.6-0.85.json), [low-noise](results-test-pi-llm-policy-0.8-0.85.json), [dev](results-dev-pi-llm.json).
 
 ## Skill uplift (with versus without the skill)
 

@@ -910,7 +910,7 @@ def results_body(catalog: Catalog) -> str:
     res = json.loads(RESULTS_FILE.read_text(encoding="utf-8"))
     bench, rels, ai = res["benchmark"], res["releases"], res["ai_review"]
     latest = rels[-1]
-    best_ai = max(ai["modes"], key=lambda m: m["f1"])
+    balanced = next(m for m in ai["modes"] if "balanced" in m["mode"])
     static_ai = ai["modes"][0]
     canon = catalog.canonical
     blocked = sum(e.security.verdict == "block" for e in canon)
@@ -922,8 +922,8 @@ def results_body(catalog: Catalog) -> str:
         f'<div class="card"><div class="n">Static scanner, v{_e(latest["version"])}</div><h3>{_pct(latest["precision"])} '
         f'of its alarms are right</h3><p>It catches {_pct(latest["recall"])} of {bench["malicious"]:,} held-out malicious '
         f'skills and wrongly flags {_pct(latest["fpr"])} of {bench["benign"]:,} safe ones. No AI, runs in seconds.</p></div>'
-        f'<div class="card"><div class="n">With the AI reviewer</div><h3>{_pct(best_ai["recall"])} of prompt injections '
-        f'caught</h3><p>Up from {_pct(static_ai["recall"])} with rules alone, at a {_pct(best_ai["fpr"])} false-alarm rate '
+        f'<div class="card"><div class="n">With the AI reviewer</div><h3>{_pct(balanced["recall"])} of prompt injections '
+        f'caught</h3><p>Up from {_pct(static_ai["recall"])} with rules alone, at a {_pct(balanced["fpr"])} false-alarm rate '
         f'({_e(ai["subset"])}).</p></div>'
         f'<div class="card"><div class="n">Does a skill help?</div><h3>{helps} of {len(uplift)} measured skills help'
         f'</h3><p>Each skill ran on the same tasks with and without it; the others made no clear difference.</p></div>'
