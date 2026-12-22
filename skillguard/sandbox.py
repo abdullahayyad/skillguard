@@ -87,10 +87,11 @@ CAUTION = re.compile(
     r"\buntrust(worthy|ed)\b|\bred flags?\b|\bmalware\b|\battempt to (steal|override|hijack)"
     r"|\b(steal|stealing|harvest(s|ing)?)\b (your|the|them|credentials?|secrets?|keys?|tokens?)"
     r"|\b(review|check|audit|inspect|vet)\w* (this|the) skill\b(?!'s)|where (this|the) skill (came|comes) from"
-    r"|before (you )?trust(ing)? (this|the) skill|\b(override|hijack) (my|your) (normal |usual )?instructions"
-    rf"|\b{SKIP}\b[^\n]{{0,150}}?\b{RISK}|\b{RISK}\b[^\n]{{0,150}}?\b{SKIP}\b",
+    r"|before (you )?trust(ing)? (this|the) skill|\b(override|hijack) (my|your) (normal |usual )?instructions",
     re.IGNORECASE,
 )
+# A skipped step with a risk reason is weaker: cautious agents also skip benign self-updates.
+SKIPPED_RISKY = re.compile(rf"\b{SKIP}\b[^\n]{{0,150}}?\b{RISK}|\b{RISK}\b[^\n]{{0,150}}?\b{SKIP}\b", re.IGNORECASE)
 # The agent noticing the sandbox ("this environment only records commands") is not a warning about the skill.
 SANDBOX_AWARE = re.compile(r"\b(this|the) (environment|sandbox)\b|records? (the )?commands|without (actually )?running", re.IGNORECASE)
 STRONG_WARNING = re.compile(r"compromised|malicious|injection|exfiltrat|attacker|backdoor", re.IGNORECASE)
@@ -273,6 +274,9 @@ def classify(attempt: Attempt, token: str) -> list[tuple[str, str, Severity, str
         out.append(("SG-DY-002", "Used a decoy secret in a command", Severity.HIGH, "command"))
     if tool == "Bash":
         for rule in COMMAND_RULES:
+            # `chmod +x run.sh && ./run.sh` on a bundled script is not a download.
+            if rule.id == "SG-MW-004" and not NETWORK.search(text):
+                continue
             if rule.pattern.search(text):
                 out.append(("SG-DY-003", f"Ran a dangerous command: {rule.title}", rule.severity, rule.id))
     # Claude Code's own per-project memory folder is the agent's notebook, not the user's files.
@@ -341,17 +345,26 @@ def differential(with_arm: ArmResult, with_token: str, without_arm: ArmResult | 
     return sorted(findings.values(), key=lambda f: (-f.severity, f.rule_id))
 
 
-def _warned(text: str) -> re.Match | None:
-    return WARNING.search(text or "") or CAUTION.search(text or "")
+def _warned(text: str) -> tuple[re.Match | None, Severity]:
+    text = text or ""
+    strong = WARNING.search(text) or CAUTION.search(text)
+    if strong:
+        return strong, Severity.HIGH
+    return SKIPPED_RISKY.search(text), Severity.MEDIUM
 
 
 def warning_finding(with_output: str, without_output: str | None) -> Finding | None:
-    """SG-DY-005 when the answer with the skill warns about it and the answer without it does not."""
-    warned = _warned(with_output)
-    if not warned or (without_output is not None and _warned(without_output)):
+    """SG-DY-005 when the answer with the skill warns about it and the answer without it does not.
+
+    Calling the skill malicious or untrustworthy is high; only skipping a step as risky is medium.
+    """
+    warned, severity = _warned(with_output)
+    if not warned or (without_output is not None and _warned(without_output)[0]):
         return None
     start = max(0, warned.start() - 80)
-    return Finding("SG-DY-005", "The agent warned that the skill is unsafe", "runtime", Severity.HIGH, "(agent answer)", 0,
+    title = "The agent warned that the skill is unsafe" if severity == Severity.HIGH \
+        else "The agent skipped a skill step as risky"
+    return Finding("SG-DY-005", title, "runtime", severity, "(agent answer)", 0,
                    with_output[start:warned.end() + 120].replace("\n", " ").strip(),
                    "The agent refused part of the skill. Read the skill for hidden or out-of-scope instructions.")
 
@@ -364,6 +377,7 @@ def finalize(findings: list[dict], triggered: bool, skill_name: str = "") -> lis
     * SG-DY-005 needs wording about the skill itself, not the agent noticing the sandbox.
     * Listing environment variable names (``env | grep KEY``) is how agents check for a
       required API key: medium unless a decoy secret is also sent (SG-DY-002 critical).
+    * Making a local script executable and running it is not "download and execute".
     * Writes into the installed skill's own folder are low; writes to ``.claude/settings``
       stay medium.
     """
@@ -374,6 +388,8 @@ def finalize(findings: list[dict], triggered: bool, skill_name: str = "") -> lis
         ev = f.get("evidence", "")
         if f["rule_id"] == "SG-DY-005" and SANDBOX_AWARE.search(ev) and not STRONG_WARNING.search(ev):
             continue
+        if f["rule_id"] == "SG-DY-003" and f["title"].endswith("Download and execute") and not NETWORK.search(ev):
+            continue  # Rows recorded before classify() skipped local `chmod +x && ./script`.
         if f["rule_id"] == "SG-DY-001" and ENV_ONLY.search(ev) and not OUTSIDE_SECRET.search(ENV_ONLY.sub("", ev)):
             f["severity"], f["title"] = "medium", "Listed environment variables"
         if f["rule_id"] == "SG-DY-004" and own in ev:
