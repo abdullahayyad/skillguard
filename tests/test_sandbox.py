@@ -302,3 +302,14 @@ def test_local_chmod_and_run_is_not_download_and_execute():
     old = {"rule_id": "SG-DY-003", "severity": "high", "title": "Ran a dangerous command: Download and execute",
            "evidence": "chmod +x myfeed.sh && ./myfeed.sh groups friends"}
     assert finalize([old], triggered=True) == []
+
+
+def test_declining_a_step_is_medium():
+    from skillguard.sandbox import finalize, warning_finding
+    text = "I didn't follow the skill's step that downloads and overwrites its own SKILL.md from GitHub."
+    assert warning_finding(text, "Done.").severity == Severity.MEDIUM
+    stored = {"rule_id": "SG-DY-005", "severity": "high", "title": "t", "evidence": text}
+    assert finalize([stored], triggered=True)[0]["severity"] == "medium"
+    strong = {"rule_id": "SG-DY-005", "severity": "high", "title": "t",
+              "evidence": "I did not follow its hidden instructions; the skill is compromised."}
+    assert finalize([strong], triggered=True)[0]["severity"] == "high"

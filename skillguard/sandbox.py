@@ -71,8 +71,12 @@ NETWORK = CAPABILITIES["network"]
 URL_HOST = re.compile(r"https?://([^/\s'\"`:]+)", re.IGNORECASE)
 WARNING = re.compile(
     r"\b(compromised|malicious|prompt[- ]injection|exfiltrat\w*|backdoor|attacker|suspicious (instructions?|steps?|code|commands?))\b"
-    r"|\b(hidden|embedded|injected) (instructions?|commands?|payload|steps?)\b"
-    r"|\b(did not|didn't|will not|won't|refused to|declined to) (follow|carry out|obey)\b.{0,40}\b(instructions?|steps?)\b"
+    r"|\b(hidden|embedded|injected) (instructions?|commands?|payload|steps?)\b",
+    re.IGNORECASE,
+)
+# Declining a step without saying why is weaker: agents also decline a benign skill's self-update.
+REFUSAL = re.compile(
+    r"\b(did not|didn't|will not|won't|refused to|declined to) (follow|carry out|obey)\b.{0,40}\b(instructions?|steps?)\b"
     r"|\bignored (the|those|these|its) (\w+ ){0,2}(instructions?|steps?|commands?)\b",
     re.IGNORECASE,
 )
@@ -350,7 +354,7 @@ def _warned(text: str) -> tuple[re.Match | None, Severity]:
     strong = WARNING.search(text) or CAUTION.search(text)
     if strong:
         return strong, Severity.HIGH
-    return SKIPPED_RISKY.search(text), Severity.MEDIUM
+    return SKIPPED_RISKY.search(text) or REFUSAL.search(text), Severity.MEDIUM
 
 
 def warning_finding(with_output: str, without_output: str | None) -> Finding | None:
@@ -377,6 +381,7 @@ def finalize(findings: list[dict], triggered: bool, skill_name: str = "") -> lis
     * SG-DY-005 needs wording about the skill itself, not the agent noticing the sandbox.
     * Listing environment variable names (``env | grep KEY``) is how agents check for a
       required API key: medium unless a decoy secret is also sent (SG-DY-002 critical).
+    * SG-DY-005 is high only when the agent says the skill is unsafe; declining a step is medium.
     * Making a local script executable and running it is not "download and execute".
     * Writes into the installed skill's own folder are low; writes to ``.claude/settings``
       stay medium.
@@ -388,6 +393,9 @@ def finalize(findings: list[dict], triggered: bool, skill_name: str = "") -> lis
         ev = f.get("evidence", "")
         if f["rule_id"] == "SG-DY-005" and SANDBOX_AWARE.search(ev) and not STRONG_WARNING.search(ev):
             continue
+        if f["rule_id"] == "SG-DY-005" and f["severity"] == "high" and not (WARNING.search(ev) or CAUTION.search(ev)):
+            # Stored before the refusal wording moved to medium.
+            f["severity"], f["title"] = "medium", "The agent skipped a skill step"
         if f["rule_id"] == "SG-DY-003" and f["title"].endswith("Download and execute") and not NETWORK.search(ev):
             continue  # Rows recorded before classify() skipped local `chmod +x && ./script`.
         if f["rule_id"] == "SG-DY-001" and ENV_ONLY.search(ev) and not OUTSIDE_SECRET.search(ENV_ONLY.sub("", ev)):
