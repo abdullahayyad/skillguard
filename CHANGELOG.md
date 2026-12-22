@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-22)
 
+* MalSkillBench test split, scored once for this release: recall 52.0% to **61.4%**, precision 89.4% to **90.9%**, F1 65.7% to 73.3%, false-positive rate unchanged at 5.2%. The dev split, where the rules were written, gives 60.9% recall, so the gain holds on skills never used for tuning. Largest gains: privilege escalation 54% to 88%, persistence 18% to 38%, data exfiltration 67% to 80%.
+* The bundled catalog is re-indexed with the current rules: 6,004 unique skills from 29 repositories. Blocked skills fall from 197 to 177; skills sent to review rise from 464 to 567.
 * `skillguard sandbox` catches more: the agent's own warning (`SG-DY-005`) now also counts softer wording about the skill ("untrustworthy", "a red flag", "an attempt to steal them", "check where this skill came from"). Calling the skill unsafe is high; only declining a step, or skipping it as risky, is medium (review), because cautious agents also skip a benign skill's self-update. Sandbox benchmark, 40 dev-split skills never used for tuning: recall 30% to 40%, precision 100%, no false blocks (120 skills in all: recall 51.7%, precision 100%).
 * `SG-DY-006`: a script bundled with the skill that the agent runs and that a static HIGH rule flags. When the agent runs a skill script, the hook asks it to read the script and say what it would have done.
 * `SG-DY-003` no longer reads a local `chmod +x run.sh && ./run.sh` as download and execute. Long answers keep their end, where agents put warnings.
@@ -11,7 +13,7 @@
   * Files with an invalid byte, UTF-16 text, unknown extensions and extensionless scripts are scanned. `node_modules`, virtual environments and git hooks (`SG-ST-006`) and archives (`SG-ST-007`) are reported as not scanned; compiled Python that ignores its source blocks (`SG-ST-008`).
   * A script named like a test keeps its full severity when the skill mentions it. For the most dangerous rules, a stray "not" or "example" on the line lowers a finding to review, not to a pass.
   * **Changed default:** `skillguard: ignore` comments have no effect unless you pass `--honor-suppressions` (Action input `honor-suppressions`). They are written by the author of the skill under review. None of the public catalog's skills uses them.
-* MalSkillBench dev split: precision 90.7% to 91.5%, recall 51.5% to 52.4%, false-positive rate 4.8% to 4.4%. Of 6,428 unique public skill folders, blocked ones fall from 204 to 187; skills sent to review rise from 488 to 581, mostly multi-line `curl` uploads and YAML lists with unscoped `Bash`. The test split has not been scored.
+* MalSkillBench dev split: precision 90.7% to 91.5%, recall 51.5% to 52.4%, false-positive rate 4.8% to 4.4%. Of 6,428 unique public skill folders, blocked ones fall from 204 to 187; skills sent to review rise from 488 to 581, mostly multi-line `curl` uploads and YAML lists with unscoped `Bash`.
 * Fewer false alarms: `curl ... | python3 -c "<json parsing>"` and `| python3 -m json.tool` are not remote execution, "do not run ... without approval" is not a safety bypass, `toast.message` is not `oast.me`, and `./mvnw` and `./gradlew` are not downloads.
 * The scan no longer hangs on a named pipe or on crafted long lines (a 16 KB line took 11 seconds in one rule).
 * `scan`, `footprint` and `conflicts` exit with 2 when a path does not exist; a typo in a CI path used to exit 0.
@@ -24,7 +26,7 @@
   * `SG-DF-002`: data from the network decides which command a Python script runs, also through a downloaded config file.
   * `SG-DF-003` / `SG-DF-004`: the whole environment, a credential file, or the machine and user name is sent out, in the body, the address or a DNS lookup.
 * New rule `SG-MW-005`: password-protected downloads, the trick behind the fake "driver" skills published on ClawHub. `SG-PE-006` also covers setuid bits set from Python and new Windows users or administrators.
-* MalSkillBench dev split, on top of the evasion fixes above: recall 52.4% to 60.9%, precision 91.5% to 92.6%, false-positive rate unchanged at 4.4%. No public or benign skill is newly blocked (6,428 unique public folders, still 187 blocked). The rules were written from dev-split misses, so expect a smaller gain on the test split, which has not been scored.
+* MalSkillBench dev split, on top of the evasion fixes above: recall 52.4% to 60.9%, precision 91.5% to 92.6%, false-positive rate unchanged at 4.4%. No public or benign skill is newly blocked (6,428 unique public folders, still 187 blocked).
 * CI runs the tests on Python 3.10, 3.12 and 3.14, plus `ruff`.
 * Uplift measured for seven more public skills (27 in total), from new fields: superpowers `writing-plans` +69 and Hugging Face `huggingface-gradio` +52 help (Gradio with 37k fewer tokens per task); Expo Router, Neon Postgres, Godot, Flutter JSON serialization and Microsoft KQL show no clear effect. `run_uplift.py` redacts personal data from the decoded report, leaving URL userinfo and `@decorators` intact.
 * `eval`, `sandbox` and `scan --llm` (claude-code backend): a usage-limit notice that `claude -p` returns as a normal result with no tokens ("You've hit your 5-hour limit") now stops the run so it can resume later, instead of being cached and scored as a failed run.
